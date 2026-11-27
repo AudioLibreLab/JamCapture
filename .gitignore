@@ -2,3 +2,5 @@
 .claude/session.log
 .claude/backups/
 .aider*
+/.claude/*
+!/.claude/settings.json
