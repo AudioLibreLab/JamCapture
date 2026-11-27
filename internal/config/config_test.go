@@ -1,10 +1,10 @@
 package config
 
 import (
+	"io/ioutil"
 	"os"
 	"path/filepath"
 	"testing"
-	"io/ioutil"
 )
 
 func TestMergeConfigs_SelectionAndFallback(t *testing.T) {

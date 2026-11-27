@@ -37,4 +37,3 @@ type Recorder interface {
 	// Cleanup
 	Cleanup() error
 }
-

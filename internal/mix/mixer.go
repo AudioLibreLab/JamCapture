@@ -224,10 +224,10 @@ func AnalyzeMKVFile(filePath string) (*config.MKVAnalysis, error) {
 	// Parse ffprobe output
 	var probeResult struct {
 		Streams []struct {
-			Index       int               `json:"index"`
-			CodecType   string            `json:"codec_type"`
-			Channels    int               `json:"channels"`
-			Tags        map[string]string `json:"tags"`
+			Index     int               `json:"index"`
+			CodecType string            `json:"codec_type"`
+			Channels  int               `json:"channels"`
+			Tags      map[string]string `json:"tags"`
 		} `json:"streams"`
 	}
 
@@ -270,4 +270,3 @@ func AnalyzeMKVFile(filePath string) (*config.MKVAnalysis, error) {
 	slog.Debug("MKV analysis completed", "filename", filename, "tracks", len(tracks))
 	return analysis, nil
 }
-

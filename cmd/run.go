@@ -3,10 +3,10 @@ package cmd
 import (
 	"bufio"
 	"fmt"
-	"io"
-	"os"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/service"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"

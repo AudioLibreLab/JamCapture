@@ -60,5 +60,3 @@ func determineBackend(cfg *config.Config) BackendType {
 	// Only PipeWire backend is available
 	return BackendTypePipeWire
 }
-
-

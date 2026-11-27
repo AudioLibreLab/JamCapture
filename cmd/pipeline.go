@@ -3,9 +3,9 @@ package cmd
 import (
 	"bufio"
 	"fmt"
+	"github.com/audiolibrelab/jamcapture/internal/service"
 	"io"
 	"os"
-	"github.com/audiolibrelab/jamcapture/internal/service"
 	"strings"
 )
 

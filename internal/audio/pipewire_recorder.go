@@ -824,4 +824,3 @@ func (r *PipeWireRecorder) waitForSpecificPort(portName string, timeout time.Dur
 
 	return fmt.Errorf("timeout waiting for JACK port: %s", portName)
 }
-

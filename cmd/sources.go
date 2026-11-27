@@ -46,7 +46,6 @@ func listAvailableSources(cfg *config.Config) error {
 	return listPipeWireSources()
 }
 
-
 // listPipeWireSources lists available PipeWire/JACK sources
 func listPipeWireSources() error {
 	backend := &audio.PipeWireBackend{}
@@ -67,4 +66,3 @@ func listPipeWireSources() error {
 
 	return nil
 }
-

@@ -102,4 +102,3 @@ func (p *Player) buildCommand(player, audioFile string) *exec.Cmd {
 		return nil
 	}
 }
-

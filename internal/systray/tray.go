@@ -23,12 +23,12 @@ type SystemTray struct {
 	quit    chan struct{}
 
 	// Menu items
-	menuRecord   *systray.MenuItem
-	menuStop     *systray.MenuItem
-	menuWebUI    *systray.MenuItem
-	menuStatus   *systray.MenuItem
+	menuRecord     *systray.MenuItem
+	menuStop       *systray.MenuItem
+	menuWebUI      *systray.MenuItem
+	menuStatus     *systray.MenuItem
 	menuPlayLatest *systray.MenuItem
-	menuQuit     *systray.MenuItem
+	menuQuit       *systray.MenuItem
 
 	// Context for cleanup
 	ctx    context.Context

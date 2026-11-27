@@ -2,11 +2,11 @@ package cmd
 
 import (
 	"fmt"
+	"github.com/audiolibrelab/jamcapture/internal/service"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
-	"github.com/audiolibrelab/jamcapture/internal/service"
 
 	"github.com/spf13/cobra"
 )

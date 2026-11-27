@@ -60,7 +60,7 @@ func TestValidatePort_NotFound(t *testing.T) {
 func TestValidatePort_DuplicateDetection(t *testing.T) {
 	mockPorts := []string{
 		"Chrome:output_FL",
-		"Chrome:output_FL", // True duplicate - same name appears twice
+		"Chrome:output_FL",   // True duplicate - same name appears twice
 		"Chrome-2:output_FL", // Different instance - NOT a duplicate
 	}
 
@@ -91,7 +91,7 @@ func TestFindPortDuplicates_Chrome(t *testing.T) {
 	pw := &PipeWire{}
 	mockPorts := []string{
 		"Chrome:output_FL",
-		"Chrome:output_FL", // True duplicate - same name
+		"Chrome:output_FL",   // True duplicate - same name
 		"Chrome-2:output_FL", // Different instance - NOT a duplicate
 		"Firefox:output_FL",
 		"system:capture_1",
@@ -116,7 +116,7 @@ func TestFindPortDuplicates_Firefox(t *testing.T) {
 	pw := &PipeWire{}
 	mockPorts := []string{
 		"Firefox:output_FL",
-		"Firefox:output_FL", // True duplicate - same name
+		"Firefox:output_FL",     // True duplicate - same name
 		"Firefox (1):output_FL", // Different instance - NOT a duplicate
 		"Chrome:output_FL",
 	}
@@ -169,4 +169,3 @@ func TestValidatePort_DifferentChromeInstances_NotDuplicates(t *testing.T) {
 		t.Errorf("Expected no error for Chrome-2:output_FL with different Chrome instances, got: %v", err)
 	}
 }
-
