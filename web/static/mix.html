@@ -7,6 +7,24 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
+        /* Pico v2 has no --pico-color-* variables: map them onto its real ones so
+           buttons with white text keep a background in the light theme too. */
+        :root {
+            --pico-color-primary: var(--pico-primary);
+            --pico-color-primary-hover: var(--pico-primary-hover);
+            --pico-color-primary-background: var(--pico-primary-focus);
+            --pico-color-secondary: var(--pico-secondary-background);
+            --pico-color-secondary-hover: var(--pico-secondary-hover-background);
+            --pico-color-success: #2e7d32;
+            --pico-color-success-hover: #1b5e20;
+            --pico-color-success-background: rgba(46, 125, 50, 0.12);
+            --pico-color-success-rgb: 46, 125, 50;
+            --pico-color-warning: #b26a00;
+            --pico-color-warning-hover: #8a5200;
+            --pico-color-danger: #c62828;
+            --pico-color-danger-background: rgba(198, 40, 40, 0.12);
+        }
+
         /* Navigation header */
         .nav-header {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);

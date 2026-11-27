@@ -26,10 +26,14 @@ import (
 
 // Server represents the web server for controlling JamCapture
 type Server struct {
-	service       service.Service
+	service    service.Service
+	configFile string
+	port       string
+
+	// cfg and activeProfile are swapped by profile selection while other
+	// handlers read them: always go through currentConfig/currentProfile/setProfile.
+	stateMu       sync.RWMutex
 	cfg           *config.Config
-	configFile    string
-	port          string
 	activeProfile string
 
 	// Profile locking mechanism
@@ -45,7 +49,6 @@ type Server struct {
 	// Last local file storage
 	lastLocalFile string
 	fileLock      sync.RWMutex
-
 }
 
 // StatusResponse represents the JSON response for status endpoint
@@ -120,11 +123,11 @@ type JackPortsResponse struct {
 
 // BackingtracksResponse represents the JSON response for backing tracks endpoint
 type BackingtracksResponse struct {
-	Backingtracks           []service.BackingtrackInfo `json:"backingtracks"`
-	TotalCount              int                         `json:"total_count"`
-	BackingtracksDirectory  string                      `json:"backingtracks_directory"`
-	SelectedBackingtrack    string                      `json:"selected_backingtrack,omitempty"`
-	SupportedExtensions     []string                    `json:"supported_extensions"`
+	Backingtracks          []service.BackingtrackInfo `json:"backingtracks"`
+	TotalCount             int                        `json:"total_count"`
+	BackingtracksDirectory string                     `json:"backingtracks_directory"`
+	SelectedBackingtrack   string                     `json:"selected_backingtrack,omitempty"`
+	SupportedExtensions    []string                   `json:"supported_extensions"`
 }
 
 // BackingtrackConvertRequest represents a request to convert a recording to backing track
@@ -439,8 +442,7 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 				"profile", profile, "operation", "profile_load_for_ready")
 			return
 		}
-		s.cfg = s.service.GetConfig()
-		s.activeProfile = profile
+		s.setProfile(s.service.GetConfig(), profile)
 	}
 
 	// Transition to READY state
@@ -523,7 +525,7 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 	var mixError string
 
 	// Auto-mix if enabled in configuration
-	if s.cfg.AutoMix && songToMix != "" {
+	if s.currentConfig().AutoMix && songToMix != "" {
 		slog.Info("Starting automatic mixing", "song", songToMix)
 		if err := s.service.Mix(songToMix); err != nil {
 			mixError = fmt.Sprintf("Mixing failed: %v", err)
@@ -589,7 +591,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Message:       message,
 		Session:       session,
 		Config:        resolvedConfig,
-		ActiveProfile: s.activeProfile,
+		ActiveProfile: s.currentProfile(),
 		SuggestedSong: s.service.CurrentSongName(),
 	}
 
@@ -619,14 +621,37 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
+// currentConfig returns the config of the active profile.
+func (s *Server) currentConfig() *config.Config {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	return s.cfg
+}
+
+// currentProfile returns the name of the active profile.
+func (s *Server) currentProfile() string {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	return s.activeProfile
+}
+
+// setProfile switches the active profile and its config together.
+func (s *Server) setProfile(cfg *config.Config, profile string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	s.cfg = cfg
+	s.activeProfile = profile
+}
+
 // getResolvedConfigInfo builds configuration information for the UI
 func (s *Server) getResolvedConfigInfo() *ResolvedConfigInfo {
+	cfg := s.currentConfig()
 	// Build channel info with inheritance information
-	channels := make([]ChannelInfo, len(s.cfg.Channels))
-	for i, ch := range s.cfg.Channels {
+	channels := make([]ChannelInfo, len(cfg.Channels))
+	for i, ch := range cfg.Channels {
 		inheritance := "profile-specific"
-		if s.cfg.Inheritance != nil {
-			if chInheritance, exists := s.cfg.Inheritance.Channels[ch.Name]; exists {
+		if cfg.Inheritance != nil {
+			if chInheritance, exists := cfg.Inheritance.Channels[ch.Name]; exists {
 				if chInheritance.Source == "inherited" {
 					inheritance = "inherited"
 				}
@@ -646,18 +671,18 @@ func (s *Server) getResolvedConfigInfo() *ResolvedConfigInfo {
 
 	return &ResolvedConfigInfo{
 		ActiveProfile: "current", // Could be enhanced to track actual active profile
-		OutputDir:     s.cfg.Output.Directory,
+		OutputDir:     cfg.Output.Directory,
 		Channels:      channels,
-		SampleRate:    s.cfg.Audio.SampleRate,
-		Format:        s.cfg.Output.Format,
-		AutoMix:       s.cfg.AutoMix,
-		Mix:           s.buildMixInfo(),
+		SampleRate:    cfg.Audio.SampleRate,
+		Format:        cfg.Output.Format,
+		AutoMix:       cfg.AutoMix,
+		Mix:           s.buildMixInfoFromConfig(cfg),
 	}
 }
 
 // buildMixInfo builds MixInfo from current server config for API compatibility
 func (s *Server) buildMixInfo() MixInfo {
-	return s.buildMixInfoFromConfig(s.cfg)
+	return s.buildMixInfoFromConfig(s.currentConfig())
 }
 
 // buildMixInfoFromConfig builds MixInfo from any config for API compatibility
@@ -738,8 +763,8 @@ func (s *Server) handleSources(w http.ResponseWriter, r *http.Request) {
 	channelStatus := s.service.GetChannelStatus()
 
 	// Build sources response from configured channels
-	if s.cfg != nil && s.cfg.Channels != nil {
-		for _, ch := range s.cfg.Channels {
+	if cfg := s.currentConfig(); cfg != nil && cfg.Channels != nil {
+		for _, ch := range cfg.Channels {
 			status, exists := channelStatus[ch.Name]
 			if !exists {
 				status = "unknown"
@@ -850,11 +875,10 @@ func (s *Server) handleSelectProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Update server configuration
-	s.cfg = newCfg
-	s.activeProfile = profile
+	s.setProfile(newCfg, profile)
 
 	// Update the active_config in the config file
-	if err := config.UpdateActiveConfig(s.configFile, s.activeProfile); err != nil {
+	if err := config.UpdateActiveConfig(s.configFile, profile); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]interface{}{
@@ -864,14 +888,14 @@ func (s *Server) handleSelectProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slog.Info("Profile changed", "profile", s.activeProfile)
+	slog.Info("Profile changed", "profile", profile)
 
 	// Return success
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"success": true,
-		"message": fmt.Sprintf("Profile changed to %s", s.activeProfile),
-		"profile": s.activeProfile,
+		"message": fmt.Sprintf("Profile changed to %s", profile),
+		"profile": profile,
 	})
 }
 
@@ -889,7 +913,7 @@ func (s *Server) handleActiveProfile(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"active_profile": s.activeProfile,
+		"active_profile": s.currentProfile(),
 		"success":        true,
 	})
 }
@@ -918,7 +942,7 @@ func (s *Server) handleLockProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Lock the current active profile
-	s.lockedProfile = s.activeProfile
+	s.lockedProfile = s.currentProfile()
 	s.lockTimestamp = time.Now()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1053,7 +1077,6 @@ func (s *Server) handleProfileDetails(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-
 // handleFiles returns the list of audio files
 func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -1067,7 +1090,7 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get output directory from current config
-	outputDir := s.cfg.Output.Directory
+	outputDir := s.currentConfig().Output.Directory
 	if outputDir == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -1177,7 +1200,7 @@ func (s *Server) handleFileStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Construct file path
-	filePath := filepath.Join(s.cfg.Output.Directory, filename)
+	filePath := filepath.Join(s.currentConfig().Output.Directory, filename)
 
 	// Check if file exists
 	info, err := os.Stat(filePath)
@@ -1249,7 +1272,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Construct file path
-	filePath := filepath.Join(s.cfg.Output.Directory, filename)
+	filePath := filepath.Join(s.currentConfig().Output.Directory, filename)
 
 	// Check if file exists
 	info, err := os.Stat(filePath)
@@ -1265,7 +1288,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	// Verify file extension is supported
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(filename)), ".")
 	supportedExts := config.GetSupportedAudioExtensions(s.configFile)
-	supported := false
+	supported := ext == "mkv" // raw multitrack takes, offered by the Mix page
 	for _, supportedExt := range supportedExts {
 		if ext == strings.ToLower(supportedExt) {
 			supported = true
@@ -1351,7 +1374,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Construct file path using output directory
-	outputDir := s.cfg.Output.Directory
+	outputDir := s.currentConfig().Output.Directory
 	filePath := filepath.Join(outputDir, decodedFilename)
 
 	// Check if file exists
@@ -1426,14 +1449,15 @@ func getActiveProfileName(configFile string) string {
 		return ""
 	}
 
-	viper.SetConfigFile(configFile)
-	if err := viper.ReadInConfig(); err != nil {
+	v := viper.New()
+	v.SetConfigFile(configFile)
+	if err := v.ReadInConfig(); err != nil {
 		slog.Warn("Failed to read config file for active profile", "error", err)
 		return ""
 	}
 
 	var rootConfig config.RootConfig
-	if err := viper.Unmarshal(&rootConfig); err != nil {
+	if err := v.Unmarshal(&rootConfig); err != nil {
 		slog.Warn("Failed to unmarshal config for active profile", "error", err)
 		return ""
 	}
@@ -1573,7 +1597,7 @@ func (s *Server) handleDeleteConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Prevent deletion of active profile
-	if profileName == s.activeProfile {
+	if profileName == s.currentProfile() {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -1684,7 +1708,7 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get the output directory from current config
-	outputDir := s.cfg.Output.Directory
+	outputDir := s.currentConfig().Output.Directory
 
 	// Expand tilde
 	if strings.HasPrefix(outputDir, "~/") {
@@ -1752,7 +1776,7 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get the output directory from current config
-	outputDir := s.cfg.Output.Directory
+	outputDir := s.currentConfig().Output.Directory
 
 	// Expand tilde
 	if strings.HasPrefix(outputDir, "~/") {
@@ -2098,7 +2122,6 @@ func (s *Server) handleUploadLocalFile(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-
 // handleBackingtrackStream serves temporary uploaded audio files (backing tracks)
 func (s *Server) handleBackingtrackStream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -2257,16 +2280,16 @@ func (s *Server) handleSelectedBackingtrack(w http.ResponseWriter, r *http.Reque
 	if selected == nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"success":              true,
+			"success":               true,
 			"selected_backingtrack": nil,
-			"message":              "No backing track selected",
+			"message":               "No backing track selected",
 		})
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"success":              true,
+		"success":               true,
 		"selected_backingtrack": selected,
 	})
 }
@@ -2634,7 +2657,7 @@ func (s *Server) handleDeleteBackingtrack(w http.ResponseWriter, r *http.Request
 
 // getBackingtracksDirectory returns the resolved backing tracks directory path
 func (s *Server) getBackingtracksDirectory() string {
-	return s.cfg.BackingtracksDir()
+	return s.currentConfig().BackingtracksDir()
 }
 
 // generateStatusMessage creates appropriate status messages based on current state
@@ -2747,7 +2770,7 @@ func (s *Server) handleMixFiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get directory path (recordings directory where MKV files are created)
-	recordingDir := s.cfg.Output.Directory
+	recordingDir := s.currentConfig().Output.Directory
 
 	response := MixFilesResponse{
 		Files:      files,
@@ -2884,7 +2907,7 @@ func (s *Server) handleMixRender(w http.ResponseWriter, r *http.Request) {
 
 	// Return success with information about the generated file
 	songName := strings.TrimSuffix(req.Filename, ".mkv")
-	outputFile := fmt.Sprintf("%s.%s", songName, s.cfg.Output.Format)
+	outputFile := fmt.Sprintf("%s.%s", songName, s.currentConfig().Output.Format)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -2917,7 +2940,7 @@ func (s *Server) handleMixStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Use the recordings directory as the source for generated mixes (where they are actually saved)
-	recordingDir := s.cfg.Output.Directory
+	recordingDir := s.currentConfig().Output.Directory
 	filePath := filepath.Join(recordingDir, decodedFilename)
 
 	// Security check: ensure the file is within the recordings directory
@@ -2982,12 +3005,12 @@ func (s *Server) handleLatestMixed(w http.ResponseWriter, r *http.Request) {
 	latestMixed := s.service.GetLatestMixedFile()
 
 	response := map[string]interface{}{
-		"success":          true,
+		"success":           true,
 		"latest_mixed_file": latestMixed,
 	}
 
 	if latestMixed != "" {
-		recordingDir := s.cfg.Output.Directory
+		recordingDir := s.currentConfig().Output.Directory
 		filePath := filepath.Join(recordingDir, latestMixed)
 
 		if stat, err := os.Stat(filePath); err == nil {
@@ -3043,10 +3066,10 @@ func (s *Server) handleGlobalSettings(w http.ResponseWriter, r *http.Request) {
 			btDir = root.Globals.Output.BackingtracksDirectory
 		}
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"success":                  true,
-			"audio_player":             player,
-			"recordings_directory":     recDir,
-			"backingtracks_directory":  btDir,
+			"success":                 true,
+			"audio_player":            player,
+			"recordings_directory":    recDir,
+			"backingtracks_directory": btDir,
 		})
 
 	case http.MethodPost:

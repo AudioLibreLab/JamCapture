@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,7 +19,6 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/util"
 	"gopkg.in/yaml.v3"
 )
-
 
 // GenerateDefaultSongName returns a unique song name based on the current time.
 func GenerateDefaultSongName() string {
@@ -119,6 +119,7 @@ type MKVFileInfo struct {
 	ModTimeHuman string    `json:"mod_time_human"`
 	StreamURL    string    `json:"stream_url"`
 	AnalyzeURL   string    `json:"analyze_url"`
+	DownloadURL  string    `json:"download_url"`
 }
 
 // MKVAnalysis contains track information extracted from an MKV file
@@ -415,7 +416,6 @@ func (s *JamCaptureService) GetSongInfo(songName string) (*SongInfo, error) {
 func (s *JamCaptureService) GetChannelStatus() map[string]string {
 	return s.recorder.GetChannelStatus()
 }
-
 
 // Helper functions
 
@@ -819,6 +819,7 @@ func (s *JamCaptureService) ListMKVFiles() ([]MKVFileInfo, error) {
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
 			StreamURL:    fmt.Sprintf("/api/backingtracks/stream/%s", file.Name()),
 			AnalyzeURL:   fmt.Sprintf("/api/mix/analyze/%s", file.Name()),
+			DownloadURL:  "/api/files/download/" + url.PathEscape(file.Name()),
 		}
 
 		mkvFiles = append(mkvFiles, mkvInfo)
@@ -900,4 +901,3 @@ func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackV
 
 	return nil
 }
-

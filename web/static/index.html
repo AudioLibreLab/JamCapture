@@ -7,6 +7,35 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
+        /* Pico v2 has no --pico-color-* variables: map them onto its real ones so
+           buttons with white text keep a background in the light theme too.
+           Pico itself follows the browser's light/dark preference. */
+        :root {
+            --pico-color-primary: var(--pico-primary);
+            --pico-color-primary-hover: var(--pico-primary-hover);
+            --pico-color-primary-background: var(--pico-primary-focus);
+            --pico-color-secondary: var(--pico-secondary-background);
+            --pico-color-secondary-hover: var(--pico-secondary-hover-background);
+            --pico-color-secondary-background: var(--pico-secondary-focus);
+            --pico-color-success: #2e7d32;
+            --pico-color-success-hover: #1b5e20;
+            --pico-color-success-background: rgba(46, 125, 50, 0.12);
+            --pico-color-success-rgb: 46, 125, 50;
+            --pico-color-warning: #b26a00;
+            --pico-color-warning-hover: #8a5200;
+            --pico-color-warning-background: rgba(178, 106, 0, 0.12);
+            --pico-color-danger: #c62828;
+            --pico-color-danger-background: rgba(198, 40, 40, 0.12);
+            --pico-color-blue: #1565c0;
+            --pico-color-blue-50: rgba(21, 101, 192, 0.12);
+            --pico-color-green: #2e7d32;
+            --pico-color-green-50: rgba(46, 125, 50, 0.12);
+            --pico-color-red-500: #c62828;
+            --pico-color-yellow: #f9a825;
+            --pico-color-yellow-600: #b26a00;
+            --pico-color-yellow-background: rgba(249, 168, 37, 0.15);
+            --pico-color-yellow-inverse: #000;
+        }
         /* Custom styles for mobile-first design */
         .status-header {
             text-align: center;
@@ -426,7 +455,7 @@
             gap: 0.5rem;
             font-size: 0.9rem;
             font-weight: 500;
-            color: var(--pico-muted-color);
+            color: var(--pico-color);
             border-right: 1px solid var(--pico-border-color);
         }
 
@@ -443,6 +472,18 @@
             background-color: var(--pico-color-primary);
             color: white;
             font-weight: 600;
+        }
+
+        /* Destructive action: white on solid red, readable in both themes. */
+        button.btn-danger {
+            background-color: var(--pico-color-danger);
+            border-color: var(--pico-color-danger);
+            color: #fff;
+        }
+
+        button.btn-danger:hover {
+            background-color: #a31515;
+            border-color: #a31515;
         }
 
         .audio-tab-icon {
@@ -1101,7 +1142,7 @@
                 <!-- Audio Source Tabs -->
                 <div class="audio-tabs">
                     <button class="audio-tab" id="tab-backingtracks" onclick="selectAudioSource('backingtracks')">
-                        <span class="audio-tab-icon">🎵</span>
+                        <span class="audio-tab-icon">♫&#xFE0E;</span>
                         <span>Backingtracks</span>
                     </button>
                     <button class="audio-tab active" id="tab-latest" onclick="selectAudioSource('latest')">
@@ -2470,9 +2511,9 @@
                 </div>
                 <div class="file-actions">
                     <button onclick="playRecording('${recording.name}')" class="secondary">▶️ Play</button>
-                    <button onclick="setAsBackingTrack('${recording.name}')" class="secondary">🎵 Backing</button>
+                    <button onclick="setAsBackingTrack('${recording.name}')" class="secondary">♫&#xFE0E; Backing</button>
                     <button onclick="downloadRecording('${recording.name}')" class="secondary">📥 Download</button>
-                    <button onclick="deleteRecording('${recording.name}')" class="secondary" style="color: var(--pico-color-red-500)">🗑️ Delete</button>
+                    <button onclick="deleteRecording('${recording.name}')" class="btn-danger">🗑️ Delete</button>
                 </div>
             `;
 
@@ -2795,7 +2836,7 @@
                     <div class="file-actions">
                         <button onclick="loadBackingtrackAudio(${JSON.stringify(bt).replace(/"/g, '&quot;')})" class="secondary">▶️ Play</button>
                         <button onclick="downloadBackingtrack('${bt.name}')" class="secondary">📥 Download</button>
-                        <button onclick="deleteBackingtrack('${bt.name}')" class="secondary" style="color: var(--pico-color-red-500)">🗑️ Delete</button>
+                        <button onclick="deleteBackingtrack('${bt.name}')" class="btn-danger">🗑️ Delete</button>
                     </div>
                 </div>
             `;

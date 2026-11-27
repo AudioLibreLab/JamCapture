@@ -37,17 +37,17 @@ type GlobalsConfig struct {
 }
 
 type GlobalOutputConfig struct {
-	RecordingsDirectory   string `mapstructure:"recordings_directory" yaml:"recordings_directory"`
+	RecordingsDirectory    string `mapstructure:"recordings_directory" yaml:"recordings_directory"`
 	BackingtracksDirectory string `mapstructure:"backingtracks_directory" yaml:"backingtracks_directory"`
 }
 
 type RootConfig struct {
-	ActiveConfig              string                    `mapstructure:"active_config" yaml:"active_config"`
-	Globals                   *GlobalsConfig            `mapstructure:"globals,omitempty" yaml:"globals,omitempty"`
-	Audio                     *AudioConfig              `mapstructure:"audio,omitempty" yaml:"audio,omitempty"`
+	ActiveConfig             string                    `mapstructure:"active_config" yaml:"active_config"`
+	Globals                  *GlobalsConfig            `mapstructure:"globals,omitempty" yaml:"globals,omitempty"`
+	Audio                    *AudioConfig              `mapstructure:"audio,omitempty" yaml:"audio,omitempty"`
 	Definitions              *DefinitionsConfig        `mapstructure:"definitions,omitempty" yaml:"definitions,omitempty"`
-	Configs                   map[string]*ConfigProfile `mapstructure:"configs" yaml:"configs"`
-	SupportedAudioExtensions  []string                  `mapstructure:"supported_audio_extensions" yaml:"supported_audio_extensions"`
+	Configs                  map[string]*ConfigProfile `mapstructure:"configs" yaml:"configs"`
+	SupportedAudioExtensions []string                  `mapstructure:"supported_audio_extensions" yaml:"supported_audio_extensions"`
 }
 
 type Config struct {
@@ -93,26 +93,24 @@ type InheritanceInfo struct {
 type AudioConfig struct {
 	SampleRate int    `mapstructure:"sample_rate" yaml:"sample_rate"`
 	BufferSize int    `mapstructure:"buffer_size" yaml:"buffer_size"` // PipeWire quantum in samples (64/128/256)
-	Interface  string `mapstructure:"interface" yaml:"interface"`      // "jack" interface (deprecated, use Backend)
-	Backend    string `mapstructure:"backend" yaml:"backend"`          // "pipewire", "auto"
+	Interface  string `mapstructure:"interface" yaml:"interface"`     // "jack" interface (deprecated, use Backend)
+	Backend    string `mapstructure:"backend" yaml:"backend"`         // "pipewire", "auto"
 }
 
 type Channel struct {
 	Name      string   `mapstructure:"name" yaml:"name"`
-	Sources   []string `mapstructure:"sources" yaml:"sources"`   // Ordered list: mono=[source], stereo=[left,right]
+	Sources   []string `mapstructure:"sources" yaml:"sources"`     // Ordered list: mono=[source], stereo=[left,right]
 	AudioMode string   `mapstructure:"audioMode" yaml:"audioMode"` // "mono" (default), "stereo"
-	Type      string   `mapstructure:"type" yaml:"type"`         // "input", "monitor"
+	Type      string   `mapstructure:"type" yaml:"type"`           // "input", "monitor"
 	Volume    float64  `mapstructure:"volume" yaml:"volume"`
 	Delay     int      `mapstructure:"delay" yaml:"delay"`
 }
 
-
-
 type OutputConfig struct {
-	Directory           string `mapstructure:"directory" yaml:"directory"`
+	Directory              string `mapstructure:"directory" yaml:"directory"`
 	BackingtracksDirectory string `mapstructure:"backingtracks_directory" yaml:"backingtracks_directory"`
-	Format              string `mapstructure:"format" yaml:"format"`
-	LastMixedFile       string `mapstructure:"last_mixed_file" yaml:"last_mixed_file"`
+	Format                 string `mapstructure:"format" yaml:"format"`
+	LastMixedFile          string `mapstructure:"last_mixed_file" yaml:"last_mixed_file"`
 }
 
 var defaultConfig = Config{
@@ -127,13 +125,12 @@ var defaultConfig = Config{
 		{Name: "monitor_right", Sources: []string{"system:monitor_FR"}, AudioMode: "mono", Type: "software", Volume: 0.8, Delay: 0},
 	},
 	Output: OutputConfig{
-		Directory:           filepath.Join(os.Getenv("HOME"), "Audio", "JamCapture"),
+		Directory:              filepath.Join(os.Getenv("HOME"), "Audio", "JamCapture"),
 		BackingtracksDirectory: filepath.Join(os.Getenv("HOME"), "Audio", "JamCapture", "BackingTracks"),
-		Format:              "flac",
+		Format:                 "flac",
 	},
 	AutoMix: true, // Default to enabled for backward compatibility
 }
-
 
 func LoadWithProfile(configFile, profile string) (*Config, error) {
 	if configFile == "" {
@@ -228,11 +225,6 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 	}
 
 	return selectedConfig, nil
-}
-
-
-func (c *Config) Save() error {
-	return viper.WriteConfig()
 }
 
 // BackingtracksDir returns the resolved backing tracks directory path,
@@ -437,7 +429,6 @@ func mergeConfigs(base, profile *Config) *Config {
 		result.Audio.Backend = profile.Audio.Backend
 		result.Inheritance.Audio.Backend = "profile-specific"
 	}
-
 
 	if profile.Output.Directory != "" {
 		result.Output.Directory = profile.Output.Directory
@@ -654,13 +645,14 @@ func GetSupportedAudioExtensions(configFile string) []string {
 		return defaultExtensions
 	}
 
-	viper.SetConfigFile(configFile)
-	if err := viper.ReadInConfig(); err != nil {
+	v := viper.New()
+	v.SetConfigFile(configFile)
+	if err := v.ReadInConfig(); err != nil {
 		return defaultExtensions
 	}
 
 	var rootConfig RootConfig
-	if err := viper.Unmarshal(&rootConfig); err != nil {
+	if err := v.Unmarshal(&rootConfig); err != nil {
 		return defaultExtensions
 	}
 
@@ -849,19 +841,22 @@ func (c *Config) GetChannelDelay(channelName string) int {
 
 // ValidateConfigurationFormat validates the configuration file format and returns parsed config
 func ValidateConfigurationFormat(configFile string) (*RootConfig, error) {
-	viper.SetConfigFile(configFile)
+	// A local instance: the global viper is not safe for concurrent loads
+	// (the web server reloads profiles from several handlers).
+	v := viper.New()
+	v.SetConfigFile(configFile)
 
 	// Set environment variable prefix
-	viper.SetEnvPrefix("JAMCAPTURE")
-	viper.AutomaticEnv()
+	v.SetEnvPrefix("JAMCAPTURE")
+	v.AutomaticEnv()
 
 	// Read config file
-	if err := viper.ReadInConfig(); err != nil {
+	if err := v.ReadInConfig(); err != nil {
 		return nil, fmt.Errorf("error reading config file %s: %w", configFile, err)
 	}
 
 	var rootConfig RootConfig
-	if err := viper.Unmarshal(&rootConfig); err != nil {
+	if err := v.Unmarshal(&rootConfig); err != nil {
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
 

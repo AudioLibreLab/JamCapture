@@ -8,8 +8,9 @@ Ordered by leverage, highest first.
 > GC for audio; focus on the orchestration concurrency and on surfacing xruns.
 
 ## P1 — Concurrency data races (run `go test -race ./...` to confirm)
-- [ ] `server.cfg` mutated without a lock while HTTP handlers read it
-      (`server.go` ~432, ~842). `profileLock` does NOT guard `cfg`.
+- [x] `server.cfg` mutated without a lock while HTTP handlers read it
+      (`server.go` ~432, ~842). `profileLock` does NOT guard `cfg`. Fixed: `stateMu`;
+      regression test `TestProfileSelectStatusConcurrentNoRace`.
 - [ ] `service.LoadProfile` reassigns `s.cfg` / `s.recorder` unsynchronized
       (`service.go:350-351`).
 - [x] `GetChannelStatus` writes `channelStatusCache` under `RLock`
