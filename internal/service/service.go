@@ -190,7 +190,7 @@ func (s *JamCaptureService) CurrentSongName() string {
 
 // recordingExists reports whether a recording already exists for songName.
 func (s *JamCaptureService) recordingExists(songName string) bool {
-	path := filepath.Join(s.cfg.Output.Directory, util.CleanFileName(songName)+".mkv")
+	path := filepath.Join(s.GetConfig().Output.Directory, util.CleanFileName(songName)+".mkv")
 	_, err := os.Stat(path)
 	return err == nil
 }
@@ -236,7 +236,7 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 
 	effectiveName := s.uniqueSongName(songName)
 
-	if err := s.recorder.StartReady(effectiveName); err != nil {
+	if err := s.getRecorder().StartReady(effectiveName); err != nil {
 		slog.Error("Service.StartReady failed", "error", err)
 		s.setLastError(fmt.Sprintf("Failed to start recording: %v", err))
 		return "", err
@@ -251,12 +251,12 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 
 // CancelReady cancels ready state (READY -> STANDBY)
 func (s *JamCaptureService) CancelReady() error {
-	return s.recorder.CancelReady()
+	return s.getRecorder().CancelReady()
 }
 
 // StopRecording stops the current recording session
 func (s *JamCaptureService) StopRecording() error {
-	err := s.recorder.Stop()
+	err := s.getRecorder().Stop()
 	if err != nil {
 		s.setLastError(fmt.Sprintf("Failed to stop recording: %v", err))
 	} else {
@@ -270,7 +270,7 @@ func (s *JamCaptureService) StopRecording() error {
 
 // GetRecordingStatus returns the current recording status and session info
 func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSession) {
-	status, session := s.recorder.GetStatus()
+	status, session := s.getRecorder().GetStatus()
 
 	// Convert from audio.Status to service.RecordingStatus
 	var svcStatus RecordingStatus
@@ -308,7 +308,7 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 
 // Mix mixes recorded tracks using configuration defaults
 func (s *JamCaptureService) Mix(songName string) error {
-	mixer := mix.New(s.cfg)
+	mixer := mix.New(s.GetConfig())
 	if err := mixer.Mix(songName); err != nil {
 		return err
 	}
@@ -325,7 +325,7 @@ func (s *JamCaptureService) Mix(songName string) error {
 
 // MixWithOptions mixes recorded tracks with custom options
 func (s *JamCaptureService) MixWithOptions(songName string, guitarVolume, backingVolume float64, delay int) error {
-	mixer := mix.New(s.cfg)
+	mixer := mix.New(s.GetConfig())
 	if err := mixer.MixWithOptions(songName, guitarVolume, backingVolume, delay); err != nil {
 		return err
 	}
@@ -342,7 +342,7 @@ func (s *JamCaptureService) MixWithOptions(songName string, guitarVolume, backin
 
 // Play plays the mixed audio file
 func (s *JamCaptureService) Play(songName string) error {
-	player := play.New(s.cfg)
+	player := play.New(s.GetConfig())
 	return player.Play(songName)
 }
 
@@ -384,19 +384,33 @@ func (s *JamCaptureService) LoadProfile(profile string) error {
 		return fmt.Errorf("failed to load profile '%s': %w", profile, err)
 	}
 
-	// Clean up old recorder
-	if s.recorder != nil {
-		s.recorder.Cleanup()
-	}
+	newRecorder := audio.NewRecorder(newCfg, s.logWriter)
 
+	s.configMutex.Lock()
+	oldRecorder := s.recorder
 	s.cfg = newCfg
-	s.recorder = audio.NewRecorder(s.cfg, s.logWriter)
+	s.recorder = newRecorder
+	s.configMutex.Unlock()
+
+	// Clean up old recorder
+	if oldRecorder != nil {
+		oldRecorder.Cleanup()
+	}
 	return nil
 }
 
 // GetConfig returns the current configuration
 func (s *JamCaptureService) GetConfig() *config.Config {
+	s.configMutex.RLock()
+	defer s.configMutex.RUnlock()
 	return s.cfg
+}
+
+// getRecorder returns the recorder of the current profile.
+func (s *JamCaptureService) getRecorder() audio.Recorder {
+	s.configMutex.RLock()
+	defer s.configMutex.RUnlock()
+	return s.recorder
 }
 
 // GetSongInfo returns file path information for a song
@@ -406,15 +420,15 @@ func (s *JamCaptureService) GetSongInfo(songName string) (*SongInfo, error) {
 	cleanName := util.CleanFileName(songName)
 
 	return &SongInfo{
-		OutputMKV:   fmt.Sprintf("%s/%s.mkv", s.cfg.Output.Directory, cleanName),
-		OutputMixed: fmt.Sprintf("%s/%s.%s", s.cfg.Output.Directory, cleanName, s.getOutputExtension()),
+		OutputMKV:   fmt.Sprintf("%s/%s.mkv", s.GetConfig().Output.Directory, cleanName),
+		OutputMixed: fmt.Sprintf("%s/%s.%s", s.GetConfig().Output.Directory, cleanName, s.getOutputExtension()),
 		CleanName:   cleanName,
 	}, nil
 }
 
 // GetChannelStatus returns the availability status of configured channels
 func (s *JamCaptureService) GetChannelStatus() map[string]string {
-	return s.recorder.GetChannelStatus()
+	return s.getRecorder().GetChannelStatus()
 }
 
 // Helper functions
@@ -522,7 +536,7 @@ func latestAudioFile(dir string) (string, error) {
 }
 
 func (s *JamCaptureService) getOutputExtension() string {
-	switch s.cfg.Output.Format {
+	switch s.GetConfig().Output.Format {
 	case "flac":
 		return "flac"
 	case "wav":
@@ -538,7 +552,7 @@ func (s *JamCaptureService) getOutputExtension() string {
 
 // getBackingtracksDirectory returns the resolved backing tracks directory path
 func (s *JamCaptureService) getBackingtracksDirectory() string {
-	return s.cfg.BackingtracksDir()
+	return s.GetConfig().BackingtracksDir()
 }
 
 // ListBackingtracks returns all backing tracks in the backingtracks directory
@@ -668,7 +682,7 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	defer s.backingtrackMutex.Unlock()
 
 	// Source path (recording)
-	srcPath := filepath.Join(s.cfg.Output.Directory, recordingName)
+	srcPath := filepath.Join(s.GetConfig().Output.Directory, recordingName)
 
 	// Verify source exists
 	if _, err := os.Stat(srcPath); err != nil {
@@ -777,7 +791,7 @@ func (s *JamCaptureService) clearLastError() {
 // ListMKVFiles returns a list of MKV files available for mixing
 func (s *JamCaptureService) ListMKVFiles() ([]MKVFileInfo, error) {
 	// Look for MKV files in the recordings directory where they are created
-	recordingDir := s.cfg.Output.Directory
+	recordingDir := s.GetConfig().Output.Directory
 
 	// Create directory if it doesn't exist
 	if err := os.MkdirAll(recordingDir, 0755); err != nil {
@@ -840,7 +854,7 @@ func (s *JamCaptureService) AnalyzeMKVFile(filename string) (*MKVAnalysis, error
 	}
 
 	// Look for MKV files in the recordings directory where they are created
-	recordingDir := s.cfg.Output.Directory
+	recordingDir := s.GetConfig().Output.Directory
 	filePath := filepath.Join(recordingDir, filename)
 
 	return mix.AnalyzeMKVFile(filePath)
@@ -852,7 +866,7 @@ func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes ma
 	songName := strings.TrimSuffix(filename, ".mkv")
 
 	// Create mixer with current config
-	mixer := mix.New(s.cfg)
+	mixer := mix.New(s.GetConfig())
 
 	slog.Info("Starting custom mix", "filename", filename, "song_name", songName, "volumes", trackVolumes)
 
@@ -880,7 +894,7 @@ func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackV
 	songName := strings.TrimSuffix(filename, ".mkv")
 
 	// Create mixer with current config
-	mixer := mix.New(s.cfg)
+	mixer := mix.New(s.GetConfig())
 
 	slog.Info("Starting custom mix with global volume", "filename", filename, "song_name", songName, "volumes", trackVolumes, "global_volume", globalVolume)
 

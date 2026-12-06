@@ -1,8 +1,10 @@
 package audio
 
 import (
+	"os/exec"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
@@ -33,5 +35,61 @@ func TestGetChannelStatusConcurrentNoRace(t *testing.T) {
 			}
 		}()
 	}
+	wg.Wait()
+}
+
+// startFakeFFmpeg starts a shell standing in for FFmpeg, wired to the
+// recorder's output readers exactly as buildAndStartFFmpeg does.
+func startFakeFFmpeg(t *testing.T, r *PipeWireRecorder, script string) {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", script)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	r.ffmpegCmd = cmd
+	go r.readOutput(stdout, &r.stdoutBuf, "stdout")
+	go r.readOutput(stderr, &r.stderrBuf, "stderr")
+}
+
+// When FFmpeg fails, stopFFmpeg logs its stderr while the reader goroutine
+// may still be appending to it.
+func TestStopFFmpegReadsStderrWhileReaderWritesNoRace(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		r := NewPipeWireRecorder(&config.Config{}, nil)
+		startFakeFFmpeg(t, r, `trap "" INT; sleep 0.05; i=0; while [ $i -lt 3000 ]; do echo "line $i ........................................................................................." >&2; i=$((i+1)); done; exit 3`)
+		time.Sleep(20 * time.Millisecond) // let the shell install its trap
+		if err := r.stopFFmpeg(); err == nil {
+			t.Fatal("stopFFmpeg: expected an error for exit status 3")
+		}
+	}
+}
+
+// Changing profile cleans up the previous recorder, possibly while a Stop
+// request is shutting its FFmpeg down.
+func TestCleanupConcurrentWithStopNoRace(t *testing.T) {
+	r := NewPipeWireRecorder(&config.Config{}, nil)
+	startFakeFFmpeg(t, r, "sleep 5")
+	r.mutex.Lock()
+	r.status = StatusRecording
+	r.mutex.Unlock()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		r.Stop()
+	}()
+	go func() {
+		defer wg.Done()
+		r.Cleanup()
+	}()
 	wg.Wait()
 }

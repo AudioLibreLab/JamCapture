@@ -35,6 +35,9 @@ type PipeWireRecorder struct {
 
 	// FFmpeg process
 	ffmpegCmd *exec.Cmd
+	// stdoutBuf and stderrBuf are filled by the readOutput goroutines while
+	// FFmpeg runs, and read when it stops: outputMu guards both.
+	outputMu  sync.Mutex
 	stdoutBuf strings.Builder
 	stderrBuf strings.Builder
 	xrunCount int32 // accessed atomically
@@ -348,9 +351,14 @@ func (r *PipeWireRecorder) scanChannelStatus() map[string]string {
 
 // Cleanup cleans up PipeWire resources
 func (r *PipeWireRecorder) Cleanup() error {
+	// Same lock as Stop, so FFmpeg is never killed and waited for twice.
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
 	if r.ffmpegCmd != nil && r.ffmpegCmd.Process != nil {
 		r.ffmpegCmd.Process.Kill()
 		r.ffmpegCmd.Wait()
+		r.ffmpegCmd = nil
 	}
 
 	slog.Debug("PipeWire recorder cleaned up")
@@ -483,7 +491,9 @@ func (r *PipeWireRecorder) readOutput(pipe io.ReadCloser, buffer *strings.Builde
 	scanner := bufio.NewScanner(pipe)
 	for scanner.Scan() {
 		line := scanner.Text()
+		r.outputMu.Lock()
 		buffer.WriteString(line + "\n")
+		r.outputMu.Unlock()
 		if strings.Contains(strings.ToLower(line), "xrun") {
 			count := atomic.AddInt32(&r.xrunCount, 1)
 			slog.Error("Audio xrun detected", "count", count, "detail", line)
@@ -537,7 +547,10 @@ func (r *PipeWireRecorder) stopFFmpeg() error {
 					}
 				}
 			}
-			slog.Debug("FFmpeg stderr", "output", r.stderrBuf.String())
+			r.outputMu.Lock()
+			stderrOutput := r.stderrBuf.String()
+			r.outputMu.Unlock()
+			slog.Debug("FFmpeg stderr", "output", stderrOutput)
 			return fmt.Errorf("FFmpeg process failed: %w", err)
 		}
 		slog.Debug("FFmpeg exited successfully")
