@@ -133,3 +133,41 @@ func TestHandleBackingtrackStreamNewRejectsPathTraversal(t *testing.T) {
 		t.Errorf("expected status %d, got %d: %s", http.StatusForbidden, rr.Code, rr.Body.String())
 	}
 }
+
+func TestHandleStaticAssetServesThemeFiles(t *testing.T) {
+	s := newTestServer(t)
+	for path, ctype := range map[string]string{
+		"/static/theme.css": "text/css; charset=utf-8",
+		"/static/theme.js":  "text/javascript; charset=utf-8",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rr := httptest.NewRecorder()
+		s.handleStaticAsset(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", path, rr.Code)
+		}
+		if got := rr.Header().Get("Content-Type"); got != ctype {
+			t.Errorf("%s: Content-Type = %q, want %q", path, got, ctype)
+		}
+		if rr.Body.Len() == 0 {
+			t.Errorf("%s: empty body", path)
+		}
+	}
+}
+
+func TestHandleStaticAssetRejectsOtherFiles(t *testing.T) {
+	s := newTestServer(t)
+	for _, path := range []string{
+		"/static/index.html",
+		"/static/missing.css",
+		"/static/..%2F..%2Fgo.mod",
+		"/static/../web.go",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rr := httptest.NewRecorder()
+		s.handleStaticAsset(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", path, rr.Code)
+		}
+	}
+}

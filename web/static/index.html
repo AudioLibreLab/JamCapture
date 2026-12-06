@@ -5,43 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JamCapture</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="/static/theme.css">
+    <script src="/static/theme.js"></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
-        /* Pico v2 has no --pico-color-* variables: map them onto its real ones so
-           buttons with white text keep a background in the light theme too.
-           Pico itself follows the browser's light/dark preference. */
-        :root {
-            --pico-color-primary: var(--pico-primary);
-            --pico-color-primary-hover: var(--pico-primary-hover);
-            --pico-color-primary-background: var(--pico-primary-focus);
-            --pico-color-secondary: var(--pico-secondary-background);
-            --pico-color-secondary-hover: var(--pico-secondary-hover-background);
-            --pico-color-secondary-background: var(--pico-secondary-focus);
-            --pico-color-success: #2e7d32;
-            --pico-color-success-hover: #1b5e20;
-            --pico-color-success-background: rgba(46, 125, 50, 0.12);
-            --pico-color-success-rgb: 46, 125, 50;
-            --pico-color-warning: #b26a00;
-            --pico-color-warning-hover: #8a5200;
-            --pico-color-warning-background: rgba(178, 106, 0, 0.12);
-            --pico-color-danger: #c62828;
-            --pico-color-danger-background: rgba(198, 40, 40, 0.12);
-            --pico-color-blue: #1565c0;
-            --pico-color-blue-50: rgba(21, 101, 192, 0.12);
-            --pico-color-green: #2e7d32;
-            --pico-color-green-50: rgba(46, 125, 50, 0.12);
-            --pico-color-red-500: #c62828;
-            --pico-color-yellow: #f9a825;
-            --pico-color-yellow-600: #b26a00;
-            --pico-color-yellow-background: rgba(249, 168, 37, 0.15);
-            --pico-color-yellow-inverse: #000;
-        }
-        /* Custom styles for mobile-first design */
-        .status-header {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
-
         .status-idle {
             color: var(--pico-color-success);
         }
@@ -479,18 +446,6 @@
             font-weight: 600;
         }
 
-        /* Destructive action: white on solid red, readable in both themes. */
-        button.btn-danger {
-            background-color: var(--pico-color-danger);
-            border-color: var(--pico-color-danger);
-            color: #fff;
-        }
-
-        button.btn-danger:hover {
-            background-color: #a31515;
-            border-color: #a31515;
-        }
-
         .audio-tab-icon {
             font-size: 1.1em;
         }
@@ -553,55 +508,6 @@
         /* Hide sections conditionally */
         .hidden {
             display: none;
-        }
-
-        /* Navigation header */
-        .nav-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 1rem 0;
-            margin-bottom: 2rem;
-            border-radius: var(--pico-border-radius);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-
-        .nav-content {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 1rem;
-        }
-
-        .nav-title {
-            color: white;
-            font-size: 1.5rem;
-            font-weight: bold;
-            text-decoration: none;
-            margin: 0;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 1rem;
-            align-items: center;
-        }
-
-        .nav-link {
-            color: white;
-            text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: var(--pico-border-radius);
-            transition: background-color 0.3s ease;
-        }
-
-        .nav-link:hover {
-            background-color: rgba(255, 255, 255, 0.2);
-            color: white;
-        }
-
-        .nav-link.active {
-            background-color: rgba(255, 255, 255, 0.3);
         }
 
         /* Profile display */

@@ -251,6 +251,7 @@ func (s *Server) Start() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/config", s.handleConfigPage)
+	mux.HandleFunc("/static/", s.handleStaticAsset)
 	mux.HandleFunc("/mix", s.handleMixPage)
 	mux.HandleFunc("/ready", s.handleStartReady)
 	mux.HandleFunc("/cancel", s.handleCancelReady)
@@ -352,6 +353,36 @@ func readWebPage(name string) ([]byte, error) {
 		return content, nil
 	}
 	return web.Static.ReadFile(name)
+}
+
+// staticAssetTypes lists the shared assets served under /static/ with their
+// content type; pages are served by their own routes.
+var staticAssetTypes = map[string]string{
+	"theme.css": "text/css; charset=utf-8",
+	"theme.js":  "text/javascript; charset=utf-8",
+}
+
+// handleStaticAsset serves the shared CSS and JavaScript of the web UI.
+func (s *Server) handleStaticAsset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/static/")
+	contentType, ok := staticAssetTypes[name]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	content, err := readWebPage("static/" + name)
+	if err != nil {
+		slog.Warn("Static asset not found", "asset", name, "error", err)
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(content)
 }
 
 // handleIndex serves the main web UI

@@ -1,0 +1,148 @@
+/* JamCapture shared theme, loaded after Pico by every page.
+   Pico follows the browser's light/dark preference; theme.js may force
+   one by setting data-theme="light" or "dark" on <html>. A new theme is
+   a new [data-theme=...] block redefining the --jc-* variables below. */
+
+/* Pico v2 has no --pico-color-* variables: map them onto its real ones so
+   buttons with white text keep a background in the light theme too. */
+:root {
+    --pico-color-primary: var(--pico-primary);
+    --pico-color-primary-hover: var(--pico-primary-hover);
+    --pico-color-primary-background: var(--pico-primary-focus);
+    --pico-color-secondary: var(--pico-secondary-background);
+    --pico-color-secondary-hover: var(--pico-secondary-hover-background);
+    --pico-color-secondary-background: var(--pico-secondary-focus);
+    --pico-color-success: #2e7d32;
+    --pico-color-success-hover: #1b5e20;
+    --pico-color-success-background: rgba(46, 125, 50, 0.12);
+    --pico-color-success-rgb: 46, 125, 50;
+    --pico-color-warning: #b26a00;
+    --pico-color-warning-hover: #8a5200;
+    --pico-color-warning-background: rgba(178, 106, 0, 0.12);
+    --pico-color-danger: #c62828;
+    --pico-color-danger-background: rgba(198, 40, 40, 0.12);
+    --pico-color-blue: #1565c0;
+    --pico-color-blue-50: rgba(21, 101, 192, 0.12);
+    --pico-color-green: #2e7d32;
+    --pico-color-green-50: rgba(46, 125, 50, 0.12);
+    --pico-color-red-500: #c62828;
+    --pico-color-yellow: #f9a825;
+    --pico-color-yellow-600: #b26a00;
+    --pico-color-yellow-background: rgba(249, 168, 37, 0.15);
+    --pico-color-yellow-inverse: #000;
+
+    /* JamCapture's own colours */
+    --jc-nav-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --jc-nav-color: #fff;
+    --jc-overlay: rgba(0, 0, 0, 0.6);
+    --jc-surface: var(--pico-card-background-color);
+    --jc-shadow: rgba(0, 0, 0, 0.12);
+    --jc-tint: rgba(127, 127, 127, 0.1);
+}
+
+/* Dark mode, forced or from the browser preference. Status colours stay
+   the same: they carry white text and remain readable on a dark page. */
+[data-theme="dark"] {
+    --jc-nav-background: linear-gradient(135deg, #3b4a9e 0%, #4e2f73 100%);
+    --jc-shadow: rgba(0, 0, 0, 0.4);
+}
+
+@media only screen and (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+        --jc-nav-background: linear-gradient(135deg, #3b4a9e 0%, #4e2f73 100%);
+        --jc-shadow: rgba(0, 0, 0, 0.4);
+    }
+}
+
+/* Destructive action: white on solid red, readable in both themes. */
+button.btn-danger {
+    background-color: var(--pico-color-danger);
+    border-color: var(--pico-color-danger);
+    color: #fff;
+}
+
+button.btn-danger:hover {
+    background-color: #a31515;
+    border-color: #a31515;
+}
+
+/* Navigation header */
+.nav-header {
+    position: relative;
+    background: var(--jc-nav-background);
+    padding: 1rem 0;
+    margin-bottom: 2rem;
+    border-radius: var(--pico-border-radius);
+    box-shadow: 0 4px 15px var(--jc-shadow);
+}
+
+.nav-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 3.5rem 0 1rem;
+}
+
+.nav-title {
+    color: var(--jc-nav-color);
+    font-size: 1.5rem;
+    font-weight: bold;
+    text-decoration: none;
+    margin: 0;
+}
+
+.nav-links {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.nav-link {
+    color: var(--jc-nav-color);
+    text-decoration: none;
+    padding: 0.5rem 1rem;
+    border-radius: var(--pico-border-radius);
+    transition: background-color 0.3s ease;
+}
+
+.nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: var(--jc-nav-color);
+}
+
+.nav-link.active {
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Theme switch, top right of the navigation header */
+.theme-toggle {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1;
+    background-color: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    color: var(--jc-nav-color);
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus {
+    background-color: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.6);
+}
+
+@media (max-width: 768px) {
+    .nav-content {
+        flex-direction: column;
+        gap: 1rem;
+        text-align: center;
+    }
+}

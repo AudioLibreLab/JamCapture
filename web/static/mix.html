@@ -5,75 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JamCapture - Mix</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="/static/theme.css">
+    <script src="/static/theme.js"></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
-        /* Pico v2 has no --pico-color-* variables: map them onto its real ones so
-           buttons with white text keep a background in the light theme too. */
-        :root {
-            --pico-color-primary: var(--pico-primary);
-            --pico-color-primary-hover: var(--pico-primary-hover);
-            --pico-color-primary-background: var(--pico-primary-focus);
-            --pico-color-secondary: var(--pico-secondary-background);
-            --pico-color-secondary-hover: var(--pico-secondary-hover-background);
-            --pico-color-success: #2e7d32;
-            --pico-color-success-hover: #1b5e20;
-            --pico-color-success-background: rgba(46, 125, 50, 0.12);
-            --pico-color-success-rgb: 46, 125, 50;
-            --pico-color-warning: #b26a00;
-            --pico-color-warning-hover: #8a5200;
-            --pico-color-danger: #c62828;
-            --pico-color-danger-background: rgba(198, 40, 40, 0.12);
-        }
-
-        /* Navigation header */
-        .nav-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 1rem 0;
-            margin-bottom: 2rem;
-            border-radius: var(--pico-border-radius);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-
-        .nav-content {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 1rem;
-        }
-
-        .nav-title {
-            color: white;
-            font-size: 1.5rem;
-            font-weight: bold;
-            text-decoration: none;
-            margin: 0;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 1rem;
-            align-items: center;
-        }
-
-        .nav-link {
-            color: white;
-            text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: var(--pico-border-radius);
-            transition: background-color 0.3s ease;
-        }
-
-        .nav-link:hover {
-            background-color: rgba(255, 255, 255, 0.2);
-            color: white;
-        }
-
-        .nav-link.active {
-            background-color: rgba(255, 255, 255, 0.3);
-        }
-
         /* Mix interface styles */
         .mix-controls {
             margin-bottom: 2rem;
@@ -550,12 +485,6 @@
 
         /* Mobile optimizations */
         @media (max-width: 768px) {
-            .nav-content {
-                flex-direction: column;
-                gap: 1rem;
-                text-align: center;
-            }
-
             .track-list {
                 grid-template-columns: 1fr;
             }
@@ -909,7 +838,7 @@
                 <div class="file-actions">
                     <button onclick="selectMKVFile('${file.name}')" class="secondary">🎛️ Mix</button>
                     <button onclick="downloadMKVFile('${file.name}')" class="secondary">📥 Download</button>
-                    <button onclick="deleteMKVFile('${file.name}')" class="secondary" style="color: var(--pico-color-danger);">🗑️ Delete</button>
+                    <button onclick="deleteMKVFile('${file.name}')" class="btn-danger">🗑️ Delete</button>
                 </div>
             `;
 
