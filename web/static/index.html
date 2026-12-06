@@ -445,8 +445,12 @@
         .audio-tab {
             flex: 1;
             padding: 0.75rem 1rem;
-            background-color: var(--pico-background-color);
+            /* Pico scopes --pico-background-color/--pico-color/--pico-border-color
+               to primary values on every button: use unscoped variables so
+               inactive tabs do not look like the active one. */
+            background-color: var(--pico-color-blue-50);
             border: none;
+            border-radius: 0;
             cursor: pointer;
             transition: all 0.3s ease;
             display: flex;
@@ -455,8 +459,8 @@
             gap: 0.5rem;
             font-size: 0.9rem;
             font-weight: 500;
-            color: var(--pico-color);
-            border-right: 1px solid var(--pico-border-color);
+            color: var(--pico-primary);
+            border-right: 1px solid var(--pico-muted-border-color);
         }
 
         .audio-tab:last-child {
@@ -464,13 +468,14 @@
         }
 
         .audio-tab:hover {
-            background-color: var(--pico-color-primary-background);
-            color: var(--pico-color-primary);
+            background-color: rgba(21, 101, 192, 0.25);
+            color: var(--pico-primary);
         }
 
-        .audio-tab.active {
-            background-color: var(--pico-color-primary);
-            color: white;
+        .audio-tab.active,
+        .audio-tab.active:hover {
+            background-color: var(--pico-primary-background);
+            color: var(--pico-primary-inverse);
             font-weight: 600;
         }
 
