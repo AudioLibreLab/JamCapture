@@ -97,9 +97,39 @@
 
         /* Funky recording control */
         .recording-control {
-            display: flex;
-            justify-content: center;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 1.5rem;
             margin: 2rem 0;
+        }
+
+        .recording-control > .funky-button {
+            grid-column: 2;
+        }
+
+        .takes-switches {
+            grid-column: 3;
+            justify-self: start;
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+
+        .takes-switches label {
+            margin-bottom: 0.5rem;
+        }
+
+        @media (max-width: 600px) {
+            .recording-control {
+                grid-template-columns: 1fr;
+                justify-items: center;
+            }
+            .recording-control > .funky-button,
+            .takes-switches {
+                grid-column: 1;
+                justify-self: center;
+            }
         }
 
         .funky-button {
@@ -1017,6 +1047,17 @@
                 <div class="button-text">REC</div>
                 <div class="button-pulse"></div>
             </button>
+            <!-- Read when REC is pressed; disabled while a session runs -->
+            <fieldset class="takes-switches" id="takes-switches">
+                <label title="At STOP, split the recording into takes on the backing track silences">
+                    <input type="checkbox" role="switch" id="auto-takes" name="auto_takes">
+                    Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— split on silences</span>
+                </label>
+                <label>
+                    <input type="checkbox" role="switch" id="keep-full" name="keep_full" disabled>
+                    Keep full recording
+                </label>
+            </fieldset>
         </div>
 
         <!-- Configuration Form (hidden during recording) -->
@@ -1031,17 +1072,6 @@
                 <label for="song">Song Name:</label>
                 <input type="text" id="song" name="song" placeholder="Enter song name (letters, numbers, spaces, - and _ only)" required>
                 <div id="song-error" class="error-message" style="display: none;"></div>
-
-                <fieldset>
-                    <label>
-                        <input type="checkbox" role="switch" id="auto-takes" name="auto_takes">
-                        Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— split on backing track silences</span>
-                    </label>
-                    <label>
-                        <input type="checkbox" role="switch" id="keep-full" name="keep_full" disabled>
-                        Keep full recording
-                    </label>
-                </fieldset>
             </form>
         </div>
 
@@ -1939,6 +1969,7 @@
 
             // Update button state based on server status
             updateButtonState(status);
+            document.getElementById('takes-switches').disabled = (status === 'RECORDING' || status === 'READY');
 
             if (status === 'RECORDING') {
                 configForm.classList.add('hidden');
