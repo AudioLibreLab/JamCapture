@@ -4,7 +4,8 @@
 
 - Git repository: `AudioLibreLab/JamCapture` (public), main branch `main`
 - Go CLI + web server that records jam sessions through PipeWire/JACK and FFmpeg, mixes and
-  plays them back. The web UI (`jamcapture serve`) is the primary interface, used from a phone.
+  plays them back. The web UI (`jamcapture serve`) is the primary interface, used mostly from a desktop browser,
+  sometimes from a phone.
 - No audio sample flows through Go: FFmpeg/JACK do all real-time work, Go only orchestrates.
 - User documentation is in `README.md` and `docs/web-server-guide.md`; the architecture audit
   backlog is in `REVIEW.TODO.md`.
@@ -37,10 +38,10 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `go vet ./...` | Static checks (run in CI) |
 | `go test -race -count=1 ./...` | Unit tests with the race detector (run in CI) |
 | `./jamcapture serve --port 8080` | Start the web server |
-| `./tests/e2e-test.sh` | End-to-end record/mix pipeline, needs PipeWire and live sources |
+| `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |
 
-CI (`.github/workflows/ci.yml`) runs vet, `go test -race` and the `nosystray` build on every
-push and pull request. Never report tests as passing without having run them.
+CI (`.github/workflows/ci.yml`) runs vet, `go test -race` (with FFmpeg) and the `nosystray`
+build, plus `tests/e2e.sh` on a headless PipeWire (job `e2e`, ~5 min), on every push and pull request. Never report tests as passing without having run them.
 
 ## Recording rules (do not break)
 
