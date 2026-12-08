@@ -7,7 +7,8 @@
   plays them back. The web UI (`jamcapture serve`) is the primary interface, used mostly from a desktop browser,
   sometimes from a phone.
 - No audio sample flows through Go: FFmpeg/JACK do all real-time work, Go only orchestrates.
-- User documentation is in `README.md` and `docs/web-server-guide.md`; the architecture audit
+- User documentation is in `README.md` (short), `docs/web-server-guide.md` and
+  `docs/configuration.md`; the architecture audit
   backlog is in `REVIEW.TODO.md`.
 
 ## Architecture map
