@@ -37,6 +37,7 @@ jobs:
   e2e:
     # Silent end-to-end tests on a headless PipeWire (null sinks, no hardware)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
 
@@ -52,12 +53,13 @@ jobs:
           pipewire pipewire-bin pipewire-jack wireplumber dbus dbus-user-session \
           ffmpeg bc python3 curl
 
-    - name: Auto takes e2e
+    - name: End-to-end tests
       run: |
         export XDG_RUNTIME_DIR=$(mktemp -d)
         dbus-run-session -- bash -c '
           pipewire & sleep 1
           wireplumber & sleep 2
           pw-cli info 0 > /dev/null
-          ./tests/auto-takes-e2e.sh 3
+          echo "PipeWire sinks:"; pw-link -i | head -20
+          timeout 900 ./tests/e2e.sh 3
         '

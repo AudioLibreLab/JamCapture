@@ -278,11 +278,8 @@ go build
 # Unit tests
 go test ./...
 
-# End-to-end test (requires PipeWire + FFmpeg)
-./tests/e2e-test.sh
-
-# Auto takes end-to-end test: silent (PipeWire null sinks), N random sessions
-./tests/auto-takes-e2e.sh 3
+# End-to-end tests: silent (PipeWire null sinks), N random auto takes sessions
+./tests/e2e.sh 3
 
 # Test auto-detection without starting the server
 ./jamcapture config inithardware
