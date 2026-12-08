@@ -193,11 +193,16 @@ func (s *JamCaptureService) CurrentSongName() string {
 	return GenerateDefaultSongName()
 }
 
-// recordingExists reports whether a recording already exists for songName.
+// recordingExists reports whether a recording already exists for songName,
+// either the full recording or takes split from it (auto takes).
 func (s *JamCaptureService) recordingExists(songName string) bool {
-	path := filepath.Join(s.GetConfig().Output.Directory, util.CleanFileName(songName)+".mkv")
-	_, err := os.Stat(path)
-	return err == nil
+	base := filepath.Join(s.GetConfig().Output.Directory, util.CleanFileName(songName))
+	for _, path := range []string{base + ".mkv", base + "-take01.mkv"} {
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // uniqueSongName returns songName when no recording uses it yet, otherwise the

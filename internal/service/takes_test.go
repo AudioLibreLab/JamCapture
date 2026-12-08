@@ -66,3 +66,16 @@ func TestSplitTakesReturnsSongNames(t *testing.T) {
 		t.Fatalf("takes = %v, want [song-take01 song-take02]", got)
 	}
 }
+
+// A name whose full recording was split away still has takes on disk: it must
+// not be handed out again, or the next split fails on <name>-take01.mkv.
+func TestUniqueSongNameSkipsNamesWithTakes(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	if err := os.WriteFile(filepath.Join(cfg.Output.Directory, "jam-take01.mkv"), []byte("take"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := jcs.uniqueSongName("jam"); got != "jam_take2" {
+		t.Fatalf("uniqueSongName(jam) = %q, want jam_take2", got)
+	}
+}

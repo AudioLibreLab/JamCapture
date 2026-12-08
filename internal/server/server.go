@@ -479,23 +479,22 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 		s.setProfile(s.service.GetConfig(), profile)
 	}
 
+	// Auto takes switches of this session, read back (and cleared) by /stop
+	autoTakes := r.FormValue("auto_takes") == "true"
+	s.setTakesFlags(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+
 	// Transition to READY state
 	slog.Info("Server: Starting READY state", "song_name", songName, "profile", profile)
 	effectiveName, err := s.service.StartReady(songName)
 	if err != nil {
 		slog.Error("Server: StartReady failed", "error", err, "song_name", songName)
+		s.setTakesFlags(false, false)
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to start ready: %v", err),
 			"song_name", songName, "profile", profile, "operation", "start_ready")
 		return
 	}
 	slog.Info("Server: StartReady completed successfully", "song_name", effectiveName)
-
-	autoTakes := r.FormValue("auto_takes") == "true"
-	s.stateMu.Lock()
-	s.autoTakes = autoTakes
-	s.keepFull = autoTakes && r.FormValue("keep_full") == "true"
-	s.stateMu.Unlock()
 
 	// Return success. "song" carries the name actually used, which differs from
 	// the requested one when a recording already existed under that name.
@@ -522,6 +521,7 @@ func (s *Server) handleCancelReady(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Cancel ready state
+	s.setTakesFlags(false, false)
 	if err := s.service.CancelReady(); err != nil {
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to cancel ready: %v", err),
@@ -567,9 +567,12 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 
 	// Auto takes: split the recording, then mix each take instead of the original
 	toMix := []string{songToMix}
-	s.stateMu.RLock()
+	// Consume the switches: a later session started elsewhere (systray) must
+	// not inherit them.
+	s.stateMu.Lock()
 	autoTakes, keepFull := s.autoTakes, s.keepFull
-	s.stateMu.RUnlock()
+	s.autoTakes, s.keepFull = false, false
+	s.stateMu.Unlock()
 	if autoTakes && songToMix != "" {
 		takes, err := s.service.SplitTakes(songToMix, keepFull)
 		if err != nil {
@@ -682,6 +685,13 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 		"profiles": profiles,
 	}
 	json.NewEncoder(w).Encode(response)
+}
+
+// setTakesFlags stores the auto takes switches of the session being started.
+func (s *Server) setTakesFlags(autoTakes, keepFull bool) {
+	s.stateMu.Lock()
+	s.autoTakes, s.keepFull = autoTakes, keepFull
+	s.stateMu.Unlock()
 }
 
 // currentConfig returns the config of the active profile.

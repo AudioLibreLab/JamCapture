@@ -143,3 +143,22 @@ func TestReadyStopAutoTakesConcurrentNoRace(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// A session started elsewhere (systray) must not inherit the web switches of
+// the previous session: they are consumed by /stop.
+func TestStopConsumesAutoTakesFlags(t *testing.T) {
+	f := &takesFakeService{}
+	s := newTakesServer(f)
+
+	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
+	post(t, s, "/stop", nil, s.handleStopRecording)
+	if len(f.splitCalls) != 1 {
+		t.Fatalf("split calls = %v, want 1", f.splitCalls)
+	}
+
+	f.StartReady("tray-song") // not through /ready, like the systray
+	post(t, s, "/stop", nil, s.handleStopRecording)
+	if len(f.splitCalls) != 1 {
+		t.Fatalf("session not armed from the web split anyway: split calls = %v", f.splitCalls)
+	}
+}
