@@ -3,9 +3,15 @@
 package takes
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -96,4 +102,85 @@ func ComputeTakes(silences []Silence, duration float64) []Interval {
 	}
 	add(cursor, duration)
 	return takes
+}
+
+// Split detects the takes of inputFile on its backing tracks (MKV audio
+// stream indices) and writes them next to it as <base>-takeNN.mkv, copying
+// every track. It returns the written paths, or none when fewer than two
+// takes are found. The original is removed only once every take is
+// written, and only if keepOriginal is false; on any error it is kept.
+func Split(inputFile string, backingTracks []int, keepOriginal bool) ([]string, error) {
+	if len(backingTracks) == 0 {
+		return nil, errors.New("no backing track to detect takes on")
+	}
+
+	intervals, err := detect(inputFile, backingTracks)
+	if err != nil {
+		return nil, err
+	}
+	if len(intervals) <= 1 {
+		slog.Info("Auto takes: fewer than two takes found, keeping the recording", "file", inputFile, "takes", len(intervals))
+		return []string{}, nil
+	}
+
+	base := strings.TrimSuffix(inputFile, filepath.Ext(inputFile))
+	outputs := make([]string, len(intervals))
+	for i := range intervals {
+		outputs[i] = fmt.Sprintf("%s-take%02d.mkv", base, i+1)
+		if _, err := os.Stat(outputs[i]); err == nil {
+			return nil, fmt.Errorf("take file already exists: %s", outputs[i])
+		}
+	}
+
+	for i, iv := range intervals {
+		if err := cut(inputFile, outputs[i], iv); err != nil {
+			for _, written := range outputs[:i+1] {
+				os.Remove(written)
+			}
+			return nil, err
+		}
+	}
+
+	if !keepOriginal {
+		if err := os.Remove(inputFile); err != nil {
+			slog.Warn("Auto takes: could not remove the full recording", "file", inputFile, "error", err)
+		}
+	}
+	slog.Info("Auto takes: recording split", "file", inputFile, "takes", len(outputs), "kept_full", keepOriginal)
+	return outputs, nil
+}
+
+func detect(inputFile string, backingTracks []int) ([]Interval, error) {
+	var inputs strings.Builder
+	for _, idx := range backingTracks {
+		fmt.Fprintf(&inputs, "[0:a:%d]", idx)
+	}
+	filter := inputs.String()
+	if len(backingTracks) > 1 {
+		filter += fmt.Sprintf("amix=inputs=%d,", len(backingTracks))
+	}
+	filter += fmt.Sprintf("silencedetect=noise=%ddB:d=%g", NoiseDB, MinSilence.Seconds())
+
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-nostats", "-i", inputFile,
+		"-filter_complex", filter, "-f", "null", "-")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("silence detection failed: %w\n%s", err, out)
+	}
+	silences, duration, err := ParseSilenceDetect(string(out))
+	if err != nil {
+		return nil, err
+	}
+	return ComputeTakes(silences, duration), nil
+}
+
+func cut(inputFile, outputFile string, iv Interval) error {
+	ts := func(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-ss", ts(iv.Start), "-to", ts(iv.End), "-i", inputFile,
+		"-map", "0", "-c", "copy", "-y", outputFile)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("cutting take %s failed: %w\n%s", outputFile, err, out)
+	}
+	return nil
 }
