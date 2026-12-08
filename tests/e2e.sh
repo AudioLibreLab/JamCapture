@@ -253,6 +253,15 @@ curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 # Two songs, music until STOP (no trailing silence): take 1 = 2 + 12 + 5 s,
 # take 2 runs to the end of the file, i.e. 2 + 12 + ~1 s until STOP, not + 5 s.
 web_session until_stop "s6 m12 s7 m12" false "19.0 15.0" 1.0
+# The "Latest recordings" tab lists every take of that session, in order
+latest=$(curl -s --max-time 10 "localhost:$PORT/api/latest-recording" | python3 -I -c '
+import json, sys
+print(",".join(f["file_name"] for f in json.load(sys.stdin).get("files", [])))' || true)
+if [ "$latest" = "until_stop-take01.flac,until_stop-take02.flac" ]; then
+    echo "✅ latest recordings: [$latest]"
+else
+    fail "latest recordings: got [$latest], want both takes of until_stop"
+fi
 # Real-life traps: a 3 s break inside the first song (no split), a 4 s noise
 # between songs (dropped): 2 takes, 2 + 15 + 5 = 22 s and 2 + 12 + 5 = 19 s.
 web_session traps "s6 m6 s3 m6 s7 m4 s7 m12 s6" false
