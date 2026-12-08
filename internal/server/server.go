@@ -35,6 +35,9 @@ type Server struct {
 	stateMu       sync.RWMutex
 	cfg           *config.Config
 	activeProfile string
+	// autoTakes and keepFull are the switches sent with the last /ready.
+	autoTakes bool
+	keepFull  bool
 
 	// Profile locking mechanism
 	profileLock   sync.RWMutex
@@ -488,6 +491,12 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("Server: StartReady completed successfully", "song_name", effectiveName)
 
+	autoTakes := r.FormValue("auto_takes") == "true"
+	s.stateMu.Lock()
+	s.autoTakes = autoTakes
+	s.keepFull = autoTakes && r.FormValue("keep_full") == "true"
+	s.stateMu.Unlock()
+
 	// Return success. "song" carries the name actually used, which differs from
 	// the requested one when a recording already existed under that name.
 	w.Header().Set("Content-Type", "application/json")
@@ -554,25 +563,48 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 
 	message := "Recording stopped"
 	var mixError string
+	response := map[string]interface{}{"success": true}
+
+	// Auto takes: split the recording, then mix each take instead of the original
+	toMix := []string{songToMix}
+	s.stateMu.RLock()
+	autoTakes, keepFull := s.autoTakes, s.keepFull
+	s.stateMu.RUnlock()
+	if autoTakes && songToMix != "" {
+		takes, err := s.service.SplitTakes(songToMix, keepFull)
+		if err != nil {
+			response["takes_error"] = fmt.Sprintf("Auto takes failed: %v", err)
+			slog.Error("Auto takes failed", "song", songToMix, "error", err)
+		} else {
+			response["takes"] = takes
+			if len(takes) > 0 {
+				toMix = takes
+				message = fmt.Sprintf("Recording stopped and split into %d takes", len(takes))
+			}
+		}
+	}
 
 	// Auto-mix if enabled in configuration
 	if s.currentConfig().AutoMix && songToMix != "" {
-		slog.Info("Starting automatic mixing", "song", songToMix)
-		if err := s.service.Mix(songToMix); err != nil {
-			mixError = fmt.Sprintf("Mixing failed: %v", err)
-			slog.Error("Mixing failed", "error", err)
+		var failed []string
+		for _, song := range toMix {
+			slog.Info("Starting automatic mixing", "song", song)
+			if err := s.service.Mix(song); err != nil {
+				failed = append(failed, fmt.Sprintf("%s: %v", song, err))
+				slog.Error("Mixing failed", "song", song, "error", err)
+			}
+		}
+		if len(failed) > 0 {
+			mixError = "Mixing failed: " + strings.Join(failed, "; ")
 		} else {
-			message = "Recording stopped and mixed successfully"
-			slog.Info("Mixing completed successfully")
+			message += ", mixed successfully"
+			slog.Info("Mixing completed successfully", "songs", len(toMix))
 		}
 	}
 
 	// Return success
 	w.Header().Set("Content-Type", "application/json")
-	response := map[string]interface{}{
-		"success": true,
-		"message": message,
-	}
+	response["message"] = message
 
 	if mixError != "" {
 		response["mix_error"] = mixError

@@ -1031,6 +1031,17 @@
                 <label for="song">Song Name:</label>
                 <input type="text" id="song" name="song" placeholder="Enter song name (letters, numbers, spaces, - and _ only)" required>
                 <div id="song-error" class="error-message" style="display: none;"></div>
+
+                <fieldset>
+                    <label>
+                        <input type="checkbox" role="switch" id="auto-takes" name="auto_takes">
+                        Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— split on backing track silences</span>
+                    </label>
+                    <label>
+                        <input type="checkbox" role="switch" id="keep-full" name="keep_full" disabled>
+                        Keep full recording
+                    </label>
+                </fieldset>
             </form>
         </div>
 
@@ -1632,6 +1643,9 @@
                         formData.append('profile', profileField.value === 'default' ? '' : profileField.value);
                         formData.append('song', songName);
                         // Auto mix is now configured in the YAML, no longer a form parameter
+                        const autoTakes = document.getElementById('auto-takes').checked;
+                        formData.append('auto_takes', autoTakes ? 'true' : 'false');
+                        formData.append('keep_full', autoTakes && document.getElementById('keep-full').checked ? 'true' : 'false');
 
                         // Send request to ready endpoint
                         return fetch('/ready', {
@@ -1859,6 +1873,8 @@
                             <article style="background-color: var(--pico-color-success-background);">
                                 <h4>✅ Success</h4>
                                 <p>${data.message}</p>
+                                ${data.takes_error ? `<p>⚠️ ${data.takes_error} (full recording kept)</p>` : ''}
+                                ${data.mix_error ? `<p>⚠️ ${data.mix_error}</p>` : ''}
                             </article>
                         `;
 
@@ -2227,6 +2243,23 @@
         }
 
         // Show audio player
+        // Auto takes switches: remembered in the browser, keep-full only with auto takes
+        (function initAutoTakesSwitches() {
+            const autoTakes = document.getElementById('auto-takes');
+            const keepFull = document.getElementById('keep-full');
+            if (!autoTakes || !keepFull) return;
+            autoTakes.checked = localStorage.getItem('jamcapture.autoTakes') === 'true';
+            keepFull.checked = localStorage.getItem('jamcapture.keepFull') === 'true';
+            const sync = () => {
+                keepFull.disabled = !autoTakes.checked;
+                localStorage.setItem('jamcapture.autoTakes', autoTakes.checked);
+                localStorage.setItem('jamcapture.keepFull', keepFull.checked);
+            };
+            autoTakes.addEventListener('change', sync);
+            keepFull.addEventListener('change', sync);
+            sync();
+        })();
+
         function showAudioPlayer() {
             const player = document.getElementById('audio-player');
             const status = document.getElementById('player-status');
