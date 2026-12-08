@@ -16,7 +16,7 @@ func makeTwoSongsMKV(t *testing.T, dir string) string {
 	t.Helper()
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not available", bin)
+			t.Fatalf("%s is required for these tests: %v", bin, err)
 		}
 	}
 	out := filepath.Join(dir, "song.mkv")
