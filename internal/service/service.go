@@ -16,6 +16,7 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/mix"
 	"github.com/audiolibrelab/jamcapture/internal/play"
+	"github.com/audiolibrelab/jamcapture/internal/takes"
 	"github.com/audiolibrelab/jamcapture/internal/util"
 	"gopkg.in/yaml.v3"
 )
@@ -33,6 +34,10 @@ type Service interface {
 	StartReady(songName string) (string, error)
 	CancelReady() error
 	StopRecording() error
+	// SplitTakes splits a stopped recording into takes on its backing track
+	// silences and returns the take song names (none when fewer than two
+	// takes are found). The full recording is kept if keepFull is true.
+	SplitTakes(songName string, keepFull bool) ([]string, error)
 	GetRecordingStatus() (RecordingStatus, *RecordingSession)
 	CurrentSongName() string
 
@@ -266,6 +271,52 @@ func (s *JamCaptureService) StopRecording() error {
 		s.songMu.Unlock()
 	}
 	return err
+}
+
+// SplitTakes implements Service. Backing tracks are the MKV tracks whose
+// title matches a "software" channel of the current configuration.
+func (s *JamCaptureService) SplitTakes(songName string, keepFull bool) ([]string, error) {
+	names, err := s.splitTakes(songName, keepFull)
+	if err != nil {
+		s.setLastError(fmt.Sprintf("Auto takes failed: %v", err))
+	}
+	return names, err
+}
+
+func (s *JamCaptureService) splitTakes(songName string, keepFull bool) ([]string, error) {
+	cleanName := util.CleanFileName(songName)
+	if err := validateSafeFilename(cleanName + ".mkv"); err != nil {
+		return nil, err
+	}
+	cfg := s.GetConfig()
+	inputFile := filepath.Join(cfg.Output.Directory, cleanName+".mkv")
+
+	analysis, err := mix.AnalyzeMKVFile(inputFile)
+	if err != nil {
+		return nil, err
+	}
+	software := map[string]bool{}
+	for _, ch := range cfg.Channels {
+		if ch.Type == "software" {
+			software[ch.Name] = true
+		}
+	}
+	var backing []int
+	for i, track := range analysis.Tracks {
+		if software[track.Title] {
+			backing = append(backing, i)
+		}
+	}
+
+	files, err := takes.Split(inputFile, backing, keepFull)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = strings.TrimSuffix(filepath.Base(f), ".mkv")
+	}
+	return names, nil
 }
 
 // GetRecordingStatus returns the current recording status and session info
