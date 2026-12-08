@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/service"
@@ -160,5 +163,62 @@ func TestStopConsumesAutoTakesFlags(t *testing.T) {
 	post(t, s, "/stop", nil, s.handleStopRecording)
 	if len(f.splitCalls) != 1 {
 		t.Fatalf("session not armed from the web split anyway: split calls = %v", f.splitCalls)
+	}
+}
+
+func latestFiles(t *testing.T, s *Server) []string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/latest-recording", nil)
+	rr := httptest.NewRecorder()
+	s.handleLatestRecording(rr, req)
+	var body struct {
+		FileName string `json:"file_name"`
+		Files    []struct {
+			FileName string `json:"file_name"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+		t.Fatalf("bad JSON %q: %v", rr.Body.String(), err)
+	}
+	names := make([]string, len(body.Files))
+	for i, f := range body.Files {
+		names[i] = f.FileName
+	}
+	return names
+}
+
+func writeAged(t *testing.T, dir, name string, age time.Duration) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ts := time.Now().Add(-age)
+	if err := os.Chtimes(p, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLatestRecordingListsEveryTakeOfTheSession(t *testing.T) {
+	s := newTestServer(t)
+	dir := s.cfg.Output.Directory
+	writeAged(t, dir, "old-take01.flac", 3*time.Hour)
+	writeAged(t, dir, "old-take02.flac", 3*time.Hour)
+	writeAged(t, dir, "jam-take01.flac", 2*time.Minute)
+	writeAged(t, dir, "jam-take02.flac", time.Minute)
+
+	if got := strings.Join(latestFiles(t, s), ","); got != "jam-take01.flac,jam-take02.flac" {
+		t.Fatalf("files = %s, want both takes of the latest session", got)
+	}
+}
+
+func TestLatestRecordingSingleFile(t *testing.T) {
+	s := newTestServer(t)
+	dir := s.cfg.Output.Directory
+	writeAged(t, dir, "jam-take01.flac", time.Hour)
+	writeAged(t, dir, "solo.flac", time.Minute)
+
+	if got := strings.Join(latestFiles(t, s), ","); got != "solo.flac" {
+		t.Fatalf("files = %s, want solo.flac", got)
 	}
 }

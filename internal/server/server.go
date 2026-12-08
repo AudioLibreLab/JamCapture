@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -1754,6 +1755,45 @@ type RecordingInfo struct {
 	Duration  float64 `json:"duration,omitempty"`
 	CreatedAt string  `json:"created_at"`
 	Error     string  `json:"error,omitempty"`
+	// Files lists every file of the latest session: one file, or every take
+	// of an auto takes session, in order.
+	Files []SessionFile `json:"files,omitempty"`
+}
+
+// SessionFile is one playable file of the latest session.
+type SessionFile struct {
+	FileName  string `json:"file_name"`
+	FileSize  int64  `json:"file_size"`
+	CreatedAt string `json:"created_at"`
+}
+
+var takeNameRe = regexp.MustCompile(`^(.+)-take\d{2}$`)
+
+// sessionFiles returns latestFile, or, when it is a take (<song>-takeNN), every
+// take of the same session with the same extension, in take order.
+func sessionFiles(latestFile string) []string {
+	dir, base := filepath.Split(latestFile)
+	ext := filepath.Ext(base)
+	m := takeNameRe.FindStringSubmatch(strings.TrimSuffix(base, ext))
+	if m == nil {
+		return []string{latestFile}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []string{latestFile}
+	}
+	var files []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || filepath.Ext(name) != ext {
+			continue
+		}
+		if tm := takeNameRe.FindStringSubmatch(strings.TrimSuffix(name, ext)); tm != nil && tm[1] == m[1] {
+			files = append(files, filepath.Join(dir, name))
+		}
+	}
+	sort.Strings(files)
+	return files
 }
 
 // LocalFileInfo represents information about the last local file
@@ -1817,6 +1857,19 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 
 	fileName := filepath.Base(latestFile)
 
+	var files []SessionFile
+	for _, f := range sessionFiles(latestFile) {
+		fi, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		files = append(files, SessionFile{
+			FileName:  filepath.Base(f),
+			FileSize:  fi.Size(),
+			CreatedAt: fi.ModTime().Format(time.RFC3339),
+		})
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(RecordingInfo{
 		Success:   true,
@@ -1824,6 +1877,7 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 		FilePath:  latestFile,
 		FileSize:  info.Size(),
 		CreatedAt: info.ModTime().Format(time.RFC3339),
+		Files:     files,
 	})
 }
 

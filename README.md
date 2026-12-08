@@ -195,6 +195,8 @@ switch on (right of REC), STOP splits the recording into one file per take,
   ends 5 s after it stops. Silences shorter than 5 s don't split a song; sounds
   shorter than 10 s are ignored.
 - Every track is kept in each take, and each take is auto-mixed like a normal recording.
+- The **Latest recordings** tab then lists every take of the session, one player each
+  ("Latest recording" after a normal session).
 - The full recording is deleted once the takes are written, unless **Keep full
   recording** is on. If the split fails, or finds fewer than two takes, the full
   recording is kept as is.

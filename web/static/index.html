@@ -108,6 +108,15 @@
             grid-column: 2;
         }
 
+        .latest-take {
+            margin-bottom: 1rem;
+        }
+
+        .latest-take audio {
+            width: 100%;
+            margin-top: 0.25rem;
+        }
+
         .takes-switches {
             grid-column: 3;
             justify-self: start;
@@ -1099,7 +1108,7 @@
                     </button>
                     <button class="audio-tab active" id="tab-latest" onclick="selectAudioSource('latest')">
                         <span class="audio-tab-icon">🎤</span>
-                        <span>Last Recording</span>
+                        <span id="tab-latest-label">Latest recording</span>
                     </button>
                     <button class="audio-tab" id="tab-all" onclick="selectAudioSource('all')">
                         <span class="audio-tab-icon">📁</span>
@@ -1117,6 +1126,8 @@
                     </audio>
                     <div id="audio-error" class="hidden" style="color: var(--pico-color-danger); margin-top: 0.5rem; font-size: 0.9rem;"></div>
                     <div id="file-info" class="file-info hidden"></div>
+                    <!-- Auto takes session: one player per take -->
+                    <div id="latest-takes" class="latest-takes hidden"></div>
                 </div>
 
                 <!-- Backingtracks Controls -->
@@ -2194,7 +2205,7 @@
         // Load latest recording from server
         function loadLatestRecording(context = 'user') {
             if (context !== 'silent') {
-                updatePlayerStatus('Loading last recording...');
+                updatePlayerStatus('Loading latest recording...');
             }
 
             fetch('/api/latest-recording')
@@ -2205,6 +2216,14 @@
                     return response.json();
                 })
                 .then(data => {
+                    const files = (data && data.files) || [];
+                    setLatestLabel(files.length);
+                    if (data.success && files.length > 1) {
+                        showLatestTakes(files);
+                        updatePlayerStatus(`${files.length} takes from the latest session`);
+                        return;
+                    }
+                    clearLatestTakes();
                     if (data.success && data.file_path) {
                         const audioPlayer = document.getElementById('audio-player');
                         const fileInfo = document.getElementById('file-info');
@@ -2268,6 +2287,44 @@
                 });
         }
 
+        // "Latest recording" or "Latest recordings" (auto takes session)
+        function setLatestLabel(count) {
+            const label = document.getElementById('tab-latest-label');
+            if (label) label.textContent = count > 1 ? 'Latest recordings' : 'Latest recording';
+        }
+
+        function clearLatestTakes() {
+            const list = document.getElementById('latest-takes');
+            if (!list) return;
+            list.replaceChildren();
+            list.classList.add('hidden');
+        }
+
+        // One player per take of the latest auto takes session
+        function showLatestTakes(files) {
+            clearAudioPlayer();
+            const list = document.getElementById('latest-takes');
+            const timestamp = new Date().getTime();
+            for (const f of files) {
+                const item = document.createElement('div');
+                item.className = 'latest-take';
+                const title = document.createElement('div');
+                const name = document.createElement('strong');
+                name.textContent = f.file_name;
+                const size = document.createElement('small');
+                size.textContent = ` ${(f.file_size / 1024 / 1024).toFixed(2)} MB`;
+                title.append(name, size);
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.preload = 'none';
+                audio.src = `/api/recording/${encodeURIComponent(f.file_name)}?t=${timestamp}`;
+                item.append(title, audio);
+                list.append(item);
+            }
+            list.classList.remove('hidden');
+            document.getElementById('player-status').classList.remove('hidden');
+        }
+
         // Update player status message
         function updatePlayerStatus(message) {
             document.getElementById('player-status').textContent = message;
@@ -2313,6 +2370,7 @@
 
             player.src = '';
             player.classList.add('hidden');
+            clearLatestTakes();
             status.classList.remove('hidden');
             fileInfo.classList.add('hidden');
             clearAudioError();
