@@ -176,8 +176,10 @@ func detect(inputFile string, backingTracks []int) ([]Interval, error) {
 
 func cut(inputFile, outputFile string, iv Interval) error {
 	ts := func(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+	// -ss/-to after -i: with -c copy, seeking on the input would snap back
+	// to the previous MKV seek point, seconds before the take.
 	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
-		"-ss", ts(iv.Start), "-to", ts(iv.End), "-i", inputFile,
+		"-i", inputFile, "-ss", ts(iv.Start), "-to", ts(iv.End),
 		"-map", "0", "-c", "copy", "-y", outputFile)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("cutting take %s failed: %w\n%s", outputFile, err, out)

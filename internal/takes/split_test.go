@@ -35,6 +35,9 @@ func makeMKV(t *testing.T, dir, backing string) string {
 		"-f", "lavfi", "-i", "aevalsrc='"+backing+"':d=46:s=48000",
 		"-map", "0", "-map", "1", "-c:a", "flac",
 		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backing",
+		// Sparse seek points, like a long live recording: a cut must not
+		// snap back to the previous one.
+		"-cluster_time_limit", "10000",
 		"-y", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building test MKV: %v\n%s", err, b)
@@ -82,6 +85,22 @@ func TestSplitTwoTakes(t *testing.T) {
 	d, _ := strconv.ParseFloat(probe(t, got[0], "-show_entries", "format=duration", "-of", "csv=p=0"), 64)
 	if math.Abs(d-20) > 0.5 {
 		t.Fatalf("take01 duration = %.2f s, want 20 ± 0.5", d)
+	}
+}
+
+func TestSplitTakeStartIsAccurate(t *testing.T) {
+	requireFFmpeg(t)
+	dir := t.TempDir()
+	in := makeMKV(t, dir, twoSongsBacking)
+
+	got, err := Split(in, []int{1}, false)
+	if err != nil {
+		t.Fatalf("Split: %v", err)
+	}
+	// Second song plays 23–38 s: take 21 → 43 s.
+	d, _ := strconv.ParseFloat(probe(t, got[1], "-show_entries", "format=duration", "-of", "csv=p=0"), 64)
+	if math.Abs(d-22) > 0.5 {
+		t.Fatalf("take02 duration = %.2f s, want 22 ± 0.5", d)
 	}
 }
 
