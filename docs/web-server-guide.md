@@ -1,25 +1,18 @@
 <div align="center">
   <img src="../images/logo.png" alt="JamCapture Logo" width="150" height="150">
-  <h1>JamCapture Web Server Guide</h1>
-  <p><strong>The complete guide to JamCapture's web interface for smartphone-controlled recording</strong></p>
+  <h1>JamCapture Web Interface</h1>
+  <p><strong>Record, mix and listen from your browser</strong></p>
 </div>
 
-## Quick Start
-
-Launch the web server to control JamCapture from your smartphone:
+## Start
 
 ```bash
-# Start with default configuration
-./jamcapture serve
-
-# Start with specific config and port
-./jamcapture --config examples/jamcapture.yaml serve --port 8080
-
-# Both 'serve' and 'server' commands work
-./jamcapture server --port 3000
+jamcapture serve                 # port 8080, with a tray icon
+jamcapture serve --port 3000     # another port
+jamcapture serve --no-tray       # no tray icon (headless)
 ```
 
-**Network Access**: The server displays URLs for both local and network access:
+The server prints two addresses:
 
 ```
 INFO Starting JamCapture Web Server port=8080
@@ -27,87 +20,55 @@ INFO Starting JamCapture Web Server port=8080
      localhost_url=http://localhost:8080
 ```
 
-## Mobile Access Setup
+Open `http://localhost:8080` on the computer. To control it from a phone or tablet, connect
+it to the same Wi-Fi and open the `local_url` address.
 
-### 1. Connect to Same Network
-Ensure your smartphone and computer are on the same WiFi network.
+## Record
 
-### 2. Access Web Interface
-Open your smartphone browser and navigate to the URL displayed by the server:
-- **Network access**: `http://192.168.1.15:8080` (use the IP shown in your terminal)
-- **Local access**: `http://localhost:8080` (from the same computer)
+1. **Pick a profile** (your audio setup: `2i2_studio` records the interface inputs,
+   `2i2_chrome` also the backing track playing in Chrome; such a profile appears after
+   `jamcapture config initsoftware` was run while the backing track was playing) and
+   **name your song**.
+2. Press **REC** (or `Space`). JamCapture checks the audio sources: if one is missing
+   (backing track app not playing yet), it waits in **READY** and starts recording as soon
+   as it appears. Press the button again in READY to cancel.
+3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
+   are mixed into a FLAC file right away.
 
-### 3. Mobile-First Design
-Optimized for use while playing instruments:
-- **Extra-large touch controls** (60px+ height) for easy access while holding a guitar
-- **Vintage tape recorder styling** with authentic START/STOP buttons
-- **One-handed operation** with logical control placement
-- **Real-time updates** via HTMX (no page reloads)
-- **Smart state management** with visual feedback for all recording states
+Each recording is a multi-track `<song>.mkv` (one track per channel) plus the mixed
+`<song>.flac`, in `~/Audio/JamCapture/Recordings/`. A name already used gets a suffix
+(`_take2`…), so nothing is overwritten.
 
-## Web Interface Features
+## Auto takes
 
-### Control Panel
-- **Status Display**: Real-time state indicator (STANDBY/READY/RECORDING/ERROR)
-- **Recording Controls**:
-  - **READY**: Large blue button to prepare recording (validates audio sources)
-  - **START**: Activated automatically when audio is detected in READY state
-  - **STOP**: Large red button to end recording (with optional auto-mix)
-  - **CANCEL**: Exit READY state without recording
-- **Configuration Panel**:
-  - **Profile Selector**: Dropdown with all available configurations
-  - **Song Name Input**: Text field for recording name
-  - **Auto-mix Toggle**: Automatic FLAC generation after recording
-  - **Profile Locking**: Prevents changes during active sessions
+For several songs in one session: turn on **Auto takes** (right of REC) before pressing REC.
+At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
+`<song>-take02.mkv`…, and each take is mixed.
 
-### Real-time Information
-- **Session Monitor**: Live recording details (song name, duration, channels, file size)
-- **Audio Source Status**: Real-time validation of JACK ports and connections
-- **Configuration Inspector**: Detailed view of active profile with inheritance
-  - 🔵 **Profile-specific** settings and overrides
-  - 🔶 **Inherited** values from base configuration
-- **System Logs**: Live FFmpeg output, connection status, and debug information
-- **File Browser**: Stream and download recordings directly from the interface
+- Songs are found on the backing track (channels of type `software`): a take starts 2 s
+  before the music (the count-in is kept) and ends 5 s after it. A pause under 5 s doesn't
+  split a song; a sound under 10 s is ignored.
+- The full recording is deleted once the takes are written, unless **Keep full recording**
+  is on. If the split fails, or finds fewer than two songs, the full recording is kept.
+- The switches are remembered by the server: a session started or stopped from the tray
+  icon uses them too. Each session keeps the setting it was started with.
+- From the command line: `jamcapture record --auto-takes [--keep-full] my-session`.
 
-### Mobile Optimizations
-- **Responsive design** adapts from mobile to desktop
-- **Dark mode support** via Pico.css
-- **Auto-updating status** every 2 seconds
-- **Expandable sections** for detailed information
+## Listen and manage
 
-### Advanced Features
+- **Latest recording(s)** tab: the mix of the last session, or every take of an auto takes
+  session.
+- **All recordings**: search, sort, play, download or delete your recordings.
+- **Backing tracks**: upload audio files and play them along while you record.
+- **🎛️ Mix** page: mix a recording again with other settings.
+- **Audio Sources Status** and **Configuration Details** (bottom of the page): which
+  sources are present, and the resolved settings of the active profile.
 
-#### Auto-Mix Processing
-- **Smart Workflow**: Automatically generates mixed FLAC after recording
-- **Dual Output**: Raw multi-track MKV + final mixed FLAC
-- **Profile Integration**: Uses volumes and delays from active configuration
-- **Progress Tracking**: Real-time mixing status in system logs
-
-#### Auto Takes
-- **Arm once**: the *Auto takes* switch, right of REC, splits the recording at STOP
-  into `<song>-take01.mkv`, `<song>-take02.mkv`… on the backing track silences
-  (`software` channels): 2 s before each song, 5 s after it
-- **Keep full recording**: off by default; when off, the full recording is deleted
-  once every take is written. On failure, or with fewer than two takes, it is kept
-- Each take is auto-mixed; the STOP message gives the number of takes
-- The switches set an application mode (`GET`/`POST /api/takes-mode`), shared with the
-  tray icon; each recording uses the mode it was started with
-
-#### Audio Management
-- **File Browser**: Browse, stream, and download all recordings
-- **Audio Player**: HTML5 player with support for FLAC, WAV, MP3
-- **Backing Tracks**: Upload, manage, and play along with backing audio
-- **Format Support**: Handles MKV (multi-track), FLAC, WAV, MP3 formats
-
-#### Profile System
-- **Dynamic Loading**: Switch profiles without restarting server
-- **Session Locking**: Prevents profile changes during recording
-- **Inheritance Visualization**: Clear display of inherited vs. profile-specific settings
-- **Validation**: Real-time audio source checking for each profile
+Profiles and channels are described in [configuration.md](configuration.md).
 
 ## REST API Reference
 
-Complete HTTP API for custom integrations and external tools:
+Every action of the web page is also an HTTP endpoint, for scripts and integrations:
 
 ### Recording Control
 
@@ -212,104 +173,23 @@ curl -X POST http://localhost:8080/api/backingtracks/select \
   -d '{"name": "backing-track-name"}'
 ```
 
-## Configuration
-
-### Server Options
-```bash
-./jamcapture serve --help
-```
-
-Available flags:
-- `--port string`: Port for web server (default "8080")
-- `--config string`: Configuration file path
-- `--profile string`: Default profile to use
-- `--verbose int`: Logging verbosity (0-3)
-
-### Profile Management
-The web interface automatically loads available profiles from your configuration file. Example configuration structure:
-
-```yaml
-active_config: "default"
-configs:
-  default:
-    audio:
-      sample_rate: 48000
-    channels:
-      - name: "guitar"
-        source: "system:capture_1"
-        type: "input"
-    output:
-      directory: "~/Audio/JamCapture"
-      format: "flac"
-
-  guitar:
-    # Inherits from default, overrides specific settings
-    mix:
-      volumes:
-        guitar: 2.0
-```
-
 ## Troubleshooting
 
-### Network Connection Issues
+**The page doesn't open from the phone**
+1. Both devices must be on the same network; use the `local_url` address the server printed.
+2. Check the firewall lets port 8080 in.
 
-**Problem**: Cannot access from smartphone
-**Solutions**:
-1. Check firewall settings - ensure port 8080 is open
-2. Verify both devices are on same network
-3. Use the exact IP address shown in terminal output
-4. Try temporarily disabling firewall for testing
+**Recording fails or a track is silent**
+1. Check PipeWire and its JACK support: `pw-jack jack_lsp` (see
+   [Checking PipeWire](configuration.md#checking-pipewire)).
+2. `jamcapture sources` lists the sources JamCapture can see; compare with your profile.
+3. Restart the server with `--verbose 1` and read the logs.
 
-### Audio Issues
+**Auto takes didn't split**
+The profile needs a `software` channel (the backing track), and the songs must be
+separated by at least 5 s of silence on it; otherwise the full recording is kept.
 
-**Problem**: Recording fails or no audio captured
-**Solutions**:
-1. Ensure PipeWire-JACK is running: `pw-jack jack_lsp`
-2. Check JACK port connections with verbose logging: `--verbose 1`
-3. Validate configuration: `./jamcapture info test-song`
-4. Test CLI recording first: `./jamcapture record test-song`
+## Security
 
-### Performance Issues
-
-**Problem**: Web interface feels slow
-**Solutions**:
-1. Check network quality between devices
-2. Reduce logging verbosity if using `--verbose`
-3. Use local browser for testing: `http://localhost:8080`
-
-## Advanced Usage
-
-### Custom Integration
-Build custom applications using the HTTP API:
-- Mobile apps can integrate with the REST endpoints
-- Home automation systems can trigger recordings
-- External monitoring tools can poll status
-
-### Multiple Profiles
-Create different profiles for various recording scenarios:
-- **guitar**: Solo guitar with high input gain
-- **full-band**: Multi-channel setup for band practice
-- **podcast**: Optimized for voice recording
-
-### Development Mode
-For development or testing:
-```bash
-# Run with verbose logging and custom port
-./jamcapture serve --verbose 2 --port 3000
-```
-
-## Security Considerations
-
-- The web server is designed for **local network use only**
-- No authentication is implemented - suitable for trusted networks
-- Consider firewall rules if exposing to wider networks
-- All communication is over HTTP (not HTTPS) for simplicity
-
-## Next Steps
-
-1. **Test the interface** on your smartphone while connected to your guitar
-2. **Create custom profiles** for different recording scenarios
-3. **Bookmark the URL** on your mobile device for quick access
-4. **Explore the API** for custom integrations
-
-The web server maintains full compatibility with the CLI - you can use both interfaces interchangeably based on your workflow preferences.
+The server is meant for your local network: no password, plain HTTP. Don't expose it to
+the internet.
