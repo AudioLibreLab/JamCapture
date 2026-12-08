@@ -139,27 +139,39 @@ func (st *SystemTray) handleRecord() {
 
 // handleStop stops the current recording
 func (st *SystemTray) handleStop() {
-	// Capture song name before stopping (service clears it on stop)
-	songName := st.service.CurrentSongName()
-	slog.Info("Stopping recording", "song_name", songName)
+	slog.Info("Stopping recording", "song_name", st.service.CurrentSongName())
 
-	if err := st.service.StopRecording(); err != nil {
+	// The service splits the recording if the session was armed for auto takes
+	res, err := st.service.StopSession()
+	if err != nil {
 		slog.Error("Failed to stop recording", "error", err)
 		st.showNotification("Stop Failed", fmt.Sprintf("Failed to stop recording: %v", err))
 		return
 	}
+	songName := res.Song
 
-	st.showNotification("Recording Stopped", fmt.Sprintf("Recording '%s' has been stopped", songName))
-
-	// Auto-mix the recording to create FLAC file
-	slog.Info("Auto-mixing recording", "song_name", songName)
-	if err := st.service.Mix(songName); err != nil {
-		slog.Error("Failed to auto-mix recording", "error", err)
-		st.showNotification("Mix Failed", fmt.Sprintf("Recording stopped but auto-mix failed: %v", err))
-	} else {
-		slog.Info("Auto-mix completed", "song_name", songName)
-		st.showNotification("Mix Complete", fmt.Sprintf("'%s' has been mixed and is ready", songName))
+	toMix := []string{songName}
+	switch {
+	case res.TakesErr != nil:
+		st.showNotification("Auto Takes Failed", fmt.Sprintf("'%s' kept in full: %v", songName, res.TakesErr))
+	case len(res.Takes) > 0:
+		toMix = res.Takes
+		st.showNotification("Recording Stopped", fmt.Sprintf("'%s' split into %d takes", songName, len(res.Takes)))
+	default:
+		st.showNotification("Recording Stopped", fmt.Sprintf("Recording '%s' has been stopped", songName))
 	}
+
+	// Auto-mix the recording (or each take) to create FLAC files
+	for _, song := range toMix {
+		slog.Info("Auto-mixing recording", "song_name", song)
+		if err := st.service.Mix(song); err != nil {
+			slog.Error("Failed to auto-mix recording", "song_name", song, "error", err)
+			st.showNotification("Mix Failed", fmt.Sprintf("Recording stopped but auto-mix failed: %v", err))
+			return
+		}
+	}
+	slog.Info("Auto-mix completed", "song_name", songName, "files", len(toMix))
+	st.showNotification("Mix Complete", fmt.Sprintf("'%s' has been mixed and is ready", songName))
 }
 
 // handleWebUI opens the web interface in the default browser
@@ -217,7 +229,7 @@ func (st *SystemTray) handleQuit() {
 	if status == service.StatusRecording || status == service.StatusReady {
 		songName := st.service.CurrentSongName()
 		slog.Info("Stopping active recording before shutdown", "song_name", songName)
-		if err := st.service.StopRecording(); err != nil {
+		if _, err := st.service.StopSession(); err != nil {
 			slog.Error("Failed to stop recording during shutdown", "error", err)
 		}
 	}

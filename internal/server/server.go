@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -275,6 +276,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/config/globals", s.handleGlobalSettings)
 	// Audio player endpoints
 	mux.HandleFunc("/api/latest-recording", s.handleLatestRecording)
+	mux.HandleFunc("/api/takes-mode", s.handleTakesMode)
 	mux.HandleFunc("/api/recording/", s.handleRecordingStream)
 	mux.HandleFunc("/api/set-local-file", s.handleSetLocalFile)
 	mux.HandleFunc("/api/get-local-file", s.handleGetLocalFile)
@@ -476,6 +478,13 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 		s.setProfile(s.service.GetConfig(), profile)
 	}
 
+	// The switches, when sent, set the application's auto takes mode; the
+	// session snapshots it when it starts (service).
+	if _, sent := r.Form["auto_takes"]; sent {
+		autoTakes := r.FormValue("auto_takes") == "true"
+		s.service.SetTakesMode(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+	}
+
 	// Transition to READY state
 	slog.Info("Server: Starting READY state", "song_name", songName, "profile", profile)
 	effectiveName, err := s.service.StartReady(songName)
@@ -541,38 +550,54 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Capture song name before stopping (StopRecording clears it)
-	songToMix := s.service.CurrentSongName()
-
-	// Stop recording
-	if err := s.service.StopRecording(); err != nil {
+	// Stop recording; the service splits it if the session was armed for auto takes
+	res, err := s.service.StopSession()
+	if err != nil {
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to stop recording: %v", err),
 			"operation", "stop_recording")
 		return
 	}
+	songToMix := res.Song
 
 	message := "Recording stopped"
 	var mixError string
+	response := map[string]interface{}{"success": true}
+
+	// Auto takes: mix each take instead of the original
+	toMix := []string{songToMix}
+	if res.TakesErr != nil {
+		response["takes_error"] = fmt.Sprintf("Auto takes failed: %v", res.TakesErr)
+		slog.Error("Auto takes failed", "song", songToMix, "error", res.TakesErr)
+	} else if res.Takes != nil {
+		response["takes"] = res.Takes
+		if len(res.Takes) > 0 {
+			toMix = res.Takes
+			message = fmt.Sprintf("Recording stopped and split into %d takes", len(res.Takes))
+		}
+	}
 
 	// Auto-mix if enabled in configuration
 	if s.currentConfig().AutoMix && songToMix != "" {
-		slog.Info("Starting automatic mixing", "song", songToMix)
-		if err := s.service.Mix(songToMix); err != nil {
-			mixError = fmt.Sprintf("Mixing failed: %v", err)
-			slog.Error("Mixing failed", "error", err)
+		var failed []string
+		for _, song := range toMix {
+			slog.Info("Starting automatic mixing", "song", song)
+			if err := s.service.Mix(song); err != nil {
+				failed = append(failed, fmt.Sprintf("%s: %v", song, err))
+				slog.Error("Mixing failed", "song", song, "error", err)
+			}
+		}
+		if len(failed) > 0 {
+			mixError = "Mixing failed: " + strings.Join(failed, "; ")
 		} else {
-			message = "Recording stopped and mixed successfully"
-			slog.Info("Mixing completed successfully")
+			message += ", mixed successfully"
+			slog.Info("Mixing completed successfully", "songs", len(toMix))
 		}
 	}
 
 	// Return success
 	w.Header().Set("Content-Type", "application/json")
-	response := map[string]interface{}{
-		"success": true,
-		"message": message,
-	}
+	response["message"] = message
 
 	if mixError != "" {
 		response["mix_error"] = mixError
@@ -650,6 +675,31 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 		"profiles": profiles,
 	}
 	json.NewEncoder(w).Encode(response)
+}
+
+// handleTakesMode reads (GET) or sets (POST auto_takes, keep_full) the auto
+// takes mode, shared by every client: web UI, systray, CLI.
+func (s *Server) handleTakesMode(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if err := r.ParseForm(); err != nil {
+			s.sendErrorResponse(w, http.StatusBadRequest, "Failed to parse form", "operation", "takes_mode")
+			return
+		}
+		autoTakes := r.FormValue("auto_takes") == "true"
+		s.service.SetTakesMode(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	autoTakes, keepFull := s.service.TakesMode()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":    true,
+		"auto_takes": autoTakes,
+		"keep_full":  keepFull,
+	})
 }
 
 // currentConfig returns the config of the active profile.
@@ -1712,6 +1762,45 @@ type RecordingInfo struct {
 	Duration  float64 `json:"duration,omitempty"`
 	CreatedAt string  `json:"created_at"`
 	Error     string  `json:"error,omitempty"`
+	// Files lists every file of the latest session: one file, or every take
+	// of an auto takes session, in order.
+	Files []SessionFile `json:"files,omitempty"`
+}
+
+// SessionFile is one playable file of the latest session.
+type SessionFile struct {
+	FileName  string `json:"file_name"`
+	FileSize  int64  `json:"file_size"`
+	CreatedAt string `json:"created_at"`
+}
+
+var takeNameRe = regexp.MustCompile(`^(.+)-take\d{2}$`)
+
+// sessionFiles returns latestFile, or, when it is a take (<song>-takeNN), every
+// take of the same session with the same extension, in take order.
+func sessionFiles(latestFile string) []string {
+	dir, base := filepath.Split(latestFile)
+	ext := filepath.Ext(base)
+	m := takeNameRe.FindStringSubmatch(strings.TrimSuffix(base, ext))
+	if m == nil {
+		return []string{latestFile}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []string{latestFile}
+	}
+	var files []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || filepath.Ext(name) != ext {
+			continue
+		}
+		if tm := takeNameRe.FindStringSubmatch(strings.TrimSuffix(name, ext)); tm != nil && tm[1] == m[1] {
+			files = append(files, filepath.Join(dir, name))
+		}
+	}
+	sort.Strings(files)
+	return files
 }
 
 // LocalFileInfo represents information about the last local file
@@ -1775,6 +1864,19 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 
 	fileName := filepath.Base(latestFile)
 
+	var files []SessionFile
+	for _, f := range sessionFiles(latestFile) {
+		fi, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		files = append(files, SessionFile{
+			FileName:  filepath.Base(f),
+			FileSize:  fi.Size(),
+			CreatedAt: fi.ModTime().Format(time.RFC3339),
+		})
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(RecordingInfo{
 		Success:   true,
@@ -1782,6 +1884,7 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 		FilePath:  latestFile,
 		FileSize:  info.Size(),
 		CreatedAt: info.ModTime().Format(time.RFC3339),
+		Files:     files,
 	})
 }
 

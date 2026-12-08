@@ -19,6 +19,11 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		songName := args[0]
+		autoTakes, _ := cmd.Flags().GetBool("auto-takes")
+		keepFull, _ := cmd.Flags().GetBool("keep-full")
+		if keepFull && !autoTakes {
+			return fmt.Errorf("--keep-full requires --auto-takes")
+		}
 		slog.Info("Record command started", "song_name", songName)
 
 		// Create log writer based on verbose level
@@ -30,6 +35,8 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 		// Create service instance
 		slog.Debug("Creating service instance")
 		svc := service.New(cfg, cfgFile, logWriter)
+
+		svc.SetTakesMode(autoTakes, keepFull)
 
 		// Start ready state - recording will start automatically when sources are available
 		slog.Info("Calling StartReady to begin source monitoring")
@@ -56,19 +63,36 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 		status, _ := svc.GetRecordingStatus()
 		switch status {
 		case service.StatusRecording:
-			// Recording in progress, stop recording
-			if err := svc.StopRecording(); err != nil {
+			// Recording in progress, stop recording (split if --auto-takes)
+			res, err := svc.StopSession()
+			if err != nil {
 				return fmt.Errorf("failed to stop recording: %w", err)
 			}
 			slog.Info("Recording stopped successfully")
 
+			// Auto takes: mix each take instead of the original
+			toMix := []string{songName}
+			switch {
+			case res.TakesErr != nil:
+				slog.Error("Auto takes failed, full recording kept", "song", songName, "error", res.TakesErr)
+			case autoTakes && len(res.Takes) == 0:
+				slog.Info("Auto takes: fewer than two takes found, full recording kept", "song", songName)
+			case len(res.Takes) > 0:
+				slog.Info("Auto takes: recording split", "song", songName, "takes", res.Takes)
+				toMix = res.Takes
+				// Later pipeline steps work on the last take
+				songName = res.Takes[len(res.Takes)-1]
+			}
+
 			// Auto-mix the recording
-			slog.Info("Auto-mixing recording...", "song", songName)
-			if err := svc.Mix(songName); err != nil {
-				slog.Error("Auto-mix failed", "error", err)
-				// Don't return error, the recording was saved successfully
-			} else {
-				slog.Info("Auto-mix completed successfully", "song", songName)
+			for _, song := range toMix {
+				slog.Info("Auto-mixing recording...", "song", song)
+				if err := svc.Mix(song); err != nil {
+					slog.Error("Auto-mix failed", "song", song, "error", err)
+					// Don't return error, the recording was saved successfully
+				} else {
+					slog.Info("Auto-mix completed successfully", "song", song)
+				}
 			}
 
 		case service.StatusReady:
@@ -89,4 +113,6 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 
 func init() {
 	recordCmd.Flags().StringP("output", "o", "", "output directory (overrides config)")
+	recordCmd.Flags().Bool("auto-takes", false, "at stop, split the recording into takes on the backing track silences (later pipeline steps use the last take)")
+	recordCmd.Flags().Bool("keep-full", false, "with --auto-takes, keep the full recording next to the takes")
 }

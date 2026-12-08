@@ -25,8 +25,41 @@ jobs:
     - name: Vet
       run: go vet ./...
 
+    - name: Install ffmpeg (needed by the takes tests)
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
     - name: Test with race detector
       run: go test -race -count=1 ./...
 
     - name: Build without systray (release configuration)
       run: CGO_ENABLED=0 go build -tags nosystray ./...
+
+  e2e:
+    # Silent end-to-end tests on a headless PipeWire (null sinks, no hardware)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Install PipeWire and FFmpeg
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          pipewire pipewire-bin pipewire-jack wireplumber dbus dbus-user-session \
+          ffmpeg bc python3 curl
+
+    - name: End-to-end tests
+      run: |
+        export XDG_RUNTIME_DIR=$(mktemp -d)
+        dbus-run-session -- bash -c '
+          pipewire & sleep 1
+          wireplumber & sleep 2
+          pw-cli info 0 > /dev/null
+          echo "PipeWire sinks:"; pw-link -i | head -20
+          timeout 900 ./tests/e2e.sh 1
+        '

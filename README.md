@@ -184,6 +184,27 @@ See `examples/pipewire.yaml` for a multi-profile configuration example.
 6. **Record**: Start recording with large red button
 7. **Stop**: End recording (auto-mixes if enabled)
 
+### Auto takes
+
+Arm once, then play several songs over a backing track: with the **Auto takes**
+switch on (right of REC), STOP splits the recording into one file per take,
+`<song>-take01.mkv`, `<song>-take02.mkv`…
+
+- Takes are cut on the silences of the backing track (channels of type `software`,
+  e.g. JJazzLab/FluidSynth): a take starts 2 s before the music (count-in kept) and
+  ends 5 s after it stops. Silences shorter than 5 s don't split a song; sounds
+  shorter than 10 s are ignored.
+- Every track is kept in each take, and each take is auto-mixed like a normal recording.
+- The **Latest recordings** tab then lists every take of the session, one player each
+  ("Latest recording" after a normal session).
+- The full recording is deleted once the takes are written, unless **Keep full
+  recording** is on. If the split fails, or finds fewer than two takes, the full
+  recording is kept as is.
+- The switches are an application mode kept by the server: a recording started or
+  stopped from the tray icon follows them too. Each recording uses the mode it was
+  started with.
+- CLI: `jamcapture record --auto-takes [--keep-full] my-session`
+
 ### Web Interface Features
 
 - **Large Touch Controls**: Guitar-friendly buttons for easy use while playing
@@ -262,8 +283,8 @@ go build
 # Unit tests
 go test ./...
 
-# End-to-end test (requires PipeWire + FFmpeg)
-./tests/e2e-test.sh
+# End-to-end tests: silent (PipeWire null sinks), N random auto takes sessions
+./tests/e2e.sh 3
 
 # Test auto-detection without starting the server
 ./jamcapture config inithardware

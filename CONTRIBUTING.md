@@ -29,8 +29,8 @@ go build
 # Unit tests (no audio hardware needed)
 go test ./...
 
-# End-to-end test (requires PipeWire + FFmpeg running)
-./tests/e2e-test.sh
+# End-to-end tests (requires a running PipeWire + FFmpeg; silent, run in CI)
+./tests/e2e.sh
 ```
 
 ## Submitting a Pull Request

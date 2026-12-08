@@ -83,6 +83,16 @@ Optimized for use while playing instruments:
 - **Profile Integration**: Uses volumes and delays from active configuration
 - **Progress Tracking**: Real-time mixing status in system logs
 
+#### Auto Takes
+- **Arm once**: the *Auto takes* switch, right of REC, splits the recording at STOP
+  into `<song>-take01.mkv`, `<song>-take02.mkv`… on the backing track silences
+  (`software` channels): 2 s before each song, 5 s after it
+- **Keep full recording**: off by default; when off, the full recording is deleted
+  once every take is written. On failure, or with fewer than two takes, it is kept
+- Each take is auto-mixed; the STOP message gives the number of takes
+- The switches set an application mode (`GET`/`POST /api/takes-mode`), shared with the
+  tray icon; each recording uses the mode it was started with
+
 #### Audio Management
 - **File Browser**: Browse, stream, and download all recordings
 - **Audio Player**: HTML5 player with support for FLAC, WAV, MP3
@@ -108,11 +118,18 @@ curl -X POST http://localhost:8080/ready \
   -d "song=my-awesome-song" \
   -d "profile=studio" \
   -d "auto_mix=true"
+
+# Same, splitting into takes at STOP (keep_full keeps the full recording too);
+# auto_takes/keep_full also set the application mode, see /api/takes-mode
+curl -X POST http://localhost:8080/ready \
+  -d "song=my-session" -d "auto_takes=true" -d "keep_full=false"
 ```
 
 **Stop Recording**
 ```bash
 curl -X POST http://localhost:8080/stop
+# With auto takes, the JSON adds "takes": ["my-session-take01", ...],
+# or "takes_error" when the split failed (full recording kept)
 ```
 
 **Cancel Ready State**

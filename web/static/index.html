@@ -97,9 +97,48 @@
 
         /* Funky recording control */
         .recording-control {
-            display: flex;
-            justify-content: center;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 1.5rem;
             margin: 2rem 0;
+        }
+
+        .recording-control > .funky-button {
+            grid-column: 2;
+        }
+
+        .latest-take {
+            margin-bottom: 1rem;
+        }
+
+        .latest-take audio {
+            width: 100%;
+            margin-top: 0.25rem;
+        }
+
+        .takes-switches {
+            grid-column: 3;
+            justify-self: start;
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+
+        .takes-switches label {
+            margin-bottom: 0.5rem;
+        }
+
+        @media (max-width: 600px) {
+            .recording-control {
+                grid-template-columns: 1fr;
+                justify-items: center;
+            }
+            .recording-control > .funky-button,
+            .takes-switches {
+                grid-column: 1;
+                justify-self: center;
+            }
         }
 
         .funky-button {
@@ -1017,6 +1056,17 @@
                 <div class="button-text">REC</div>
                 <div class="button-pulse"></div>
             </button>
+            <!-- Read when REC is pressed; disabled while a session runs -->
+            <fieldset class="takes-switches" id="takes-switches">
+                <label title="At STOP, split the recording into takes on the backing track silences">
+                    <input type="checkbox" role="switch" id="auto-takes" name="auto_takes">
+                    Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— split on silences</span>
+                </label>
+                <label>
+                    <input type="checkbox" role="switch" id="keep-full" name="keep_full" disabled>
+                    Keep full recording
+                </label>
+            </fieldset>
         </div>
 
         <!-- Configuration Form (hidden during recording) -->
@@ -1058,7 +1108,7 @@
                     </button>
                     <button class="audio-tab active" id="tab-latest" onclick="selectAudioSource('latest')">
                         <span class="audio-tab-icon">🎤</span>
-                        <span>Last Recording</span>
+                        <span id="tab-latest-label">Latest recording</span>
                     </button>
                     <button class="audio-tab" id="tab-all" onclick="selectAudioSource('all')">
                         <span class="audio-tab-icon">📁</span>
@@ -1076,6 +1126,8 @@
                     </audio>
                     <div id="audio-error" class="hidden" style="color: var(--pico-color-danger); margin-top: 0.5rem; font-size: 0.9rem;"></div>
                     <div id="file-info" class="file-info hidden"></div>
+                    <!-- Auto takes session: one player per take -->
+                    <div id="latest-takes" class="latest-takes hidden"></div>
                 </div>
 
                 <!-- Backingtracks Controls -->
@@ -1632,6 +1684,9 @@
                         formData.append('profile', profileField.value === 'default' ? '' : profileField.value);
                         formData.append('song', songName);
                         // Auto mix is now configured in the YAML, no longer a form parameter
+                        const autoTakes = document.getElementById('auto-takes').checked;
+                        formData.append('auto_takes', autoTakes ? 'true' : 'false');
+                        formData.append('keep_full', autoTakes && document.getElementById('keep-full').checked ? 'true' : 'false');
 
                         // Send request to ready endpoint
                         return fetch('/ready', {
@@ -1859,6 +1914,8 @@
                             <article style="background-color: var(--pico-color-success-background);">
                                 <h4>✅ Success</h4>
                                 <p>${data.message}</p>
+                                ${data.takes_error ? `<p>⚠️ ${data.takes_error} (full recording kept)</p>` : ''}
+                                ${data.mix_error ? `<p>⚠️ ${data.mix_error}</p>` : ''}
                             </article>
                         `;
 
@@ -1923,6 +1980,7 @@
 
             // Update button state based on server status
             updateButtonState(status);
+            document.getElementById('takes-switches').disabled = (status === 'RECORDING' || status === 'READY');
 
             if (status === 'RECORDING') {
                 configForm.classList.add('hidden');
@@ -2147,7 +2205,7 @@
         // Load latest recording from server
         function loadLatestRecording(context = 'user') {
             if (context !== 'silent') {
-                updatePlayerStatus('Loading last recording...');
+                updatePlayerStatus('Loading latest recording...');
             }
 
             fetch('/api/latest-recording')
@@ -2158,6 +2216,14 @@
                     return response.json();
                 })
                 .then(data => {
+                    const files = (data && data.files) || [];
+                    setLatestLabel(files.length);
+                    if (data.success && files.length > 1) {
+                        showLatestTakes(files);
+                        updatePlayerStatus(`${files.length} takes from the latest session`);
+                        return;
+                    }
+                    clearLatestTakes();
                     if (data.success && data.file_path) {
                         const audioPlayer = document.getElementById('audio-player');
                         const fileInfo = document.getElementById('file-info');
@@ -2221,12 +2287,77 @@
                 });
         }
 
+        // "Latest recording" or "Latest recordings" (auto takes session)
+        function setLatestLabel(count) {
+            const label = document.getElementById('tab-latest-label');
+            if (label) label.textContent = count > 1 ? 'Latest recordings' : 'Latest recording';
+        }
+
+        function clearLatestTakes() {
+            const list = document.getElementById('latest-takes');
+            if (!list) return;
+            list.replaceChildren();
+            list.classList.add('hidden');
+        }
+
+        // One player per take of the latest auto takes session
+        function showLatestTakes(files) {
+            clearAudioPlayer();
+            const list = document.getElementById('latest-takes');
+            const timestamp = new Date().getTime();
+            for (const f of files) {
+                const item = document.createElement('div');
+                item.className = 'latest-take';
+                const title = document.createElement('div');
+                const name = document.createElement('strong');
+                name.textContent = f.file_name;
+                const size = document.createElement('small');
+                size.textContent = ` ${(f.file_size / 1024 / 1024).toFixed(2)} MB`;
+                title.append(name, size);
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.preload = 'none';
+                audio.src = `/api/recording/${encodeURIComponent(f.file_name)}?t=${timestamp}`;
+                item.append(title, audio);
+                list.append(item);
+            }
+            list.classList.remove('hidden');
+            document.getElementById('player-status').classList.remove('hidden');
+        }
+
         // Update player status message
         function updatePlayerStatus(message) {
             document.getElementById('player-status').textContent = message;
         }
 
         // Show audio player
+        // Auto takes switches: an application mode kept by the server, so the
+        // systray and the CLI apply the same choice; keep-full only with auto takes
+        (function initAutoTakesSwitches() {
+            const autoTakes = document.getElementById('auto-takes');
+            const keepFull = document.getElementById('keep-full');
+            if (!autoTakes || !keepFull) return;
+            const show = (mode) => {
+                autoTakes.checked = !!mode.auto_takes;
+                keepFull.checked = !!mode.keep_full;
+                keepFull.disabled = !autoTakes.checked;
+            };
+            const save = () => {
+                keepFull.disabled = !autoTakes.checked;
+                const body = new URLSearchParams({
+                    auto_takes: autoTakes.checked ? 'true' : 'false',
+                    keep_full: autoTakes.checked && keepFull.checked ? 'true' : 'false',
+                });
+                fetch('/api/takes-mode', { method: 'POST', body })
+                    .then(r => r.json()).then(show)
+                    .catch(err => console.warn('Saving auto takes mode failed:', err));
+            };
+            autoTakes.addEventListener('change', save);
+            keepFull.addEventListener('change', save);
+            fetch('/api/takes-mode').then(r => r.json()).then(show)
+                .catch(err => console.warn('Loading auto takes mode failed:', err));
+        })();
+
         function showAudioPlayer() {
             const player = document.getElementById('audio-player');
             const status = document.getElementById('player-status');
@@ -2249,6 +2380,7 @@
 
             player.src = '';
             player.classList.add('hidden');
+            clearLatestTakes();
             status.classList.remove('hidden');
             fileInfo.classList.add('hidden');
             clearAudioError();

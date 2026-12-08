@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/mix"
 	"github.com/audiolibrelab/jamcapture/internal/play"
+	"github.com/audiolibrelab/jamcapture/internal/takes"
 	"github.com/audiolibrelab/jamcapture/internal/util"
 	"gopkg.in/yaml.v3"
 )
@@ -33,6 +35,17 @@ type Service interface {
 	StartReady(songName string) (string, error)
 	CancelReady() error
 	StopRecording() error
+	// SetTakesMode sets the auto takes mode applied to the sessions started
+	// from now on, whoever starts them (web, systray, CLI).
+	SetTakesMode(autoTakes, keepFull bool)
+	TakesMode() (autoTakes, keepFull bool)
+	// StopSession stops the recording and, if the session was started with
+	// auto takes on, splits it into takes.
+	StopSession() (StopResult, error)
+	// SplitTakes splits a stopped recording into takes on its backing track
+	// silences and returns the take song names (none when fewer than two
+	// takes are found). The full recording is kept if keepFull is true.
+	SplitTakes(songName string, keepFull bool) ([]string, error)
 	GetRecordingStatus() (RecordingStatus, *RecordingSession)
 	CurrentSongName() string
 
@@ -142,6 +155,14 @@ type BackingtrackConfig struct {
 }
 
 // JamCaptureService is the main service implementation
+// StopResult describes a stopped session. Takes is empty when the session was
+// not split; TakesErr is set when the split failed (full recording kept).
+type StopResult struct {
+	Song     string
+	Takes    []string
+	TakesErr error
+}
+
 type JamCaptureService struct {
 	cfg        *config.Config
 	configFile string
@@ -157,6 +178,11 @@ type JamCaptureService struct {
 	// Error tracking
 	lastError      string
 	lastErrorMutex sync.RWMutex
+
+	// Auto takes: the mode, and its snapshot for the current session
+	takesMu                  sync.Mutex
+	modeAuto, modeKeepFull   bool
+	armedAuto, armedKeepFull bool
 
 	// Current song name shared between server and systray
 	songMu      sync.RWMutex
@@ -188,12 +214,29 @@ func (s *JamCaptureService) CurrentSongName() string {
 	return GenerateDefaultSongName()
 }
 
-// recordingExists reports whether a recording already exists for songName.
+// recordingExists reports whether a recording already exists for songName,
+// either the full recording or takes split from it (auto takes).
 func (s *JamCaptureService) recordingExists(songName string) bool {
-	path := filepath.Join(s.GetConfig().Output.Directory, util.CleanFileName(songName)+".mkv")
-	_, err := os.Stat(path)
-	return err == nil
+	dir := s.GetConfig().Output.Directory
+	name := util.CleanFileName(songName)
+	if _, err := os.Stat(filepath.Join(dir, name+".mkv")); err == nil {
+		return true
+	}
+	// The name stays taken while any of its takes remains
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if takeFileRe.MatchString(e.Name()) && takeFileRe.ReplaceAllString(e.Name(), "") == name {
+			return true
+		}
+	}
+	return false
 }
+
+// takeFileRe matches the "-takeNN.mkv" suffix of a take written by SplitTakes.
+var takeFileRe = regexp.MustCompile(`-take\d{2}\.mkv$`)
 
 // uniqueSongName returns songName when no recording uses it yet, otherwise the
 // first free "<songName>_takeN" variant. FFmpeg records with -y, so without this
@@ -245,13 +288,59 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 	s.songMu.Lock()
 	s.currentSong = effectiveName
 	s.songMu.Unlock()
+	s.takesMu.Lock()
+	s.armedAuto, s.armedKeepFull = s.modeAuto, s.modeAuto && s.modeKeepFull
+	s.takesMu.Unlock()
 	slog.Debug("Service.StartReady completed successfully", "song_name", effectiveName)
 	return effectiveName, nil
 }
 
 // CancelReady cancels ready state (READY -> STANDBY)
 func (s *JamCaptureService) CancelReady() error {
-	return s.getRecorder().CancelReady()
+	if err := s.getRecorder().CancelReady(); err != nil {
+		// Refused (e.g. already recording): the session keeps its mode
+		return err
+	}
+	s.takesMu.Lock()
+	s.armedAuto, s.armedKeepFull = false, false
+	s.takesMu.Unlock()
+	return nil
+}
+
+// SetTakesMode implements Service.
+func (s *JamCaptureService) SetTakesMode(autoTakes, keepFull bool) {
+	s.takesMu.Lock()
+	defer s.takesMu.Unlock()
+	s.modeAuto, s.modeKeepFull = autoTakes, keepFull
+}
+
+// TakesMode implements Service.
+func (s *JamCaptureService) TakesMode() (bool, bool) {
+	s.takesMu.Lock()
+	defer s.takesMu.Unlock()
+	return s.modeAuto, s.modeKeepFull
+}
+
+// StopSession implements Service.
+func (s *JamCaptureService) StopSession() (StopResult, error) {
+	res := StopResult{Song: s.CurrentSongName()}
+	// Retire the session's mode before stopping: once the recorder is in
+	// STANDBY a new session may start and arm its own mode.
+	s.takesMu.Lock()
+	armed, keepFull := s.armedAuto, s.armedKeepFull
+	s.armedAuto, s.armedKeepFull = false, false
+	s.takesMu.Unlock()
+	if err := s.StopRecording(); err != nil {
+		// Still recording: the session keeps its mode
+		s.takesMu.Lock()
+		s.armedAuto, s.armedKeepFull = armed, keepFull
+		s.takesMu.Unlock()
+		return res, err
+	}
+	if armed && res.Song != "" {
+		res.Takes, res.TakesErr = s.SplitTakes(res.Song, keepFull)
+	}
+	return res, nil
 }
 
 // StopRecording stops the current recording session
@@ -266,6 +355,52 @@ func (s *JamCaptureService) StopRecording() error {
 		s.songMu.Unlock()
 	}
 	return err
+}
+
+// SplitTakes implements Service. Backing tracks are the MKV tracks whose
+// title matches a "software" channel of the current configuration.
+func (s *JamCaptureService) SplitTakes(songName string, keepFull bool) ([]string, error) {
+	names, err := s.splitTakes(songName, keepFull)
+	if err != nil {
+		s.setLastError(fmt.Sprintf("Auto takes failed: %v", err))
+	}
+	return names, err
+}
+
+func (s *JamCaptureService) splitTakes(songName string, keepFull bool) ([]string, error) {
+	cleanName := util.CleanFileName(songName)
+	if err := validateSafeFilename(cleanName + ".mkv"); err != nil {
+		return nil, err
+	}
+	cfg := s.GetConfig()
+	inputFile := filepath.Join(cfg.Output.Directory, cleanName+".mkv")
+
+	analysis, err := mix.AnalyzeMKVFile(inputFile)
+	if err != nil {
+		return nil, err
+	}
+	software := map[string]bool{}
+	for _, ch := range cfg.Channels {
+		if ch.Type == "software" {
+			software[ch.Name] = true
+		}
+	}
+	var backing []int
+	for i, track := range analysis.Tracks {
+		if software[track.Title] {
+			backing = append(backing, i)
+		}
+	}
+
+	files, err := takes.Split(inputFile, backing, keepFull)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = strings.TrimSuffix(filepath.Base(f), ".mkv")
+	}
+	return names, nil
 }
 
 // GetRecordingStatus returns the current recording status and session info
