@@ -4,8 +4,8 @@
   <p><em>Record your jam sessions from your browser: one click, every track, mixed for you.</em></p>
 </div>
 
-JamCapture records your instruments and the backing track you play along with (Chrome,
-Spotify, JJazzLab…) as separate tracks, then mixes them into a FLAC file. You control
+JamCapture records your instruments and the backing track you play along with (a browser,
+Spotify, VLC, or any app playing through PipeWire) as separate tracks, then mixes them into a FLAC file. You control
 everything from a web page, at your desk or from your phone.
 
 <div align="center">
@@ -27,6 +27,10 @@ Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on
    `~/.config/jamcapture.yaml`.
 2. Open the URL it prints (e.g. `http://localhost:8080`).
 3. Pick a profile, name your song, press **REC** (or `Space`), play, press **STOP**.
+
+This records your audio interface inputs (guitar, mic). To also record the backing track,
+start it playing in your browser (or Spotify, VLC…), then run `jamcapture config initsoftware`
+and pick the `…_with_monitor` profile.
 
 Recordings and their mixes land in `~/Audio/JamCapture/Recordings/`.
 
