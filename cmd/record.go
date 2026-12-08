@@ -113,6 +113,6 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 
 func init() {
 	recordCmd.Flags().StringP("output", "o", "", "output directory (overrides config)")
-	recordCmd.Flags().Bool("auto-takes", false, "at stop, split the recording into takes on the backing track silences")
+	recordCmd.Flags().Bool("auto-takes", false, "at stop, split the recording into takes on the backing track silences (later pipeline steps use the last take)")
 	recordCmd.Flags().Bool("keep-full", false, "with --auto-takes, keep the full recording next to the takes")
 }

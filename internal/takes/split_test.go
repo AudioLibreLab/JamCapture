@@ -176,3 +176,29 @@ func TestSplitSingleTakeKeepsOriginal(t *testing.T) {
 		t.Fatal("original recording should be kept")
 	}
 }
+
+// Two backing channels, only one playing, quietly but above the -40 dB
+// threshold: amix must not lower it (by 1/N) under the threshold and lose the takes.
+func TestSplitQuietBackingWithSilentSecondChannel(t *testing.T) {
+	requireFFmpeg(t)
+	dir := t.TempDir()
+	in := filepath.Join(dir, "song.mkv")
+	quiet := "if(between(t,0,15)+between(t,23,38),0.014*sin(2*PI*220*t),0)" // ~ -37 dB peak
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
+		"-f", "lavfi", "-i", "aevalsrc='"+quiet+"':d=46:s=48000",
+		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=46",
+		"-map", "0", "-map", "1", "-map", "2", "-c:a", "flac",
+		"-y", in)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building test MKV: %v\n%s", err, b)
+	}
+
+	got, err := Split(in, []int{1, 2}, false)
+	if err != nil {
+		t.Fatalf("Split: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("takes = %v, want 2", got)
+	}
+}

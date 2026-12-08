@@ -176,7 +176,7 @@ sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= 0.3 for a, b 
     echo "✅ $name [$pattern]: takes [$got]"
 }
 
-status() { curl -s "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
+status() { curl -s --max-time 10 "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
 
 wait_status() { # wait_status STATUS SECONDS
     local i
@@ -187,27 +187,33 @@ wait_status() { # wait_status STATUS SECONDS
 # --- web server --------------------------------------------------------------
 "$BIN" serve --config "$WORK/config.yaml" --port "$PORT" > "$WORK/serve.log" 2>&1 &
 SERVER_PID=$!
-for i in $(seq 1 40); do curl -s -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
+for i in $(seq 1 40); do curl -s --max-time 5 -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
 
 web_session() {
     local name=$1 pattern=$2 keep=$3 resp status
     make_audio "$name" "$pattern"
-    resp=$(curl -s -X POST -d "profile=e2e_takes&song=$name&auto_takes=true&keep_full=$keep" "localhost:$PORT/ready")
-    name=$(echo "$resp" | grep -o '"song":"[^"]*"' | cut -d'"' -f4)
+    resp=$(curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=$name&auto_takes=true&keep_full=$keep" "localhost:$PORT/ready" || true)
+    local effective
+    effective=$(echo "$resp" | grep -o '"song":"[^"]*"' | cut -d'"' -f4 || true)
+    if [ -z "$effective" ]; then
+        fail "$name: /ready failed: $resp"
+        return
+    fi
+    name=$effective
     wait_status RECORDING 10 || fail "$name: never reached RECORDING"
     sleep 2 # let pw-link connect the sources
     play "$name"
-    curl -s -X POST "localhost:$PORT/stop" > /dev/null
+    curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
     check "$name" "$pattern" "$(take_durations "$name")" "$keep"
 }
 
 # Plain recording (no auto takes): one MKV with both tracks, auto-mixed
 make_audio plain "s1 m8 s1"
-curl -s -X POST -d "profile=e2e_takes&song=plain" "localhost:$PORT/ready" > /dev/null
+curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=plain" "localhost:$PORT/ready" > /dev/null
 wait_status RECORDING 10 || fail "plain: never reached RECORDING"
 sleep 2
 play plain
-curl -s -X POST "localhost:$PORT/stop" > /dev/null
+curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 tracks=$(ffprobe -v error -show_entries stream_tags=title -of csv=p=0 "$OUT/plain.mkv" 2>/dev/null | paste -sd, || true)
 if [ "$tracks" = "guitar,backing" ] && [ -f "$OUT/plain.flac" ]; then
     echo "✅ plain recording: tracks [$tracks], mixed"
@@ -216,15 +222,15 @@ else
 fi
 
 # Invalid song name is rejected
-if curl -s -X POST --data-urlencode "song=../escape" "localhost:$PORT/ready" | grep -q '"success":false'; then
+if curl -s --max-time 30 -X POST --data-urlencode "song=../escape" "localhost:$PORT/ready" | grep -q '"success":false'; then
     echo "✅ invalid song name rejected"
 else
     fail "invalid song name accepted"
-    curl -s -X POST "localhost:$PORT/cancel" > /dev/null
+    curl -s --max-time 30 -X POST "localhost:$PORT/cancel" > /dev/null
 fi
 
 # A missing source keeps the session READY until it appears
-curl -s -X POST -d "profile=e2e_late&song=late" "localhost:$PORT/ready" > /dev/null
+curl -s --max-time 30 -X POST -d "profile=e2e_late&song=late" "localhost:$PORT/ready" > /dev/null
 sleep 2
 if [ "$(status)" != READY ]; then
     fail "late source: status $(status), want READY while jc_late is missing"
@@ -235,7 +241,7 @@ if wait_status RECORDING 15; then
 else
     fail "late source: never reached RECORDING after jc_late appeared"
 fi
-curl -s -X POST "localhost:$PORT/stop" > /dev/null
+curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 
 web_session two_songs "s6 m15 s8 m12 s6" false
 web_session keep_full "s6 m15 s8 m12 s6" true

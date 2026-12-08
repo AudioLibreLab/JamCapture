@@ -157,7 +157,9 @@ func detect(inputFile string, backingTracks []int) ([]Interval, error) {
 	}
 	filter := inputs.String()
 	if len(backingTracks) > 1 {
-		filter += fmt.Sprintf("amix=inputs=%d,", len(backingTracks))
+		// normalize=0: a lone playing channel must not be divided by N and
+		// fall under the silence threshold
+		filter += fmt.Sprintf("amix=inputs=%d:normalize=0,", len(backingTracks))
 	}
 	filter += fmt.Sprintf("silencedetect=noise=%ddB:d=%g", NoiseDB, MinSilence.Seconds())
 
@@ -180,7 +182,7 @@ func cut(inputFile, outputFile string, iv Interval) error {
 	// to the previous MKV seek point, seconds before the take.
 	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
 		"-i", inputFile, "-ss", ts(iv.Start), "-to", ts(iv.End),
-		"-map", "0", "-c", "copy", "-y", outputFile)
+		"-map", "0", "-c", "copy", "-n", outputFile) // -n: never overwrite a file
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("cutting take %s failed: %w\n%s", outputFile, err, out)
 	}
