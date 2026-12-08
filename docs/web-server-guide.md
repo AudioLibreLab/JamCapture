@@ -26,8 +26,9 @@ it to the same Wi-Fi and open the `local_url` address.
 ## Record
 
 1. **Pick a profile** (your audio setup: `2i2_studio` records the interface inputs,
-   `2i2_with_monitor` also the backing track; it appears after `jamcapture config initsoftware`
-   was run while the backing track was playing) and **name your song**.
+   `2i2_chrome` also the backing track playing in Chrome; such a profile appears after
+   `jamcapture config initsoftware` was run while the backing track was playing) and
+   **name your song**.
 2. Press **REC** (or `Space`). JamCapture checks the audio sources: if one is missing
    (backing track app not playing yet), it waits in **READY** and starts recording as soon
    as it appears. Press the button again in READY to cancel.

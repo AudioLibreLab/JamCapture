@@ -30,7 +30,7 @@ Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on
 
 This records your audio interface inputs (guitar, mic). To also record the backing track,
 start it playing in your browser (or Spotify, VLC…), then run `jamcapture config initsoftware`
-and pick the `…_with_monitor` profile.
+and pick the new profile named after the app (e.g. `2i2_chrome`).
 
 Recordings and their mixes land in `~/Audio/JamCapture/Recordings/`.
 

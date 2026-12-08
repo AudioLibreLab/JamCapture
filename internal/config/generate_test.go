@@ -224,8 +224,8 @@ func TestGenerateConfigScarlettOnly(t *testing.T) {
 	if _, ok := root.Configs["2i2_hardware"]; !ok {
 		t.Error("expected 2i2_hardware profile")
 	}
-	if _, ok := root.Configs["2i2_with_monitor"]; ok {
-		t.Error("unexpected 2i2_with_monitor profile (no software sources)")
+	if _, ok := root.Configs["2i2_chrome"]; ok {
+		t.Error("unexpected 2i2_chrome profile (no software sources)")
 	}
 	if root.ActiveConfig != "2i2_studio" {
 		t.Errorf("expected active_config=2i2_studio, got %s", root.ActiveConfig)

@@ -8,10 +8,11 @@ this page explains how it is built, how to customize it, and how to check PipeWi
 Config is built in two steps:
 
 1. **`jamcapture config inithardware`** — detects connected hardware interfaces using
-   `pw-dump`, writes `~/.config/jamcapture.yaml` with one `_studio` profile per device.
+   `pw-dump`, writes `~/.config/jamcapture.yaml` with a `_studio` profile per device (and an
+   identical `_hardware` one, to customize freely).
 2. **`jamcapture config initsoftware`** — detects running software sources (Chrome,
-   Spotify…) and merges them non-destructively, creating a matching `_with_monitor`
-   profile for each `_studio` profile.
+   Spotify…) and merges them non-destructively: for each `_studio` profile and each app, it
+   adds a profile named after the app, e.g. `2i2_chrome` = the 2i2 inputs + Chrome.
 
 After step 1 on a system with a **Scarlett 2i2**:
 
@@ -52,7 +53,7 @@ supported_audio_extensions: [flac, wav, mp3]
 ```
 
 After step 2 with **Chrome playing**, `initsoftware` merges Chrome and adds a
-`2i2_with_monitor` profile:
+`2i2_chrome` profile:
 
 ```yaml
 definitions:
@@ -69,7 +70,7 @@ definitions:
 configs:
   2i2_studio:        # hardware only — clean recording
     …
-  2i2_with_monitor:  # hardware + Chrome — record while listening to backing track
+  2i2_chrome:        # hardware + Chrome — record the backing track too
     auto_mix: true
     channels:
       - ref: 2i2_guitar
@@ -89,7 +90,7 @@ jamcapture config inithardware
 jamcapture config initsoftware
 jamcapture config initsoftware --timeout 20s      # longer detection window
 jamcapture config initsoftware --no-wait          # detect only what's playing right now
-jamcapture config initsoftware --profile 2i2_studio  # update only one profile's _with_monitor variant
+jamcapture config initsoftware --profile 2i2_studio  # add app profiles for this device only
 
 jamcapture sources       # list currently available audio sources
 jamcapture config show   # display the resolved active configuration
