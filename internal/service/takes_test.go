@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,19 +83,39 @@ func TestUniqueSongNameSkipsNamesWithTakes(t *testing.T) {
 }
 
 // fakeRecorder lets the service run a session without PipeWire.
-type fakeRecorder struct{}
+// cancelErr/stopErr make CancelReady/Stop fail; onStop runs once the
+// recorder is stopped, before Stop returns.
+type fakeRecorder struct {
+	cancelErr, stopErr error
+	onStop             func()
+}
 
-func (fakeRecorder) StartReady(string) error { return nil }
-func (fakeRecorder) StartRecording() error   { return nil }
-func (fakeRecorder) CancelReady() error      { return nil }
-func (fakeRecorder) Stop() error             { return nil }
-func (fakeRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
+func (*fakeRecorder) StartReady(string) error { return nil }
+func (*fakeRecorder) StartRecording() error   { return nil }
+func (f *fakeRecorder) CancelReady() error    { return f.cancelErr }
+func (f *fakeRecorder) Stop() error {
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	if f.onStop != nil {
+		hook := f.onStop
+		f.onStop = nil
+		hook()
+	}
+	return nil
+}
+func (*fakeRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
 	return audio.StatusStandby, nil
 }
-func (fakeRecorder) GetChannelStatus() map[string]string { return nil }
-func (fakeRecorder) Cleanup() error                      { return nil }
+func (*fakeRecorder) GetChannelStatus() map[string]string { return nil }
+func (*fakeRecorder) Cleanup() error                      { return nil }
 
 func newSessionService(t *testing.T) (*JamCaptureService, *config.Config) {
+	jcs, cfg, _ := newSessionServiceRec(t)
+	return jcs, cfg
+}
+
+func newSessionServiceRec(t *testing.T) (*JamCaptureService, *config.Config, *fakeRecorder) {
 	t.Helper()
 	cfg := newTestConfig(t)
 	cfg.Channels = []config.Channel{
@@ -102,8 +123,9 @@ func newSessionService(t *testing.T) (*JamCaptureService, *config.Config) {
 		{Name: "backing", Type: "software"},
 	}
 	jcs := New(cfg, "", nil).(*JamCaptureService)
-	jcs.recorder = fakeRecorder{}
-	return jcs, cfg
+	rec := &fakeRecorder{}
+	jcs.recorder = rec
+	return jcs, cfg, rec
 }
 
 // recordSession runs StartReady, writes the "recording", then StopSession.
@@ -157,5 +179,65 @@ func TestStopSessionArmedThenModeOff(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cfg.Output.Directory, "song.mkv")); err != nil {
 		t.Fatal("keep full was on at start: full recording should be kept")
+	}
+}
+
+// Copilot #1: a session started (mode off) right after the recorder stops,
+// before StopSession reads the armed mode, must not change how the stopped
+// session is handled.
+func TestStopSessionIgnoresSessionStartedDuringStop(t *testing.T) {
+	jcs, cfg, rec := newSessionServiceRec(t)
+	jcs.SetTakesMode(true, false)
+	rec.onStop = func() {
+		jcs.SetTakesMode(false, false)
+		if _, err := jcs.StartReady("next"); err != nil {
+			t.Errorf("StartReady next: %v", err)
+		}
+	}
+	res := recordSession(t, jcs, cfg, nil)
+	if len(res.Takes) != 2 {
+		t.Fatalf("takes = %v, want 2: the stopped session was armed", res.Takes)
+	}
+}
+
+// Copilot #1: a failed stop keeps the session armed.
+func TestStopSessionFailedStopKeepsArmed(t *testing.T) {
+	jcs, cfg, rec := newSessionServiceRec(t)
+	jcs.SetTakesMode(true, false)
+	rec.stopErr = errors.New("busy")
+	res := recordSession(t, jcs, cfg, func() {
+		if _, err := jcs.StopSession(); err == nil {
+			t.Error("StopSession should fail")
+		}
+		rec.stopErr = nil
+	})
+	if len(res.Takes) != 2 {
+		t.Fatalf("takes = %v, want 2 after a failed then successful stop", res.Takes)
+	}
+}
+
+// Copilot #2: a refused cancel (already recording) keeps the session armed.
+func TestCancelReadyFailedKeepsArmed(t *testing.T) {
+	jcs, cfg, rec := newSessionServiceRec(t)
+	jcs.SetTakesMode(true, false)
+	rec.cancelErr = errors.New("already recording")
+	res := recordSession(t, jcs, cfg, func() {
+		if err := jcs.CancelReady(); err == nil {
+			t.Error("CancelReady should fail")
+		}
+	})
+	if len(res.Takes) != 2 {
+		t.Fatalf("takes = %v, want 2: the refused cancel must not disarm", res.Takes)
+	}
+}
+
+// Copilot #3: the name stays taken while any take remains, not only take01.
+func TestUniqueSongNameSkipsNamesWithLaterTakeOnly(t *testing.T) {
+	jcs, cfg := newSessionService(t)
+	if err := os.WriteFile(filepath.Join(cfg.Output.Directory, "song-take02.mkv"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := jcs.uniqueSongName("song"); got == "song" {
+		t.Fatalf("uniqueSongName = %q, want a new name while song-take02.mkv exists", got)
 	}
 }

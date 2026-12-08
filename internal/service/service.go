@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -216,14 +217,26 @@ func (s *JamCaptureService) CurrentSongName() string {
 // recordingExists reports whether a recording already exists for songName,
 // either the full recording or takes split from it (auto takes).
 func (s *JamCaptureService) recordingExists(songName string) bool {
-	base := filepath.Join(s.GetConfig().Output.Directory, util.CleanFileName(songName))
-	for _, path := range []string{base + ".mkv", base + "-take01.mkv"} {
-		if _, err := os.Stat(path); err == nil {
+	dir := s.GetConfig().Output.Directory
+	name := util.CleanFileName(songName)
+	if _, err := os.Stat(filepath.Join(dir, name+".mkv")); err == nil {
+		return true
+	}
+	// The name stays taken while any of its takes remains
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if takeFileRe.MatchString(e.Name()) && takeFileRe.ReplaceAllString(e.Name(), "") == name {
 			return true
 		}
 	}
 	return false
 }
+
+// takeFileRe matches the "-takeNN.mkv" suffix of a take written by SplitTakes.
+var takeFileRe = regexp.MustCompile(`-take\d{2}\.mkv$`)
 
 // uniqueSongName returns songName when no recording uses it yet, otherwise the
 // first free "<songName>_takeN" variant. FFmpeg records with -y, so without this
@@ -284,10 +297,14 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 
 // CancelReady cancels ready state (READY -> STANDBY)
 func (s *JamCaptureService) CancelReady() error {
+	if err := s.getRecorder().CancelReady(); err != nil {
+		// Refused (e.g. already recording): the session keeps its mode
+		return err
+	}
 	s.takesMu.Lock()
 	s.armedAuto, s.armedKeepFull = false, false
 	s.takesMu.Unlock()
-	return s.getRecorder().CancelReady()
+	return nil
 }
 
 // SetTakesMode implements Service.
@@ -307,13 +324,19 @@ func (s *JamCaptureService) TakesMode() (bool, bool) {
 // StopSession implements Service.
 func (s *JamCaptureService) StopSession() (StopResult, error) {
 	res := StopResult{Song: s.CurrentSongName()}
-	if err := s.StopRecording(); err != nil {
-		return res, err
-	}
+	// Retire the session's mode before stopping: once the recorder is in
+	// STANDBY a new session may start and arm its own mode.
 	s.takesMu.Lock()
 	armed, keepFull := s.armedAuto, s.armedKeepFull
 	s.armedAuto, s.armedKeepFull = false, false
 	s.takesMu.Unlock()
+	if err := s.StopRecording(); err != nil {
+		// Still recording: the session keeps its mode
+		s.takesMu.Lock()
+		s.armedAuto, s.armedKeepFull = armed, keepFull
+		s.takesMu.Unlock()
+		return res, err
+	}
 	if armed && res.Song != "" {
 		res.Takes, res.TakesErr = s.SplitTakes(res.Song, keepFull)
 	}
