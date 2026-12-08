@@ -200,6 +200,9 @@ switch on (right of REC), STOP splits the recording into one file per take,
 - The full recording is deleted once the takes are written, unless **Keep full
   recording** is on. If the split fails, or finds fewer than two takes, the full
   recording is kept as is.
+- The switches are an application mode kept by the server: a recording started or
+  stopped from the tray icon follows them too. Each recording uses the mode it was
+  started with.
 - CLI: `jamcapture record --auto-takes [--keep-full] my-session`
 
 ### Web Interface Features

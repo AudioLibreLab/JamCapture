@@ -152,14 +152,16 @@ EOF
 }
 
 # check NAME "pattern" "got durations" KEEP_FULL
+# check NAME "pattern" "got durations" KEEP_FULL [EXPECTED [TOLERANCE]]
 check() {
-    local name=$1 pattern=$2 got=$3 keep=$4 expected
-    expected=$(expected_takes "$pattern")
+    local name=$1 pattern=$2 got=$3 keep=$4 expected=${5:-} tol=${6:-0.3}
+    [ -n "$expected" ] || expected=$(expected_takes "$pattern")
     if ! python3 -I -c '
 import sys
 e, g = sys.argv[1].split(), sys.argv[2].split()
-sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= 0.3 for a, b in zip(e, g)) else 1)
-' "$expected" "$got"; then
+t = float(sys.argv[3])
+sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= t for a, b in zip(e, g)) else 1)
+' "$expected" "$got" "$tol"; then
         fail "$name [$pattern]: expected takes [$expected], got [$got]"
         return
     fi
@@ -189,8 +191,9 @@ wait_status() { # wait_status STATUS SECONDS
 SERVER_PID=$!
 for i in $(seq 1 40); do curl -s --max-time 5 -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
 
+# web_session NAME "pattern" KEEP_FULL [EXPECTED [TOLERANCE]]
 web_session() {
-    local name=$1 pattern=$2 keep=$3 resp status
+    local name=$1 pattern=$2 keep=$3 want=${4:-} tol=${5:-0.3} resp status
     make_audio "$name" "$pattern"
     resp=$(curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=$name&auto_takes=true&keep_full=$keep" "localhost:$PORT/ready" || true)
     local effective
@@ -204,7 +207,7 @@ web_session() {
     sleep 2 # let pw-link connect the sources
     play "$name"
     curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
-    check "$name" "$pattern" "$(take_durations "$name")" "$keep"
+    check "$name" "$pattern" "$(take_durations "$name")" "$keep" "$want" "$tol"
 }
 
 # Plain recording (no auto takes): one MKV with both tracks, auto-mixed
@@ -246,6 +249,12 @@ curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 web_session two_songs "s6 m15 s8 m12 s6" false
 web_session keep_full "s6 m15 s8 m12 s6" true
 web_session one_song "s6 m15 s6" false
+# Music until STOP (no trailing silence): the last take runs to the end of the
+# file, i.e. 2 s pre-roll + 12 s song + ~1 s until STOP, not + 5 s.
+web_session until_stop "s6 m15 s8 m12" false "22.0 15.0" 1.0
+# Real-life traps: a 3 s break inside the first song (no split), a 4 s noise
+# between songs (dropped): 2 takes, 2 + 21 + 5 = 28 s and 2 + 15 + 5 = 22 s.
+web_session traps "s6 m10 s3 m8 s8 m4 s8 m15 s6" false
 
 # Random sessions: fixed seeds by default (set E2E_SEED to explore others); lengths
 # stay clear of the limits (songs >= 11 s vs 10 s, gaps >= 6.5 s and pauses <= 4 s vs 5 s)

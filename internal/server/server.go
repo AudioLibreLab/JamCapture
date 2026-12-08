@@ -36,9 +36,6 @@ type Server struct {
 	stateMu       sync.RWMutex
 	cfg           *config.Config
 	activeProfile string
-	// autoTakes and keepFull are the switches sent with the last /ready.
-	autoTakes bool
-	keepFull  bool
 
 	// Profile locking mechanism
 	profileLock   sync.RWMutex
@@ -279,6 +276,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/config/globals", s.handleGlobalSettings)
 	// Audio player endpoints
 	mux.HandleFunc("/api/latest-recording", s.handleLatestRecording)
+	mux.HandleFunc("/api/takes-mode", s.handleTakesMode)
 	mux.HandleFunc("/api/recording/", s.handleRecordingStream)
 	mux.HandleFunc("/api/set-local-file", s.handleSetLocalFile)
 	mux.HandleFunc("/api/get-local-file", s.handleGetLocalFile)
@@ -480,16 +478,18 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 		s.setProfile(s.service.GetConfig(), profile)
 	}
 
-	// Auto takes switches of this session, read back (and cleared) by /stop
-	autoTakes := r.FormValue("auto_takes") == "true"
-	s.setTakesFlags(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+	// The switches, when sent, set the application's auto takes mode; the
+	// session snapshots it when it starts (service).
+	if _, sent := r.Form["auto_takes"]; sent {
+		autoTakes := r.FormValue("auto_takes") == "true"
+		s.service.SetTakesMode(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+	}
 
 	// Transition to READY state
 	slog.Info("Server: Starting READY state", "song_name", songName, "profile", profile)
 	effectiveName, err := s.service.StartReady(songName)
 	if err != nil {
 		slog.Error("Server: StartReady failed", "error", err, "song_name", songName)
-		s.setTakesFlags(false, false)
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to start ready: %v", err),
 			"song_name", songName, "profile", profile, "operation", "start_ready")
@@ -522,7 +522,6 @@ func (s *Server) handleCancelReady(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Cancel ready state
-	s.setTakesFlags(false, false)
 	if err := s.service.CancelReady(); err != nil {
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to cancel ready: %v", err),
@@ -551,40 +550,30 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Capture song name before stopping (StopRecording clears it)
-	songToMix := s.service.CurrentSongName()
-
-	// Stop recording
-	if err := s.service.StopRecording(); err != nil {
+	// Stop recording; the service splits it if the session was armed for auto takes
+	res, err := s.service.StopSession()
+	if err != nil {
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to stop recording: %v", err),
 			"operation", "stop_recording")
 		return
 	}
+	songToMix := res.Song
 
 	message := "Recording stopped"
 	var mixError string
 	response := map[string]interface{}{"success": true}
 
-	// Auto takes: split the recording, then mix each take instead of the original
+	// Auto takes: mix each take instead of the original
 	toMix := []string{songToMix}
-	// Consume the switches: a later session started elsewhere (systray) must
-	// not inherit them.
-	s.stateMu.Lock()
-	autoTakes, keepFull := s.autoTakes, s.keepFull
-	s.autoTakes, s.keepFull = false, false
-	s.stateMu.Unlock()
-	if autoTakes && songToMix != "" {
-		takes, err := s.service.SplitTakes(songToMix, keepFull)
-		if err != nil {
-			response["takes_error"] = fmt.Sprintf("Auto takes failed: %v", err)
-			slog.Error("Auto takes failed", "song", songToMix, "error", err)
-		} else {
-			response["takes"] = takes
-			if len(takes) > 0 {
-				toMix = takes
-				message = fmt.Sprintf("Recording stopped and split into %d takes", len(takes))
-			}
+	if res.TakesErr != nil {
+		response["takes_error"] = fmt.Sprintf("Auto takes failed: %v", res.TakesErr)
+		slog.Error("Auto takes failed", "song", songToMix, "error", res.TakesErr)
+	} else if res.Takes != nil {
+		response["takes"] = res.Takes
+		if len(res.Takes) > 0 {
+			toMix = res.Takes
+			message = fmt.Sprintf("Recording stopped and split into %d takes", len(res.Takes))
 		}
 	}
 
@@ -688,11 +677,29 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-// setTakesFlags stores the auto takes switches of the session being started.
-func (s *Server) setTakesFlags(autoTakes, keepFull bool) {
-	s.stateMu.Lock()
-	s.autoTakes, s.keepFull = autoTakes, keepFull
-	s.stateMu.Unlock()
+// handleTakesMode reads (GET) or sets (POST auto_takes, keep_full) the auto
+// takes mode, shared by every client: web UI, systray, CLI.
+func (s *Server) handleTakesMode(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if err := r.ParseForm(); err != nil {
+			s.sendErrorResponse(w, http.StatusBadRequest, "Failed to parse form", "operation", "takes_mode")
+			return
+		}
+		autoTakes := r.FormValue("auto_takes") == "true"
+		s.service.SetTakesMode(autoTakes, autoTakes && r.FormValue("keep_full") == "true")
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	autoTakes, keepFull := s.service.TakesMode()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":    true,
+		"auto_takes": autoTakes,
+		"keep_full":  keepFull,
+	})
 }
 
 // currentConfig returns the config of the active profile.

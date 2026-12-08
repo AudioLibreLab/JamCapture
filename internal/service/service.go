@@ -34,6 +34,13 @@ type Service interface {
 	StartReady(songName string) (string, error)
 	CancelReady() error
 	StopRecording() error
+	// SetTakesMode sets the auto takes mode applied to the sessions started
+	// from now on, whoever starts them (web, systray, CLI).
+	SetTakesMode(autoTakes, keepFull bool)
+	TakesMode() (autoTakes, keepFull bool)
+	// StopSession stops the recording and, if the session was started with
+	// auto takes on, splits it into takes.
+	StopSession() (StopResult, error)
 	// SplitTakes splits a stopped recording into takes on its backing track
 	// silences and returns the take song names (none when fewer than two
 	// takes are found). The full recording is kept if keepFull is true.
@@ -147,6 +154,14 @@ type BackingtrackConfig struct {
 }
 
 // JamCaptureService is the main service implementation
+// StopResult describes a stopped session. Takes is empty when the session was
+// not split; TakesErr is set when the split failed (full recording kept).
+type StopResult struct {
+	Song     string
+	Takes    []string
+	TakesErr error
+}
+
 type JamCaptureService struct {
 	cfg        *config.Config
 	configFile string
@@ -162,6 +177,11 @@ type JamCaptureService struct {
 	// Error tracking
 	lastError      string
 	lastErrorMutex sync.RWMutex
+
+	// Auto takes: the mode, and its snapshot for the current session
+	takesMu                  sync.Mutex
+	modeAuto, modeKeepFull   bool
+	armedAuto, armedKeepFull bool
 
 	// Current song name shared between server and systray
 	songMu      sync.RWMutex
@@ -255,13 +275,49 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 	s.songMu.Lock()
 	s.currentSong = effectiveName
 	s.songMu.Unlock()
+	s.takesMu.Lock()
+	s.armedAuto, s.armedKeepFull = s.modeAuto, s.modeAuto && s.modeKeepFull
+	s.takesMu.Unlock()
 	slog.Debug("Service.StartReady completed successfully", "song_name", effectiveName)
 	return effectiveName, nil
 }
 
 // CancelReady cancels ready state (READY -> STANDBY)
 func (s *JamCaptureService) CancelReady() error {
+	s.takesMu.Lock()
+	s.armedAuto, s.armedKeepFull = false, false
+	s.takesMu.Unlock()
 	return s.getRecorder().CancelReady()
+}
+
+// SetTakesMode implements Service.
+func (s *JamCaptureService) SetTakesMode(autoTakes, keepFull bool) {
+	s.takesMu.Lock()
+	defer s.takesMu.Unlock()
+	s.modeAuto, s.modeKeepFull = autoTakes, keepFull
+}
+
+// TakesMode implements Service.
+func (s *JamCaptureService) TakesMode() (bool, bool) {
+	s.takesMu.Lock()
+	defer s.takesMu.Unlock()
+	return s.modeAuto, s.modeKeepFull
+}
+
+// StopSession implements Service.
+func (s *JamCaptureService) StopSession() (StopResult, error) {
+	res := StopResult{Song: s.CurrentSongName()}
+	if err := s.StopRecording(); err != nil {
+		return res, err
+	}
+	s.takesMu.Lock()
+	armed, keepFull := s.armedAuto, s.armedKeepFull
+	s.armedAuto, s.armedKeepFull = false, false
+	s.takesMu.Unlock()
+	if armed && res.Song != "" {
+		res.Takes, res.TakesErr = s.SplitTakes(res.Song, keepFull)
+	}
+	return res, nil
 }
 
 // StopRecording stops the current recording session

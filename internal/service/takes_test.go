@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
 
@@ -77,5 +78,84 @@ func TestUniqueSongNameSkipsNamesWithTakes(t *testing.T) {
 	}
 	if got := jcs.uniqueSongName("jam"); got != "jam_take2" {
 		t.Fatalf("uniqueSongName(jam) = %q, want jam_take2", got)
+	}
+}
+
+// fakeRecorder lets the service run a session without PipeWire.
+type fakeRecorder struct{}
+
+func (fakeRecorder) StartReady(string) error { return nil }
+func (fakeRecorder) StartRecording() error   { return nil }
+func (fakeRecorder) CancelReady() error      { return nil }
+func (fakeRecorder) Stop() error             { return nil }
+func (fakeRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
+	return audio.StatusStandby, nil
+}
+func (fakeRecorder) GetChannelStatus() map[string]string { return nil }
+func (fakeRecorder) Cleanup() error                      { return nil }
+
+func newSessionService(t *testing.T) (*JamCaptureService, *config.Config) {
+	t.Helper()
+	cfg := newTestConfig(t)
+	cfg.Channels = []config.Channel{
+		{Name: "guitar", Type: "hardware"},
+		{Name: "backing", Type: "software"},
+	}
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	jcs.recorder = fakeRecorder{}
+	return jcs, cfg
+}
+
+// recordSession runs StartReady, writes the "recording", then StopSession.
+func recordSession(t *testing.T, jcs *JamCaptureService, cfg *config.Config, between func()) StopResult {
+	t.Helper()
+	song, err := jcs.StartReady("song")
+	if err != nil {
+		t.Fatalf("StartReady: %v", err)
+	}
+	if between != nil {
+		between()
+	}
+	if err := os.Rename(makeTwoSongsMKV(t, t.TempDir()), filepath.Join(cfg.Output.Directory, song+".mkv")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := jcs.StopSession()
+	if err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+	return res
+}
+
+func TestStopSessionSplitsWhenArmed(t *testing.T) {
+	jcs, cfg := newSessionService(t)
+	jcs.SetTakesMode(true, false)
+	res := recordSession(t, jcs, cfg, nil)
+	if res.Song != "song" || strings.Join(res.Takes, ",") != "song-take01,song-take02" || res.TakesErr != nil {
+		t.Fatalf("result = %+v, want song split into 2 takes", res)
+	}
+}
+
+// The mode is captured when the session starts: switching it on during a
+// session started without it (e.g. from the tray) must not split that session.
+func TestStopSessionUsesModeAtStart(t *testing.T) {
+	jcs, cfg := newSessionService(t)
+	res := recordSession(t, jcs, cfg, func() { jcs.SetTakesMode(true, false) })
+	if len(res.Takes) != 0 {
+		t.Fatalf("takes = %v, want none: the session was not armed at start", res.Takes)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Output.Directory, "song.mkv")); err != nil {
+		t.Fatal("full recording should be kept")
+	}
+}
+
+func TestStopSessionArmedThenModeOff(t *testing.T) {
+	jcs, cfg := newSessionService(t)
+	jcs.SetTakesMode(true, true)
+	res := recordSession(t, jcs, cfg, func() { jcs.SetTakesMode(false, false) })
+	if len(res.Takes) != 2 {
+		t.Fatalf("takes = %v, want 2: the session was armed at start", res.Takes)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Output.Directory, "song.mkv")); err != nil {
+		t.Fatal("keep full was on at start: full recording should be kept")
 	}
 }

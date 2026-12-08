@@ -2331,21 +2331,31 @@
         }
 
         // Show audio player
-        // Auto takes switches: remembered in the browser, keep-full only with auto takes
+        // Auto takes switches: an application mode kept by the server, so the
+        // systray and the CLI apply the same choice; keep-full only with auto takes
         (function initAutoTakesSwitches() {
             const autoTakes = document.getElementById('auto-takes');
             const keepFull = document.getElementById('keep-full');
             if (!autoTakes || !keepFull) return;
-            autoTakes.checked = localStorage.getItem('jamcapture.autoTakes') === 'true';
-            keepFull.checked = localStorage.getItem('jamcapture.keepFull') === 'true';
-            const sync = () => {
+            const show = (mode) => {
+                autoTakes.checked = !!mode.auto_takes;
+                keepFull.checked = !!mode.keep_full;
                 keepFull.disabled = !autoTakes.checked;
-                localStorage.setItem('jamcapture.autoTakes', autoTakes.checked);
-                localStorage.setItem('jamcapture.keepFull', keepFull.checked);
             };
-            autoTakes.addEventListener('change', sync);
-            keepFull.addEventListener('change', sync);
-            sync();
+            const save = () => {
+                keepFull.disabled = !autoTakes.checked;
+                const body = new URLSearchParams({
+                    auto_takes: autoTakes.checked ? 'true' : 'false',
+                    keep_full: autoTakes.checked && keepFull.checked ? 'true' : 'false',
+                });
+                fetch('/api/takes-mode', { method: 'POST', body })
+                    .then(r => r.json()).then(show)
+                    .catch(err => console.warn('Saving auto takes mode failed:', err));
+            };
+            autoTakes.addEventListener('change', save);
+            keepFull.addEventListener('change', save);
+            fetch('/api/takes-mode').then(r => r.json()).then(show)
+                .catch(err => console.warn('Loading auto takes mode failed:', err));
         })();
 
         function showAudioPlayer() {

@@ -181,11 +181,10 @@ func TestGetLatestMixedFile(t *testing.T) {
 }
 
 func TestAnalyzeMKVFile(t *testing.T) {
-	if _, err := exec.LookPath("ffprobe"); err != nil {
-		t.Skip("ffprobe not available")
-	}
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not available")
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Fatalf("%s is required for these tests: %v", bin, err)
+		}
 	}
 
 	cfg := newTestConfig(t)

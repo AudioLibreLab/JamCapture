@@ -36,6 +36,8 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 		slog.Debug("Creating service instance")
 		svc := service.New(cfg, cfgFile, logWriter)
 
+		svc.SetTakesMode(autoTakes, keepFull)
+
 		// Start ready state - recording will start automatically when sources are available
 		slog.Info("Calling StartReady to begin source monitoring")
 		effectiveName, err := svc.StartReady(songName)
@@ -61,27 +63,25 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 		status, _ := svc.GetRecordingStatus()
 		switch status {
 		case service.StatusRecording:
-			// Recording in progress, stop recording
-			if err := svc.StopRecording(); err != nil {
+			// Recording in progress, stop recording (split if --auto-takes)
+			res, err := svc.StopSession()
+			if err != nil {
 				return fmt.Errorf("failed to stop recording: %w", err)
 			}
 			slog.Info("Recording stopped successfully")
 
-			// Auto takes: split the recording, then mix each take instead of the original
+			// Auto takes: mix each take instead of the original
 			toMix := []string{songName}
-			if autoTakes {
-				takes, err := svc.SplitTakes(songName, keepFull)
-				switch {
-				case err != nil:
-					slog.Error("Auto takes failed, full recording kept", "song", songName, "error", err)
-				case len(takes) == 0:
-					slog.Info("Auto takes: fewer than two takes found, full recording kept", "song", songName)
-				default:
-					slog.Info("Auto takes: recording split", "song", songName, "takes", takes)
-					toMix = takes
-					// Later pipeline steps work on the last take
-					songName = takes[len(takes)-1]
-				}
+			switch {
+			case res.TakesErr != nil:
+				slog.Error("Auto takes failed, full recording kept", "song", songName, "error", res.TakesErr)
+			case autoTakes && len(res.Takes) == 0:
+				slog.Info("Auto takes: fewer than two takes found, full recording kept", "song", songName)
+			case len(res.Takes) > 0:
+				slog.Info("Auto takes: recording split", "song", songName, "takes", res.Takes)
+				toMix = res.Takes
+				// Later pipeline steps work on the last take
+				songName = res.Takes[len(res.Takes)-1]
 			}
 
 			// Auto-mix the recording

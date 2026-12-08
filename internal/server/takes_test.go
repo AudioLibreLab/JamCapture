@@ -21,12 +21,12 @@ import (
 // panics through the nil embedded interface.
 type takesFakeService struct {
 	service.Service
-	mu         sync.Mutex
-	song       string
-	splitCalls []bool // keepFull of each SplitTakes call
-	splitRet   []string
-	splitErr   error
-	mixed      []string
+	mu                 sync.Mutex
+	song               string
+	modeAuto, modeKeep bool
+	stopRet            service.StopResult
+	stops              int
+	mixed              []string
 }
 
 func (f *takesFakeService) StartReady(song string) (string, error) {
@@ -42,13 +42,25 @@ func (f *takesFakeService) CurrentSongName() string {
 	return f.song
 }
 
-func (f *takesFakeService) StopRecording() error { return nil }
-
-func (f *takesFakeService) SplitTakes(song string, keepFull bool) ([]string, error) {
+func (f *takesFakeService) SetTakesMode(auto, keep bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.splitCalls = append(f.splitCalls, keepFull)
-	return f.splitRet, f.splitErr
+	f.modeAuto, f.modeKeep = auto, keep
+}
+
+func (f *takesFakeService) TakesMode() (bool, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.modeAuto, f.modeKeep
+}
+
+func (f *takesFakeService) StopSession() (service.StopResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops++
+	res := f.stopRet
+	res.Song = f.song
+	return res, nil
 }
 
 func (f *takesFakeService) Mix(song string) error {
@@ -75,34 +87,47 @@ func post(t *testing.T, s *Server, path string, form url.Values, h http.HandlerF
 	return body
 }
 
-func TestReadyStoresAutoTakes(t *testing.T) {
+// /ready with the switch fields sets the application's takes mode; without
+// them (older clients) the mode is left as it is.
+func TestReadySetsTakesMode(t *testing.T) {
 	f := &takesFakeService{}
 	s := newTakesServer(f)
 
 	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}, "keep_full": {"true"}}, s.handleStartReady)
-	post(t, s, "/stop", nil, s.handleStopRecording)
-	if len(f.splitCalls) != 1 || f.splitCalls[0] != true {
-		t.Fatalf("after auto_takes+keep_full: split calls = %v, want [true]", f.splitCalls)
+	if a, k := f.TakesMode(); !a || !k {
+		t.Fatalf("mode = %v,%v, want true,true", a, k)
 	}
-
-	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
-	post(t, s, "/stop", nil, s.handleStopRecording)
-	if len(f.splitCalls) != 2 || f.splitCalls[1] != false {
-		t.Fatalf("keep_full absent: split calls = %v, want [true false]", f.splitCalls)
-	}
-
 	post(t, s, "/ready", url.Values{"song": {"song"}}, s.handleStartReady)
-	post(t, s, "/stop", nil, s.handleStopRecording)
-	if len(f.splitCalls) != 2 {
-		t.Fatalf("auto_takes absent: split calls = %v, want no new call", f.splitCalls)
+	if a, k := f.TakesMode(); !a || !k {
+		t.Fatalf("mode without fields = %v,%v, want unchanged true,true", a, k)
+	}
+	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"false"}, "keep_full": {"true"}}, s.handleStartReady)
+	if a, k := f.TakesMode(); a || k {
+		t.Fatalf("mode = %v,%v, want false,false (keep full needs auto takes)", a, k)
+	}
+}
+
+func TestTakesModeEndpoint(t *testing.T) {
+	f := &takesFakeService{}
+	s := newTakesServer(f)
+
+	body := post(t, s, "/api/takes-mode", url.Values{"auto_takes": {"true"}, "keep_full": {"false"}}, s.handleTakesMode)
+	if body["auto_takes"] != true || body["keep_full"] != false {
+		t.Fatalf("POST response = %v", body)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/takes-mode", nil)
+	rr := httptest.NewRecorder()
+	s.handleTakesMode(rr, req)
+	if !strings.Contains(rr.Body.String(), `"auto_takes":true`) {
+		t.Fatalf("GET = %s, want auto_takes true", rr.Body.String())
 	}
 }
 
 func TestStopMixesEachTake(t *testing.T) {
-	f := &takesFakeService{splitRet: []string{"song-take01", "song-take02"}}
+	f := &takesFakeService{stopRet: service.StopResult{Takes: []string{"song-take01", "song-take02"}}}
 	s := newTakesServer(f)
 
-	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
+	post(t, s, "/ready", url.Values{"song": {"song"}}, s.handleStartReady)
 	body := post(t, s, "/stop", nil, s.handleStopRecording)
 
 	if strings.Join(f.mixed, ",") != "song-take01,song-take02" {
@@ -115,10 +140,10 @@ func TestStopMixesEachTake(t *testing.T) {
 }
 
 func TestStopSplitErrorMixesOriginal(t *testing.T) {
-	f := &takesFakeService{splitErr: errors.New("boom")}
+	f := &takesFakeService{stopRet: service.StopResult{TakesErr: errors.New("boom")}}
 	s := newTakesServer(f)
 
-	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
+	post(t, s, "/ready", url.Values{"song": {"song"}}, s.handleStartReady)
 	body := post(t, s, "/stop", nil, s.handleStopRecording)
 
 	if _, ok := body["takes_error"]; !ok {
@@ -129,12 +154,12 @@ func TestStopSplitErrorMixesOriginal(t *testing.T) {
 	}
 }
 
-func TestReadyStopAutoTakesConcurrentNoRace(t *testing.T) {
+func TestReadyStopTakesModeConcurrentNoRace(t *testing.T) {
 	f := &takesFakeService{}
 	s := newTakesServer(f)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
-		wg.Add(2)
+		wg.Add(3)
 		go func() {
 			defer wg.Done()
 			post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
@@ -143,27 +168,12 @@ func TestReadyStopAutoTakesConcurrentNoRace(t *testing.T) {
 			defer wg.Done()
 			post(t, s, "/stop", nil, s.handleStopRecording)
 		}()
+		go func() {
+			defer wg.Done()
+			post(t, s, "/api/takes-mode", url.Values{"auto_takes": {"false"}}, s.handleTakesMode)
+		}()
 	}
 	wg.Wait()
-}
-
-// A session started elsewhere (systray) must not inherit the web switches of
-// the previous session: they are consumed by /stop.
-func TestStopConsumesAutoTakesFlags(t *testing.T) {
-	f := &takesFakeService{}
-	s := newTakesServer(f)
-
-	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}}, s.handleStartReady)
-	post(t, s, "/stop", nil, s.handleStopRecording)
-	if len(f.splitCalls) != 1 {
-		t.Fatalf("split calls = %v, want 1", f.splitCalls)
-	}
-
-	f.StartReady("tray-song") // not through /ready, like the systray
-	post(t, s, "/stop", nil, s.handleStopRecording)
-	if len(f.splitCalls) != 1 {
-		t.Fatalf("session not armed from the web split anyway: split calls = %v", f.splitCalls)
-	}
 }
 
 func latestFiles(t *testing.T, s *Server) []string {

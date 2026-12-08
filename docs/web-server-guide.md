@@ -90,6 +90,8 @@ Optimized for use while playing instruments:
 - **Keep full recording**: off by default; when off, the full recording is deleted
   once every take is written. On failure, or with fewer than two takes, it is kept
 - Each take is auto-mixed; the STOP message gives the number of takes
+- The switches set an application mode (`GET`/`POST /api/takes-mode`), shared with the
+  tray icon; each recording uses the mode it was started with
 
 #### Audio Management
 - **File Browser**: Browse, stream, and download all recordings
@@ -117,7 +119,8 @@ curl -X POST http://localhost:8080/ready \
   -d "profile=studio" \
   -d "auto_mix=true"
 
-# Same, splitting into takes at STOP (keep_full keeps the full recording too)
+# Same, splitting into takes at STOP (keep_full keeps the full recording too);
+# auto_takes/keep_full also set the application mode, see /api/takes-mode
 curl -X POST http://localhost:8080/ready \
   -d "song=my-session" -d "auto_takes=true" -d "keep_full=false"
 ```
