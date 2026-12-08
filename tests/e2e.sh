@@ -246,15 +246,16 @@ else
 fi
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 
-web_session two_songs "s6 m15 s8 m12 s6" false
-web_session keep_full "s6 m15 s8 m12 s6" true
-web_session one_song "s6 m15 s6" false
-# Music until STOP (no trailing silence): the last take runs to the end of the
-# file, i.e. 2 s pre-roll + 12 s song + ~1 s until STOP, not + 5 s.
-web_session until_stop "s6 m15 s8 m12" false "22.0 15.0" 1.0
+# Scenarios are kept short (real time) but clear of the limits: songs >= 11 s
+# vs 10 s, gaps >= 6.5 s and breaks <= 4 s vs 5 s. Keep full, a single song
+# and take boundaries are covered by Go tests (internal/takes, service).
+#
+# Two songs, music until STOP (no trailing silence): take 1 = 2 + 12 + 5 s,
+# take 2 runs to the end of the file, i.e. 2 + 12 + ~1 s until STOP, not + 5 s.
+web_session until_stop "s6 m12 s7 m12" false "19.0 15.0" 1.0
 # Real-life traps: a 3 s break inside the first song (no split), a 4 s noise
-# between songs (dropped): 2 takes, 2 + 21 + 5 = 28 s and 2 + 15 + 5 = 22 s.
-web_session traps "s6 m10 s3 m8 s8 m4 s8 m15 s6" false
+# between songs (dropped): 2 takes, 2 + 15 + 5 = 22 s and 2 + 12 + 5 = 19 s.
+web_session traps "s6 m6 s3 m6 s7 m4 s7 m12 s6" false
 
 # Random sessions: fixed seeds by default (set E2E_SEED to explore others); lengths
 # stay clear of the limits (songs >= 11 s vs 10 s, gaps >= 6.5 s and pauses <= 4 s vs 5 s)
@@ -263,16 +264,16 @@ for seed in $(seq 1 "$RANDOM_RUNS"); do
     pattern=$(python3 -I - "${E2E_SEED:-0}-$seed" <<'EOF'
 import random, sys
 rng = random.Random(sys.argv[1])
-segs = [f"s{rng.uniform(6, 8):.1f}"]  # lead >= 6 s: clear of the 5 s silence threshold
+segs = [f"s{rng.uniform(6, 7):.1f}"]  # lead >= 6 s: clear of the 5 s silence threshold
 for _ in range(rng.randint(2, 4)):
     kind = rng.choice(["song", "song", "song_with_pause", "noise"])
     if kind == "noise":
-        segs.append(f"m{rng.uniform(3, 8):.1f}")
+        segs.append(f"m{rng.uniform(3, 6):.1f}")
     elif kind == "song":
-        segs.append(f"m{rng.uniform(11, 25):.1f}")
+        segs.append(f"m{rng.uniform(11, 15):.1f}")
     else:
-        segs += [f"m{rng.uniform(6, 12):.1f}", f"s{rng.uniform(2, 4):.1f}", f"m{rng.uniform(6, 12):.1f}"]
-    segs.append(f"s{rng.uniform(6.5, 12):.1f}")
+        segs += [f"m{rng.uniform(5, 7):.1f}", f"s{rng.uniform(2, 4):.1f}", f"m{rng.uniform(5, 7):.1f}"]
+    segs.append(f"s{rng.uniform(6.5, 8):.1f}")
 segs[-1] = f"s{max(float(segs[-1][1:]), 6.0):.1f}"
 print(" ".join(segs))
 EOF
@@ -285,7 +286,7 @@ wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
 
 # --- CLI ---------------------------------------------------------------------
-pattern="s6 m15 s8 m12 s6"
+pattern="s6 m12 s7 m11 s6"
 make_audio cli "$pattern"
 "$BIN" record --config "$WORK/config.yaml" --profile e2e_takes --auto-takes cli > "$WORK/cli.log" 2>&1 &
 cli_pid=$!

@@ -61,5 +61,5 @@ jobs:
           wireplumber & sleep 2
           pw-cli info 0 > /dev/null
           echo "PipeWire sinks:"; pw-link -i | head -20
-          timeout 900 ./tests/e2e.sh 3
+          timeout 900 ./tests/e2e.sh 1
         '

@@ -15,7 +15,7 @@ audio hardware.
 ## End-to-end tests
 
 ```bash
-./tests/e2e.sh [number of random auto takes sessions, default 3]
+./tests/e2e.sh [number of random auto takes sessions, default 3; CI runs 1]
 ```
 
 `e2e.sh` is silent and self-contained: it creates PipeWire null sinks (`jc_guitar`,
@@ -28,8 +28,10 @@ It covers:
 - plain recording through the web server: one MKV with a titled track per channel, auto-mixed;
 - song name validation (`../escape` is rejected);
 - a missing source: the session stays READY until the source appears, then records;
-- auto takes: two songs, *Keep full recording*, a single song (no split), random sessions
-  (songs, short noises, short pauses), each take auto-mixed;
+- auto takes: two songs with the music running until STOP (last take to the end of the
+  file), a break inside a song and a noise between songs, random sessions (CI runs one,
+  pass a number to run more), each take auto-mixed. *Keep full recording*, a single song
+  and take boundaries are covered by the Go tests;
 - the CLI: `record --auto-takes`, stopped with Ctrl+C.
 
 Needs a running PipeWire (with WirePlumber), `pw-cli`, `pw-link`, `pw-play`, `pw-jack`,
