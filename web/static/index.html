@@ -2055,29 +2055,37 @@
         // ===== AUDIO PLAYER FUNCTIONS =====
 
         // Initialize audio player
+        // The player tab chosen by the user is kept across page reloads.
+        const AUDIO_SOURCE_KEY = 'jamcapture-audio-source';
+        const AUDIO_SOURCES = ['backingtracks', 'latest', 'all'];
+
+        function loadAudioSource() {
+            try {
+                const source = localStorage.getItem(AUDIO_SOURCE_KEY);
+                return AUDIO_SOURCES.includes(source) ? source : 'latest';
+            } catch (e) {
+                return 'latest';
+            }
+        }
+
+        function saveAudioSource(source) {
+            try {
+                localStorage.setItem(AUDIO_SOURCE_KEY, source);
+            } catch (e) {
+                // Private browsing: the choice lasts for this page only.
+            }
+        }
+
+        // Initialize audio player on the last chosen tab (Latest recording by default)
         function initializeAudioPlayer() {
-            // Check if there's a selected backing track
-            fetch('/api/backingtracks/selected')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.selected_backingtrack) {
-                        updatePlayerStatus(`🎵 Your selected backing track (${data.selected_backingtrack.name}) is available`);
-                        // Auto-select backing tracks source if we have a selected backing track
-                        selectAudioSource('backingtracks', 'silent');
-                    } else {
-                        // Default to latest recording if no selected backing track
-                        loadLatestRecording('silent');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error checking selected backing track:', error);
-                    // Fallback to latest recording
-                    loadLatestRecording('silent');
-                });
+            selectAudioSource(loadAudioSource(), 'silent');
         }
 
         // Select audio source (backingtracks, latest recording, or all recordings)
         function selectAudioSource(source, context = 'user') {
+            if (context === 'user') {
+                saveAudioSource(source);
+            }
             const backingtracksTab = document.getElementById('tab-backingtracks');
             const latestTab = document.getElementById('tab-latest');
             const allTab = document.getElementById('tab-all');
