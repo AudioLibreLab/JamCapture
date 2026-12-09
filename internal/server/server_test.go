@@ -1,10 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -206,5 +208,17 @@ func TestChannelInfosCarryRoleAndMatch(t *testing.T) {
 	}
 	if infos[2].Role != "backing" {
 		t.Errorf("backing role = %q, want backing", infos[2].Role)
+	}
+}
+
+// The Record page reads session.signal from /status.
+func TestStatusJSONCarriesSignal(t *testing.T) {
+	b, err := json.Marshal(StatusResponse{Status: "RECORDING",
+		Session: &service.RecordingSession{SongName: "song", Signal: map[string]bool{"guitar": true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"signal":{"guitar":true}`) {
+		t.Fatalf("status JSON misses the signal: %s", b)
 	}
 }
