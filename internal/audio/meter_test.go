@@ -210,3 +210,29 @@ func TestSignalWaitsForCompleteLine(t *testing.T) {
 		t.Fatal("the line split across two polls was lost")
 	}
 }
+
+// An instrument still retrying its links must not keep the other lights grey.
+func TestSignalWhileInstrumentsStillLinking(t *testing.T) {
+	r, _ := backingRecorder(t, nil)
+	dir := t.TempDir()
+	writeLevel(t, dir, 0, "lavfi.astats.Overall.RMS_level=-20.0\n")
+	m := newLevelMeter(dir, []string{"guitar"})
+	r.mutex.Lock()
+	r.meter = m
+	r.mutex.Unlock()
+	release := make(chan struct{})
+	r.connectInstruments = func([]portLink) { <-release }
+	stop := make(chan struct{})
+	defer close(stop)
+	defer close(release)
+
+	go r.linkAndMeter(r.sessionChannels(), stop)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for !m.signal(time.Now())["guitar"] {
+		if time.Now().After(deadline) {
+			t.Fatal("guitar light grey while another instrument is still linking")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

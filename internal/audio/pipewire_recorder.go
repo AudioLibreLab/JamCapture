@@ -196,9 +196,16 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 		return
 	}
 
-	r.linkSession(enabledChannels, stop)
+	r.linkAndMeter(enabledChannels, stop)
 
-	// Signal lights: read the levels FFmpeg writes until the recording stops
+	// Wait for recording to be stopped
+	<-stop
+}
+
+// linkAndMeter reads the signal lights' levels until stop is closed, then
+// links the session's ports. The levels come first: an instrument whose links
+// retry for seconds must not keep the lights of the others grey.
+func (r *PipeWireRecorder) linkAndMeter(enabledChannels []config.Channel, stop <-chan struct{}) {
 	r.mutex.RLock()
 	meter := r.meter
 	r.mutex.RUnlock()
@@ -206,8 +213,7 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 		go pollLevels(meter, stop)
 	}
 
-	// Wait for recording to be stopped
-	<-stop
+	r.linkSession(enabledChannels, stop)
 }
 
 // linkSession starts the live backing linking, then links the instruments.

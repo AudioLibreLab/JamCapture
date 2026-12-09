@@ -3,6 +3,9 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -49,5 +52,30 @@ func TestRecordScriptServed(t *testing.T) {
 	s.handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/record.js", nil))
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Fatalf("GET /static/record.js = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+}
+
+// escapeHtml output goes into attributes (data-select="..."): a track named
+// with quotes must neither break the attribute nor inject one.
+func TestRecordPageEscapesQuotes(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	src, err := os.ReadFile("../../web/static/record.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := regexp.MustCompile(`(?s)function escapeHtml\(text\) \{.*?\n    \}`).Find(src)
+	if fn == nil {
+		t.Fatal("escapeHtml not found in record.js")
+	}
+	script := string(fn) + "\nprocess.stdout.write(escapeHtml(`x\" onmouseover=\"alert(1)' <b>&`));"
+	out, err := exec.Command(node, "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	if got, want := string(out), "x&quot; onmouseover=&quot;alert(1)&#39; &lt;b&gt;&amp;"; got != want {
+		t.Fatalf("escapeHtml = %q, want %q", got, want)
 	}
 }

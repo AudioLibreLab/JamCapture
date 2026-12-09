@@ -28,10 +28,10 @@
 
     // ===== small helpers =====
 
+    // Escapes text for HTML content and quoted attributes alike.
     function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text == null ? '' : String(text);
-        return div.innerHTML;
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return (text == null ? '' : String(text)).replace(/[&<>"']/g, c => map[c]);
     }
 
     function loadFlag(key, fallback) {
