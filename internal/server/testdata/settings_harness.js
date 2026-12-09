@@ -66,7 +66,8 @@ function route(path, options) {
         if (selectAnswer) return selectAnswer;
         active = form.get('profile');
         return { success: true };
-    case '/api/backing-sources': return { sources };
+    case '/api/backing-sources':
+        return scenario === 'sources-error' ? { success: false, error: 'cannot read the config' } : { sources };
     case '/api/backing-sources/toggle': {
         const s = sources.find(x => x.id === form.get('id'));
         s.enabled = form.get('enabled') === 'true';
@@ -158,6 +159,9 @@ const html = id => $(id).innerHTML;
         clickData('details', '2i2');
         await flush();
         if (!html('profiles').includes('guitar')) fail('2i2 channels not shown: ' + html('profiles'));
+    } else if (scenario === 'sources-error') {
+        if (!$('note').textContent.includes('cannot read the config')) fail('error not shown: ' + $('note').textContent);
+        if (html('sources').includes('No backing source')) fail('a failed list looks empty: ' + html('sources'));
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

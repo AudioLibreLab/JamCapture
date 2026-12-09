@@ -122,12 +122,21 @@
     // ===== backing sources =====
 
     async function loadSources() {
+        let failed = '';
         try {
-            sources = (await getJSON('/api/backing-sources')).sources || [];
+            const data = await getJSON('/api/backing-sources');
+            if (data.success === false) {
+                throw new Error(data.error || 'Cannot list the backing sources');
+            }
+            sources = data.sources || [];
         } catch (e) {
             sources = [];
+            failed = e.message;
+            showNote(failed);
         }
-        $('sources').innerHTML = sources.length
+        $('sources').innerHTML = failed
+            ? `<div class="row sub err">${escapeHtml(failed)}</div>`
+            : sources.length
             ? sources.map(s => `<div class="row sub"><label><input type="checkbox" data-source="${escapeHtml(s.id)}"` +
                 `${s.enabled ? ' checked' : ''}> ${escapeHtml(s.name)}</label>` +
                 `${s.playing ? '<span class="ok">playing</span>' : ''}</div>`).join('')

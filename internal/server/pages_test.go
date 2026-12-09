@@ -271,6 +271,7 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"add-source-none-playing", // nothing to add: hint, Add disabled
 		"details-toggle",          // a click on a profile name shows or hides its channels
 		"escapes-names",           // quotes and < in names
+		"sources-error",           // a failed list shows the error, not "No backing source"
 	} {
 		out, err := exec.Command(node, "testdata/settings_harness.js", "../../web/static/settings.js", scenario).CombinedOutput()
 		if err != nil {
