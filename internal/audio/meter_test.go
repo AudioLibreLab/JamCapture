@@ -1,0 +1,142 @@
+package audio
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/audiolibrelab/jamcapture/internal/config"
+)
+
+func TestMeterFiltersOneBranchPerChannel(t *testing.T) {
+	parts, rec := meterFilters([]string{"[ch0]", "[ch1]", "[stereo_0]"}, "/tmp/x", 48000)
+	if got := strings.Join(rec, ","); got != "[rec0],[rec1],[rec2]" {
+		t.Fatalf("recLabels = %s", got)
+	}
+	graph := strings.Join(parts, ";")
+	for _, want := range []string{"asetnsamples=n=4800", "file=/tmp/x/level_2.txt", "[stereo_0]asplit=2[rec2]"} {
+		if !strings.Contains(graph, want) {
+			t.Errorf("graph misses %q: %s", want, graph)
+		}
+	}
+	if n := strings.Count(graph, "anullsink"); n != 3 {
+		t.Errorf("anullsink count = %d, want 3", n)
+	}
+}
+
+func needFFmpeg(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+}
+
+// record runs the recording filter graph on a 2-channel input (440 Hz sine on
+// input 1, silence on input 2) instead of JACK; meterDir "" records without
+// metering. It returns the output file.
+func recordTwoInputs(t *testing.T, channels []config.Channel, meterDir string) string {
+	t.Helper()
+	parts, maps := buildFilterComplex(channels, []int{0, 1}, []int{1, 1}, 2)
+	if meterDir != "" {
+		var mparts []string
+		mparts, maps = meterFilters(maps, meterDir, 48000)
+		parts = append(parts, mparts...)
+	}
+	out := filepath.Join(t.TempDir(), "take.mkv")
+	args := []string{"-v", "error", "-f", "lavfi", "-i", "aevalsrc=sin(440*2*PI*t)|0:d=2:s=48000",
+		"-filter_complex", strings.Join(parts, ";")}
+	for i, ch := range channels {
+		args = append(args, "-map", maps[i], "-metadata:s:a:"+strconv.Itoa(i), "title="+ch.Name)
+	}
+	args = append(args, "-c:a", "flac", "-y", out)
+	if b, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v\n%s", err, b)
+	}
+	return out
+}
+
+func maxVolume(t *testing.T, file string, track int) string {
+	t.Helper()
+	b, _ := exec.Command("ffmpeg", "-nostats", "-i", file, "-map", "0:a:"+strconv.Itoa(track),
+		"-af", "volumedetect", "-f", "null", "-").CombinedOutput()
+	for _, line := range strings.Split(string(b), "\n") {
+		if i := strings.Index(line, "max_volume:"); i >= 0 {
+			return strings.TrimSpace(line[i+len("max_volume:"):])
+		}
+	}
+	t.Fatalf("no max_volume for track %d", track)
+	return ""
+}
+
+// The metering branch leaves the recorded tracks as they are and writes one
+// level file per channel: loud on the sine input, silent on the other.
+func TestMeterGraphKeepsTracksAndWritesLevels(t *testing.T) {
+	needFFmpeg(t)
+	channels := []config.Channel{{Name: "guitar", AudioMode: "mono"}, {Name: "mic", AudioMode: "mono"}}
+	dir := t.TempDir()
+	metered := recordTwoInputs(t, channels, dir)
+	plain := recordTwoInputs(t, channels, "")
+
+	titles, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream_tags=title", "-of", "csv=p=0", metered).Output()
+	if got := strings.TrimSpace(string(titles)); got != "guitar\nmic" {
+		t.Fatalf("titles = %q, want guitar,mic", got)
+	}
+	if a, b := maxVolume(t, metered, 0), maxVolume(t, plain, 0); a != b {
+		t.Fatalf("guitar max_volume with metering %s, without %s", a, b)
+	}
+
+	loud, err := os.ReadFile(levelFile(dir, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := lastLevel(string(loud)); !ok || v <= signalThresholdDB {
+		t.Fatalf("guitar level = %v (%v), want above %v:\n%s", v, ok, signalThresholdDB, loud)
+	}
+	silent, err := os.ReadFile(levelFile(dir, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := lastLevel(string(silent)); ok && v > signalThresholdDB {
+		t.Fatalf("mic level = %v, want silent:\n%s", v, silent)
+	}
+}
+
+// A metering branch FFmpeg can't run must not stop the recording: it starts
+// without metering instead.
+func TestRecordingArgsWithoutMeterWhenCheckFails(t *testing.T) {
+	r, _ := backingRecorder(t, nil)
+	r.cfg.Audio.SampleRate = 48000
+	old := checkGraph
+	checkGraph = func(int, int, string, []string) error { return errors.New("bad filter") }
+	t.Cleanup(func() { checkGraph = old })
+
+	args, dir := r.recordingArgs(r.cfg.Channels, "/tmp/out.mkv")
+	if dir != "" {
+		t.Fatalf("levels dir = %q, want none", dir)
+	}
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "astats") || !strings.Contains(joined, "-map [ch0]") {
+		t.Fatalf("args should record without metering: %s", joined)
+	}
+}
+
+func TestRecordingArgsWithMeter(t *testing.T) {
+	needFFmpeg(t)
+	r, _ := backingRecorder(t, nil)
+	r.cfg.Audio.SampleRate = 48000
+	args, dir := r.recordingArgs(r.cfg.Channels, "/tmp/out.mkv")
+	if dir == "" {
+		t.Fatalf("no levels dir: %v", args)
+	}
+	defer os.RemoveAll(dir)
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"astats", "-map [rec0]", "-map [rec2]", "title=" + config.BackingTrackName} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("args miss %q: %s", want, joined)
+		}
+	}
+}
