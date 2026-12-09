@@ -26,7 +26,7 @@ func requireFFmpeg(t *testing.T) {
 }
 
 // makeMKV writes dir/song.mkv: track 0 "guitar" (constant sine), track 1
-// "backing" (the given aevalsrc expression), 46 s, FLAC.
+// "backingtrack" (the given aevalsrc expression), 46 s, FLAC.
 func makeMKV(t *testing.T, dir, backing string) string {
 	t.Helper()
 	out := filepath.Join(dir, "song.mkv")
@@ -34,7 +34,7 @@ func makeMKV(t *testing.T, dir, backing string) string {
 		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
 		"-f", "lavfi", "-i", "aevalsrc='"+backing+"':d=46:s=48000",
 		"-map", "0", "-map", "1", "-c:a", "flac",
-		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backing",
+		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backingtrack",
 		// Sparse seek points, like a long live recording: a cut must not
 		// snap back to the previous one.
 		"-cluster_time_limit", "10000",
@@ -78,8 +78,8 @@ func TestSplitTwoTakes(t *testing.T) {
 	}
 	for _, f := range got {
 		titles := probe(t, f, "-show_entries", "stream_tags=title", "-of", "csv=p=0")
-		if titles != "guitar\nbacking" {
-			t.Fatalf("%s titles = %q, want guitar,backing", f, titles)
+		if titles != "guitar\nbackingtrack" {
+			t.Fatalf("%s titles = %q, want guitar,backingtrack", f, titles)
 		}
 	}
 	d, _ := strconv.ParseFloat(probe(t, got[0], "-show_entries", "format=duration", "-of", "csv=p=0"), 64)

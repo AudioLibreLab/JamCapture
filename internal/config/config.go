@@ -235,13 +235,15 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 
+	// The backing track's name is reserved even when it is off: auto takes
+	// and the mix find the backing track by its title
+	for _, ch := range selectedConfig.Channels {
+		if IsReservedChannelName(ch.Name) {
+			return nil, fmt.Errorf("profile '%s': channel name %q is reserved for the backing track", configName, BackingTrackName)
+		}
+	}
 	// The backing track: fed live by every enabled backing app
 	if backing, ok := backingChannel(selectedProfile.Backing); ok {
-		for _, ch := range selectedConfig.Channels {
-			if ch.Name == BackingTrackName {
-				return nil, fmt.Errorf("profile '%s': channel name %q is reserved for the backing track", configName, BackingTrackName)
-			}
-		}
 		selectedConfig.Channels = append(selectedConfig.Channels, backing)
 	}
 	selectedConfig.BackingSources = rootConfig.EnabledBackingSources()

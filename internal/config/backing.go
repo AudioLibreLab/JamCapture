@@ -7,7 +7,13 @@ import (
 )
 
 // BackingTrackName is the title of the backing track in every recording.
-const BackingTrackName = "backing"
+const BackingTrackName = "backingtrack"
+
+// IsReservedChannelName reports whether an instrument can't use name: it is
+// the backing track's title, whatever its case.
+func IsReservedChannelName(name string) bool {
+	return strings.EqualFold(name, BackingTrackName)
+}
 
 // ConfigVersion is the config format this build reads.
 const ConfigVersion = 2

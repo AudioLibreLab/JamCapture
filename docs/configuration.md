@@ -11,10 +11,10 @@ this page explains how it is built, how to customize it, and how to check PipeWi
   `default` profile with the inputs it found.
 - The **backing track** needs no setup: every known app that plays (Chrome, Firefox,
   Brave, Edge, Opera, Chromium, VLC, Spotify, Rhythmbox, FluidSynth/JJazzLab) is recorded
-  on one stereo track named `backing`. If several play, they are summed. If one stops and
+  on one stereo track named `backingtrack`. If several play, they are summed. If one stops and
   starts again (next song, new browser tab), it is linked again within half a second; the
   recording goes on meanwhile.
-- **Auto takes** split on that `backing` track only.
+- **Auto takes** split on that `backingtrack` track only.
 
 Generated on a system with a **Scarlett 2i2** (port names shortened):
 

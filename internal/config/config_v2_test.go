@@ -164,12 +164,21 @@ func TestEnabledBackingSources(t *testing.T) {
 	}
 }
 
-// An instrument can't take the backing track's name: two MKV tracks would
-// share the title the mix and auto takes look for.
-func TestInstrumentNamedBackingRejected(t *testing.T) {
-	path := writeConfig(t, strings.Replace(v2Base, "      name: guitar\n", "      name: backing\n", 1))
-	if _, err := LoadWithProfile(path, ""); err == nil || !strings.Contains(err.Error(), `"backing" is reserved`) {
-		t.Fatalf("err = %v, want the backing name reserved", err)
+// An instrument can't take the backing track's name, whatever its case and
+// even with the backing track off: two MKV tracks would share the title the
+// mix and auto takes look for.
+func TestInstrumentNamedBackingtrackRejected(t *testing.T) {
+	for _, tc := range []struct{ name, extra string }{
+		{"backingtrack", ""},
+		{"BackingTrack", ""},
+		{"backingtrack", "    backing: {off: true}\n"},
+	} {
+		yaml := strings.Replace(v2Base, "      name: guitar\n", "      name: "+tc.name+"\n", 1)
+		yaml = strings.Replace(yaml, "    output: {format: flac}\n", "    output: {format: flac}\n"+tc.extra, 1)
+		path := writeConfig(t, yaml)
+		if _, err := LoadWithProfile(path, ""); err == nil || !strings.Contains(err.Error(), `"backingtrack" is reserved`) {
+			t.Errorf("name %s %q: err = %v, want the backingtrack name reserved", tc.name, tc.extra, err)
+		}
 	}
 }
 

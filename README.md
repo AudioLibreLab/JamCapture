@@ -30,7 +30,7 @@ Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on
    browser, Spotify, VLC… and press **STOP**.
 
 Your interface inputs (guitar, mic) each get a track, and whatever known app plays goes to
-a `backing` track, with no setup. An app it doesn't know, or Carla playing your guitar:
+a `backingtrack` track, with no setup. An app it doesn't know, or Carla playing your guitar:
 **Configuration** tab → *Add a source*, or `jamcapture config add-source`.
 
 Recordings and their mixes land in `~/Audio/JamCapture/Recordings/`.

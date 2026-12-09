@@ -71,7 +71,7 @@ func TestAddInstrumentChannelToProfile(t *testing.T) {
 	for _, ch := range cfg.Channels {
 		names = append(names, ch.Name)
 	}
-	if got := strings.Join(names, ","); got != "guitar,mic,carla,backing" {
+	if got := strings.Join(names, ","); got != "guitar,mic,carla,backingtrack" {
 		t.Fatalf("channels = %s", got)
 	}
 	if err := AddInstrumentChannel(path, def, ""); err == nil || !strings.Contains(err.Error(), "already exists") {
@@ -115,5 +115,19 @@ func TestConcurrentConfigWritesAllKept(t *testing.T) {
 		if strings.Contains(","+got+",", ","+app+",") {
 			t.Fatalf("%s still enabled, a concurrent change was lost: %s", app, got)
 		}
+	}
+}
+
+// Adding an instrument named like the backing track is refused before
+// anything is written: the profile must keep loading.
+func TestAddInstrumentNamedBackingtrackRefused(t *testing.T) {
+	path := writeConfig(t, v2Base)
+	def := ChannelDefinition{ID: "backingtrack", Name: "BackingTrack", Type: "software", Match: []string{"jack:^Carla$"}, AudioMode: "stereo", Volume: 1}
+	err := AddInstrumentChannel(path, def, "2i2")
+	if err == nil || !strings.Contains(err.Error(), "backingtrack is reserved for the backing track, choose another name") {
+		t.Fatalf("err = %v, want the reserved name refused", err)
+	}
+	if _, err := LoadWithProfile(path, "2i2"); err != nil {
+		t.Fatalf("config no longer loads: %v", err)
 	}
 }

@@ -86,7 +86,7 @@ func TestAddSourceInstrumentReloadsProfile(t *testing.T) {
 	for _, ch := range svc.GetConfig().Channels {
 		names = append(names, ch.Name)
 	}
-	if got := strings.Join(names, ","); got != "guitar,carla,backing" {
+	if got := strings.Join(names, ","); got != "guitar,carla,backingtrack" {
 		t.Fatalf("channels after reload = %s", got)
 	}
 	if err := svc.AddSource("Audacious", "backing", "binary:audacious", ""); err != nil {

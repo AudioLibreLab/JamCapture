@@ -13,7 +13,7 @@ import (
 )
 
 // makeTwoSongsMKV writes <dir>/song.mkv: track "guitar" (constant sine) and
-// track "backing" with two 15 s songs separated by 8 s of silence.
+// track "backingtrack" with two 15 s songs separated by 8 s of silence.
 func makeTwoSongsMKV(t *testing.T, dir string) string {
 	t.Helper()
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
@@ -26,7 +26,7 @@ func makeTwoSongsMKV(t *testing.T, dir string) string {
 		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
 		"-f", "lavfi", "-i", "aevalsrc='if(between(t,0,15)+between(t,23,38),0.5*sin(2*PI*220*t),0)':d=46:s=48000",
 		"-map", "0", "-map", "1", "-c:a", "flac",
-		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backing",
+		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backingtrack",
 		"-y", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building test MKV: %v\n%s", err, b)
@@ -44,7 +44,7 @@ func makeInstrumentAndTwoSongsMKV(t *testing.T, dir string) {
 		"-f", "lavfi", "-i", "sine=f=330:d=46:sample_rate=48000",
 		"-f", "lavfi", "-i", "aevalsrc='if(between(t,0,15)+between(t,23,38),0.5*sin(2*PI*220*t),0)':d=46:s=48000",
 		"-map", "0", "-map", "1", "-map", "2", "-c:a", "flac",
-		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=carla", "-metadata:s:a:2", "title=backing",
+		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=carla", "-metadata:s:a:2", "title=backingtrack",
 		"-y", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building test MKV: %v\n%s", err, b)
@@ -100,7 +100,7 @@ func TestSplitTakesReturnsSongNames(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Channels = []config.Channel{
 		{Name: "guitar", Type: "hardware"},
-		{Name: "backing", Type: "software"},
+		{Name: "backingtrack", Type: "software"},
 	}
 	makeTwoSongsMKV(t, cfg.Output.Directory)
 	svc := New(cfg, "", nil)
@@ -165,7 +165,7 @@ func newSessionServiceRec(t *testing.T) (*JamCaptureService, *config.Config, *fa
 	cfg := newTestConfig(t)
 	cfg.Channels = []config.Channel{
 		{Name: "guitar", Type: "hardware"},
-		{Name: "backing", Type: "software"},
+		{Name: "backingtrack", Type: "software"},
 	}
 	jcs := New(cfg, "", nil).(*JamCaptureService)
 	rec := &fakeRecorder{}

@@ -223,7 +223,7 @@ sleep 2
 play plain
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 tracks=$(ffprobe -v error -show_entries stream_tags=title -of csv=p=0 "$OUT/plain.mkv" 2>/dev/null | paste -sd, || true)
-if [ "$tracks" = "guitar,backing" ] && [ -f "$OUT/plain.flac" ]; then
+if [ "$tracks" = "guitar,backingtrack" ] && [ -f "$OUT/plain.flac" ]; then
     echo "✅ plain recording: tracks [$tracks], mixed"
 else
     fail "plain recording: tracks [$tracks], mixed file present: $([ -f "$OUT/plain.flac" ] && echo yes || echo no)"

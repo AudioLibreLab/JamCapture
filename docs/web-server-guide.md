@@ -30,7 +30,7 @@ it to the same Wi-Fi and open the `local_url` address.
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
    recording as soon as it appears. Press the button again in READY to cancel.
    The backing track never makes it wait: every known app that plays (browser, Spotify,
-   VLC…) is linked to the `backing` track as soon as it sounds, and the session panel
+   VLC…) is linked to the `backingtrack` track as soon as it sounds, and the session panel
    shows it ("Backing: ● chrome").
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
@@ -45,7 +45,7 @@ For several songs in one session: turn on **Auto takes** (right of REC) before p
 At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 `<song>-take02.mkv`…, and each take is mixed.
 
-- Songs are found on the `backing` track only (a software instrument such as Carla is
+- Songs are found on the `backingtrack` track only (a software instrument such as Carla is
   not taken for music between songs): a take starts 2 s
   before the music (the count-in is kept) and ends 5 s after it. A pause under 5 s doesn't
   split a song; a sound under 10 s is ignored.

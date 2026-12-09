@@ -99,6 +99,9 @@ func AddCustomBackingSource(file string, src BackingSource) error {
 // AddInstrumentChannel adds a channel definition and, unless profile is "",
 // a reference to it at the end of that profile's channels.
 func AddInstrumentChannel(file string, def ChannelDefinition, profile string) error {
+	if IsReservedChannelName(def.ID) || IsReservedChannelName(def.Name) {
+		return fmt.Errorf("%s is reserved for the backing track, choose another name", BackingTrackName)
+	}
 	return updateRoot(file, func(root *RootConfig) error {
 		if root.Definitions == nil {
 			root.Definitions = &DefinitionsConfig{}
