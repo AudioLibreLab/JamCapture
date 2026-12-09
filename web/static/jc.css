@@ -93,3 +93,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
                                 border-radius: 8px; padding: 6px 10px; }
 .search input { flex: 1; min-width: 0; }
 .note.flash { margin-top: 12px; }
+
+/* Remix panel */
+.row input[type="range"] { flex: 1; max-width: 60%; accent-color: var(--blue); }
+.row button.primary { font: inherit; color: #fff; background: var(--blue); border: none; border-radius: 8px;
+                      padding: 6px 14px; cursor: pointer; }

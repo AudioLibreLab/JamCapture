@@ -11,6 +11,9 @@
 
     let recordings = [];
     let backingTracks = [];
+    let remix = null; // { file, song, tracks, volumes, global } while the panel is open
+    const TRACK_VOLUME = 1.0;   // default per track, as the old Mix page
+    const GLOBAL_VOLUME = 1.5;
     let playing = null; // file played by the page player
     let noteTimer = null;
 
@@ -85,9 +88,12 @@
         const convert = r.mixed
             ? `<a data-convert="${escapeHtml(r.mixed)}" title="Copy the mix to the backing tracks">use as backing</a>`
             : '';
+        const remixLink = r.mkv
+            ? `<a data-remix="${escapeHtml(r.mkv)}" title="Mix the tracks again">remix</a>`
+            : '';
         return `<div class="row${sub ? ' sub' : ''}"><span>${play}<span>${escapeHtml(label)}</span>` +
             (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + '</span>' +
-            `<span class="acts">${download}${convert}` +
+            `<span class="acts">${download}${remixLink}${convert}` +
             `<a class="del" data-delete="${escapeHtml(r.name)}" title="Move to the trash">delete</a></span></div>`;
     }
 
@@ -166,6 +172,89 @@
         } catch (e) {
             showNote(e.message);
         }
+    }
+
+    // ===== remix (the former Mix page) =====
+
+    async function openRemix(file) {
+        try {
+            const response = await fetch('/api/mix/analyze/' + encodeURIComponent(file), { cache: 'no-store' });
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Cannot read the tracks of ' + file);
+            }
+            const tracks = (data.analysis && data.analysis.tracks) || [];
+            const volumes = {};
+            tracks.forEach((t, i) => { volumes[t.name || 'Track ' + (i + 1)] = TRACK_VOLUME; });
+            remix = { file, song: file.replace(/\.mkv$/i, ''), tracks, volumes, global: GLOBAL_VOLUME };
+            renderRemix();
+        } catch (e) {
+            showNote(e.message);
+        }
+    }
+
+    function sliderRow(label, attr, value, max) {
+        return `<div class="row sub"><span>${escapeHtml(label)}</span>` +
+            `<input type="range" min="0" max="${max}" step="0.1" value="${value}" ${attr} aria-label="${escapeHtml(label)} volume">` +
+            `<span class="v">${Number(value).toFixed(1)}</span></div>`;
+    }
+
+    function renderRemix() {
+        const panel = $('remix');
+        panel.classList.toggle('hidden', !remix);
+        if (!remix) {
+            panel.innerHTML = '';
+            return;
+        }
+        panel.innerHTML = `<div class="row"><b>Remix ${escapeHtml(remix.song)}</b>` +
+            '<a data-remix-close="1">close</a></div>' +
+            remix.tracks.map((t, i) => {
+                const name = t.name || 'Track ' + (i + 1);
+                return sliderRow(t.title || name, `data-vol="${escapeHtml(name)}"`, remix.volumes[name], 2);
+            }).join('') +
+            sliderRow('Overall', 'data-global="1"', remix.global, 3) +
+            '<div class="row"><span class="small">Replaces the mix of this recording</span>' +
+            '<button type="button" class="primary" data-render="1">Mix</button></div>';
+    }
+
+    function onInput(event) {
+        const el = event.target;
+        if (!remix || !el || !el.dataset) {
+            return;
+        }
+        if (el.dataset.vol !== undefined) {
+            remix.volumes[el.dataset.vol] = parseFloat(el.value);
+        } else if (el.dataset.global !== undefined) {
+            remix.global = parseFloat(el.value);
+        } else {
+            return;
+        }
+        const value = el.nextElementSibling;
+        if (value) {
+            value.textContent = parseFloat(el.value).toFixed(1);
+        }
+    }
+
+    async function renderMix() {
+        if (!remix) {
+            return;
+        }
+        showNote('Mixing ' + remix.song + '…');
+        const data = await postJSON('/api/mix/render', {
+            filename: remix.file,
+            track_volumes: remix.volumes,
+            global_volume: remix.global,
+        });
+        if (data) {
+            showNote('Mix saved: ' + data.output_file);
+            togglePlay('mix:' + data.output_file, data.stream_url + '?t=' + Date.now());
+            await load();
+        }
+    }
+
+    function closeRemix() {
+        remix = null;
+        renderRemix();
     }
 
     // ===== backing tracks =====
@@ -254,6 +343,20 @@
             togglePlay(play.dataset.play, play.dataset.url);
             return;
         }
+        const remixOpen = target.closest('[data-remix]');
+        if (remixOpen) {
+            event.preventDefault();
+            openRemix(remixOpen.dataset.remix);
+            return;
+        }
+        if (target.closest('[data-render]')) {
+            renderMix();
+            return;
+        }
+        if (target.closest('[data-remix-close]')) {
+            closeRemix();
+            return;
+        }
         const select = target.closest('[data-select]');
         if (select) {
             event.preventDefault();
@@ -281,6 +384,7 @@
 
     function init() {
         document.addEventListener('click', onClick);
+        document.addEventListener('input', onInput);
         $('search').addEventListener('input', render);
         $('sort').addEventListener('change', render);
         $('local-file').addEventListener('change', e => {

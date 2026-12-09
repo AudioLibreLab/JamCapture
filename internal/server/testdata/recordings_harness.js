@@ -69,6 +69,15 @@ function fetch(url, options) {
         posts.push(name);
         recordings = recordings.filter(r => r.name !== name);
         body = { success: true, files: [`/music/out/.trash/${name}.flac`] };
+    } else if (url.startsWith('/api/mix/analyze/')) {
+        posts.push('analyze ' + decodeURIComponent(url.slice('/api/mix/analyze/'.length)));
+        body = { success: true, analysis: { filename: 'Blues.mkv', track_count: 2, tracks: [
+            { index: 0, name: 'guitar', title: 'guitar', channels: 1 },
+            { index: 1, name: 'backingtrack', title: 'backingtrack', channels: 2 }] } };
+    } else if (url === '/api/mix/render') {
+        const req = JSON.parse(options.body);
+        posts.push('render ' + JSON.stringify(req));
+        body = { success: true, output_file: 'Blues.flac', stream_url: '/api/mix/stream/Blues.flac' };
     } else if (url === '/api/backingtracks') {
         body = { backingtracks: backing };
     } else if (url === '/api/backingtracks/select') {
@@ -95,6 +104,7 @@ function fetch(url, options) {
 
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
+    decodeURIComponent,
     document, fetch, console, JSON, Promise, Object, Array, String, Math, Date, isFinite, encodeURIComponent,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -108,6 +118,8 @@ const list = () => document.getElementById('list').innerHTML;
 (async () => {
     if (scenario === 'list-newest-first') {
         recordings = [song('New', 30, { takes: [song('New-take01', 29), song('New-take02', 30)] }), song('Old', 1)];
+    } else if (scenario === 'remix-needs-mkv') {
+        recordings = [song('Blues', 20), song('Old', 1, { mkv: '' })];
     } else if (scenario === 'search-hidden-for-10') {
         for (let i = 0; i < 10; i++) recordings.push(song('S' + i, i));
     } else if (scenario === 'search-shown-for-11') {
@@ -160,6 +172,27 @@ const list = () => document.getElementById('list').innerHTML;
         await flush();
         if (!posts.includes('upload mine.mp3')) fail('upload not posted: ' + posts);
         if (!player.src.includes('/api/backingtrack/mine.mp3') || player.paused) fail('uploaded file not playing: ' + player.src);
+    } else if (scenario === 'remix-opens-panel') {
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        const panel = document.getElementById('remix');
+        if (panel.classList.contains('hidden')) fail('remix panel hidden');
+        if (!posts.includes('analyze Blues.mkv')) fail('analyze not called: ' + posts);
+        for (const t of ['guitar', 'backingtrack']) {
+            if (!panel.innerHTML.includes(`data-vol="${t}"`)) fail('no slider for ' + t + ': ' + panel.innerHTML);
+        }
+    } else if (scenario === 'remix-render') {
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        document.on_input({ target: { dataset: { vol: 'guitar' }, value: '1.6' } });
+        clickOn('render', '1');
+        await flush();
+        const want = 'render {"filename":"Blues.mkv","track_volumes":{"guitar":1.6,"backingtrack":1},"global_volume":1.5}';
+        if (!posts.includes(want)) fail('render posted ' + posts.filter(p => p.startsWith('render')) + ', want ' + want);
+        if (!player.src.includes('/api/mix/stream/Blues.flac') || player.paused) fail('new mix not playing: ' + player.src);
+    } else if (scenario === 'remix-needs-mkv') {
+        if (!list().includes('data-remix="Blues.mkv"')) fail('no remix for a song with its MKV');
+        if (/data-remix="(Old[^"]*)?"/.test(list())) fail('remix offered for Old, which has no MKV');
     } else if (scenario === 'delete-stops-player') {
         clickOn('play', 'Blues.flac');
         await flush();

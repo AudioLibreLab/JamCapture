@@ -56,6 +56,9 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"backing-delete-to-trash", // backing tracks go to the trash too
 		"convert-recording",       // use a recording as a backing track
 		"play-local-file",         // play a file from this computer
+		"remix-opens-panel",       // one slider per MKV track
+		"remix-render",            // render posts the volumes, the new mix plays
+		"remix-needs-mkv",         // no remix without the MKV
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {
