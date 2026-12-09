@@ -71,7 +71,7 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   session.
 - **Recordings** page (`/recordings`): every song, newest first, with its takes under it.
   Per row: ▶ play, **download**, **remix**, **use as backing** (copies the mix to the
-  backing tracks) and **delete**. Search and sort show up past 10 songs.
+  backing tracks and selects it for REC) and **delete**. Search and sort show up past 10 songs.
 - **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
   **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.
