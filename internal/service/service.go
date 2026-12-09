@@ -99,6 +99,8 @@ type RecordingSession struct {
 	OutputFile   string    `json:"output_file"`
 	ChannelCount int       `json:"channel_count"`
 	ChannelNames []string  `json:"channel_names"`
+	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
+	WaitingFor   []string  `json:"waiting_for"`  // instruments not ready yet (READY)
 }
 
 // SongInfo contains file path information for a song
@@ -379,17 +381,16 @@ func (s *JamCaptureService) splitTakes(songName string, keepFull bool) ([]string
 	if err != nil {
 		return nil, err
 	}
-	software := map[string]bool{}
-	for _, ch := range cfg.Channels {
-		if ch.Type == "software" {
-			software[ch.Name] = true
-		}
-	}
+	// Songs are found on the backing track only: a software instrument
+	// (Carla) plays through the silence between them
 	var backing []int
 	for i, track := range analysis.Tracks {
-		if software[track.Title] {
+		if track.Title == config.BackingTrackName {
 			backing = append(backing, i)
 		}
+	}
+	if len(backing) == 0 {
+		return nil, fmt.Errorf("no backing track in this recording")
 	}
 
 	files, err := takes.Split(inputFile, backing, keepFull)
@@ -435,6 +436,8 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 			OutputFile:   session.OutputFile,
 			ChannelCount: session.ChannelCount,
 			ChannelNames: session.ChannelNames,
+			BackingApps:  session.BackingApps,
+			WaitingFor:   session.WaitingFor,
 		}
 	}
 

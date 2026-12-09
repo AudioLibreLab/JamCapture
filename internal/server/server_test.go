@@ -171,3 +171,15 @@ func TestHandleStaticAssetRejectsOtherFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusMessageNamesWaitingSources(t *testing.T) {
+	s := newTestServer(t)
+	got := s.generateStatusMessage(service.StatusReady, &service.RecordingSession{WaitingFor: []string{"carla"}})
+	if got != "Waiting for carla…" {
+		t.Fatalf("message = %q, want Waiting for carla…", got)
+	}
+	got = s.generateStatusMessage(service.StatusReady, &service.RecordingSession{WaitingFor: []string{"guitar", "carla"}})
+	if got != "Waiting for guitar, carla…" {
+		t.Fatalf("message = %q", got)
+	}
+}

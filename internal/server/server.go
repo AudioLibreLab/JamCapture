@@ -2800,6 +2800,9 @@ func (s *Server) generateStatusMessage(status service.RecordingStatus, session *
 	case service.StatusStandby:
 		return ""
 	case service.StatusReady:
+		if session != nil && len(session.WaitingFor) > 0 {
+			return fmt.Sprintf("Waiting for %s…", strings.Join(session.WaitingFor, ", "))
+		}
 		return "Waiting for audio sources - Please start audio playback"
 	case service.StatusRecording:
 		if session != nil {

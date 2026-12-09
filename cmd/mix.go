@@ -28,8 +28,8 @@ and delay compensation for Bluetooth latency. Outputs a mixed FLAC file.`,
 		// Display effective values
 		currentCfg := svc.GetConfig()
 		effectiveGuitarVol := getVolumeFromConfig(currentCfg, "guitar")
-		effectiveBackingVol := getVolumeFromConfig(currentCfg, "monitor")
-		effectiveDelay := currentCfg.GetChannelDelay("monitor")
+		effectiveBackingVol := getVolumeFromConfig(currentCfg, config.BackingTrackName)
+		effectiveDelay := currentCfg.GetChannelDelay(config.BackingTrackName)
 
 		if guitarVol > 0 {
 			effectiveGuitarVol = guitarVol

@@ -74,23 +74,30 @@ func (m *Mixer) Mix(songName string) error {
 	return nil
 }
 
-func (m *Mixer) MixWithOptions(songName string, guitarVol, backingVol float64, delayMs int) error {
-	// Store original values
-	originalChannels := make([]config.Channel, len(m.cfg.Channels))
-	copy(originalChannels, m.cfg.Channels)
-
-	// Apply temporary values to channel config
-	for i, channel := range m.cfg.Channels {
+// withOverrides returns a copy of channels with the command line overrides:
+// guitarVol on the guitar, backingVol on the backing track, delayMs on all.
+func withOverrides(channels []config.Channel, guitarVol, backingVol float64, delayMs int) []config.Channel {
+	out := append([]config.Channel(nil), channels...)
+	for i, channel := range out {
 		if channel.Name == "guitar" && guitarVol > 0 {
-			m.cfg.Channels[i].Volume = guitarVol
+			out[i].Volume = guitarVol
 		}
-		if (channel.Name == "monitor" || channel.Type == "software") && backingVol > 0 {
-			m.cfg.Channels[i].Volume = backingVol
+		if (channel.Role == "backing" || channel.Name == config.BackingTrackName) && backingVol > 0 {
+			out[i].Volume = backingVol
 		}
 		if delayMs >= 0 {
-			m.cfg.Channels[i].Delay = delayMs
+			out[i].Delay = delayMs
 		}
 	}
+	return out
+}
+
+func (m *Mixer) MixWithOptions(songName string, guitarVol, backingVol float64, delayMs int) error {
+	// Store original values
+	originalChannels := m.cfg.Channels
+
+	// Apply temporary values to channel config
+	m.cfg.Channels = withOverrides(originalChannels, guitarVol, backingVol, delayMs)
 
 	err := m.Mix(songName)
 
