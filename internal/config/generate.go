@@ -16,8 +16,8 @@ type NamedPort struct {
 	DeviceName string   // node.description from pw-dump; "" = fall back to hw_input_N
 }
 
-// sanitizeID converts a string to a lowercase underscore-separated slug suitable for use as an ID.
-func sanitizeID(s string) string {
+// SanitizeID converts a string to a lowercase underscore-separated slug suitable for use as an ID.
+func SanitizeID(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
@@ -88,35 +88,18 @@ func IdentifyDevices(hwInputs [][]string) (devices []DetectedDevice, unmatched [
 	return devices, unmatched
 }
 
-// MatchSoftwareSources returns the WellKnownSoftwareSources entries whose
-// ports are currently present in swSources (i.e. the app is running).
-func MatchSoftwareSources(swSources [][]string) []SoftwareSourceTemplate {
-	portSet := make(map[string]bool)
-	for _, group := range swSources {
-		for _, port := range group {
-			portSet[port] = true
-		}
-	}
-
-	var running []SoftwareSourceTemplate
-	for _, sw := range WellKnownSoftwareSources {
-		if portSet[sw.PortFL] {
-			running = append(running, sw)
-		}
-	}
-	return running
-}
-
-// GenerateConfig builds a RootConfig from identified hardware devices,
-// running software sources, and any unmatched (generic) hardware ports.
-// Returns nil if no sources are provided.
-func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, genericPorts []NamedPort) *RootConfig {
-	if len(devices) == 0 && len(running) == 0 && len(genericPorts) == 0 {
+// GenerateConfig builds a RootConfig (format version 2) from identified
+// hardware devices and unmatched (generic) hardware ports: one profile per
+// known interface, named after it. No software source is written: the
+// backing track is automatic. Returns nil if no sources are provided.
+func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootConfig {
+	if len(devices) == 0 && len(genericPorts) == 0 {
 		return nil
 	}
 
 	var defs []ChannelDefinition
 	profiles := make(map[string]*ConfigProfile)
+	activeConfig := ""
 
 	// Known hardware devices
 	for _, dev := range devices {
@@ -151,36 +134,15 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 		}
 
 		if len(deviceRefs) > 0 {
-			profiles[dev.Template.ProfilePrefix+"_studio"] = &ConfigProfile{
+			profiles[dev.Template.ProfilePrefix] = &ConfigProfile{
 				AutoMix:  true,
 				Channels: deviceRefs,
 				Output:   OutputConfig{Format: "flac"},
 			}
-			profiles[dev.Template.ProfilePrefix+"_hardware"] = &ConfigProfile{
-				AutoMix:  true,
-				Channels: append([]ChannelReference{}, deviceRefs...),
-				Output:   OutputConfig{Format: "flac"},
+			if activeConfig == "" {
+				activeConfig = dev.Template.ProfilePrefix
 			}
 		}
-	}
-
-	// Running software sources
-	var swRefs []ChannelReference
-	for _, sw := range running {
-		sources := []string{sw.PortFL}
-		if sw.AudioMode == "stereo" && sw.PortFR != "" {
-			sources = []string{sw.PortFL, sw.PortFR}
-		}
-		defs = append(defs, ChannelDefinition{
-			ID:        sw.ID,
-			Name:      sw.Name,
-			Sources:   sources,
-			AudioMode: sw.AudioMode,
-			Type:      sw.Type,
-			Volume:    sw.Volume,
-			Delay:     sw.Delay,
-		})
-		swRefs = append(swRefs, ChannelReference{Ref: sw.ID})
 	}
 
 	// Generic fallback for unrecognised hardware — use pw-dump device names when available
@@ -193,7 +155,7 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 		if p.DeviceName != "" {
 			perDevice[p.DeviceName]++
 			n := perDevice[p.DeviceName]
-			slug := sanitizeID(p.DeviceName)
+			slug := SanitizeID(p.DeviceName)
 			id = fmt.Sprintf("%s_%d", slug, n)
 			name = fmt.Sprintf("%s (input %d)", p.DeviceName, n)
 		}
@@ -212,7 +174,7 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 	if len(devices) > 1 {
 		var allRefs []ChannelReference
 		for _, dev := range devices {
-			if p, ok := profiles[dev.Template.ProfilePrefix+"_studio"]; ok {
+			if p, ok := profiles[dev.Template.ProfilePrefix]; ok {
 				allRefs = append(allRefs, p.Channels...)
 			}
 		}
@@ -231,9 +193,6 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 		for _, id := range genericIDs {
 			refs = append(refs, ChannelReference{Ref: id})
 		}
-		for _, sw := range running {
-			refs = append(refs, ChannelReference{Ref: sw.ID})
-		}
 		if len(refs) > 0 {
 			profiles["default"] = &ConfigProfile{
 				AutoMix:  true,
@@ -243,9 +202,12 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 		}
 	}
 
-	activeConfig := selectActiveConfig(devices, running)
+	if activeConfig == "" {
+		activeConfig = "default"
+	}
 
 	return &RootConfig{
+		Version:      ConfigVersion,
 		ActiveConfig: activeConfig,
 		Audio: &AudioConfig{
 			Backend:    "pipewire",
@@ -262,13 +224,6 @@ func GenerateConfig(devices []DetectedDevice, running []SoftwareSourceTemplate, 
 		Configs:                  profiles,
 		SupportedAudioExtensions: []string{"flac", "wav", "mp3"},
 	}
-}
-
-func selectActiveConfig(devices []DetectedDevice, _ []SoftwareSourceTemplate) string {
-	if len(devices) > 0 {
-		return devices[0].Template.ProfilePrefix + "_studio"
-	}
-	return "default"
 }
 
 func detectAudioPlayer() string {
@@ -298,57 +253,4 @@ func xdgDefaultAudioApp() string {
 		}
 	}
 	return ""
-}
-
-// AddDefaultBrowserToStudioProfiles detects the system default browser and adds
-// it as a software channel to all *_studio profiles in root (if not already present).
-func AddDefaultBrowserToStudioProfiles(root *RootConfig) {
-	if root == nil {
-		return
-	}
-	browser := DetectDefaultBrowserTemplate()
-	if browser == nil {
-		return
-	}
-	if root.Definitions == nil {
-		root.Definitions = &DefinitionsConfig{}
-	}
-	// Add channel definition if absent
-	for _, ch := range root.Definitions.Channels {
-		if ch.ID == browser.ID {
-			goto addRefs
-		}
-	}
-	{
-		sources := []string{browser.PortFL}
-		if browser.AudioMode == "stereo" && browser.PortFR != "" {
-			sources = []string{browser.PortFL, browser.PortFR}
-		}
-		root.Definitions.Channels = append(root.Definitions.Channels, ChannelDefinition{
-			ID:        browser.ID,
-			Name:      browser.Name,
-			Sources:   sources,
-			AudioMode: browser.AudioMode,
-			Type:      "software",
-			Volume:    browser.Volume,
-			Delay:     browser.Delay,
-		})
-	}
-addRefs:
-	ref := ChannelReference{Ref: browser.ID}
-	for name, profile := range root.Configs {
-		if !strings.HasSuffix(name, "_studio") {
-			continue
-		}
-		found := false
-		for _, r := range profile.Channels {
-			if r.Ref == browser.ID {
-				found = true
-				break
-			}
-		}
-		if !found {
-			profile.Channels = append(profile.Channels, ref)
-		}
-	}
 }

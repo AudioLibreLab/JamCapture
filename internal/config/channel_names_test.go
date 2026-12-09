@@ -10,7 +10,8 @@ import (
 // Channel naming rules, end to end through a YAML file (replaces the former
 // tests/simple-config-test.sh and tests/config-validation-e2e.sh).
 
-const namesDefinitions = `active_config: test
+const namesDefinitions = `version: 2
+active_config: test
 definitions:
   channels:
     - id: guitar_input
@@ -19,7 +20,7 @@ definitions:
       audiomode: mono
       volume: 2.0
       delay: 0
-    - id: backing
+    - id: app
       type: software
       sources: ["app:output_FL", "app:output_FR"]
       audiomode: stereo
@@ -27,6 +28,7 @@ definitions:
       delay: 0
 configs:
   test:
+    backing: {off: true}
     output:
       directory: /tmp
     channels:
@@ -54,12 +56,12 @@ func channelNames(chs []Channel) string {
 }
 
 func TestChannelNameFallsBackToID(t *testing.T) {
-	chs, err := loadNamesConfig(t, "      - ref: guitar_input\n      - ref: backing\n")
+	chs, err := loadNamesConfig(t, "      - ref: guitar_input\n      - ref: app\n")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got := channelNames(chs); got != "guitar_input,backing" {
-		t.Fatalf("names = %s, want guitar_input,backing", got)
+	if got := channelNames(chs); got != "guitar_input,app" {
+		t.Fatalf("names = %s, want guitar_input,app", got)
 	}
 }
 
@@ -74,7 +76,7 @@ func TestChannelNameOverride(t *testing.T) {
 }
 
 func TestDuplicateChannelNamesRejected(t *testing.T) {
-	_, err := loadNamesConfig(t, "      - ref: guitar_input\n        name: same\n      - ref: backing\n        name: same\n")
+	_, err := loadNamesConfig(t, "      - ref: guitar_input\n        name: same\n      - ref: app\n        name: same\n")
 	if err == nil || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("err = %v, want a duplicate name error", err)
 	}

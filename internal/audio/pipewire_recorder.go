@@ -24,7 +24,19 @@ type PipeWireRecorder struct {
 	logWriter io.Writer
 
 	// PipeWire components
-	pipewire *PipeWire
+	pipewire  *PipeWire
+	listNodes func() ([]OutputNode, error) // playing output nodes (tests inject)
+	links     linker                       // pw-link (tests inject)
+	// connectInstruments links the instruments (linkInstruments; tests inject)
+	connectInstruments func([]portLink)
+
+	// channels are the session's channels: the profile's, with instruments
+	// recognised live resolved to their ports (guarded by mutex)
+	channels []config.Channel
+	// backing is the backing track's live state (guarded by backingMu, taken
+	// before mutex, never while holding it)
+	backingMu sync.Mutex
+	backing   *backingState
 
 	// Recording state
 	mutex       sync.RWMutex
@@ -60,12 +72,17 @@ func NewPipeWireRecorder(cfg *config.Config, logWriter io.Writer) *PipeWireRecor
 		logWriter = io.Discard
 	}
 
-	return &PipeWireRecorder{
+	pw := NewPipeWire()
+	r := &PipeWireRecorder{
 		cfg:       cfg,
 		logWriter: logWriter,
-		pipewire:  NewPipeWire(),
+		pipewire:  pw,
+		listNodes: ListOutputNodes,
+		links:     pwLinker{pw},
 		status:    StatusStandby,
 	}
+	r.connectInstruments = r.linkInstruments
+	return r
 }
 
 // StartReady transitions from STANDBY to READY state
@@ -105,6 +122,7 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 		return fmt.Errorf("duplicate audio sources detected - please close conflicting applications before starting recording")
 	}
 
+	r.channels = append([]config.Channel(nil), r.cfg.Channels...)
 	r.session = &SessionInfo{
 		SongName:     songName,
 		StartTime:    time.Now(),
@@ -142,7 +160,10 @@ func (r *PipeWireRecorder) StartRecording() error {
 	os.Remove(r.session.OutputFile)
 
 	// Build and start FFmpeg command
-	enabledChannels := r.cfg.Channels
+	enabledChannels := append([]config.Channel(nil), r.channels...)
+	if len(enabledChannels) == 0 {
+		enabledChannels = append(enabledChannels, r.cfg.Channels...)
+	}
 	if err := r.buildAndStartFFmpeg(enabledChannels, r.session.OutputFile); err != nil {
 		r.status = StatusError
 		return fmt.Errorf("failed to start FFmpeg: %w", err)
@@ -155,13 +176,13 @@ func (r *PipeWireRecorder) StartRecording() error {
 
 	// Start background goroutine to monitor FFmpeg and handle connections
 	r.stopChan = make(chan struct{})
-	go r.recordingWorker(enabledChannels)
+	go r.recordingWorker(enabledChannels, r.stopChan)
 
 	return nil
 }
 
 // recordingWorker handles the recording process in background
-func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel) {
+func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, stop <-chan struct{}) {
 	time.Sleep(1 * time.Second)
 
 	// Wait for the single JACK client to register its first port
@@ -171,42 +192,38 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel) {
 		return
 	}
 
-	globalIdx := 1
-	for _, channel := range enabledChannels {
-		count := len(channel.Sources)
-		if count > 2 {
-			count = 2
-		}
-		if count == 0 {
-			globalIdx++
-			continue
-		}
+	r.linkSession(enabledChannels, stop)
 
-		for i := 0; i < count; i++ {
-			if i >= len(channel.Sources) {
-				globalIdx++
-				break
-			}
-			source := channel.Sources[i]
-			dest := fmt.Sprintf("jamcapture_rec:input_%d", globalIdx)
-			globalIdx++
+	// Wait for recording to be stopped
+	<-stop
+}
 
-			if source == "" || source == "disabled" {
-				continue
-			}
-			if err := r.pipewire.ConnectPortsWithRetry(source, dest); err != nil {
-				slog.Error("Failed to connect source", "channel", channel.Name, "source", source, "dest", dest, "error", err)
-			} else {
-				slog.Info("Connected source", "channel", channel.Name, "source", source, "dest", dest)
-			}
+// linkSession starts the live backing linking, then links the instruments.
+// The backing goes first: an instrument whose links fail retries for
+// seconds, and the backing track must not wait for it.
+func (r *PipeWireRecorder) linkSession(enabledChannels []config.Channel, stop <-chan struct{}) {
+	// Backing track: whatever known app plays, linked live
+	for _, ch := range enabledChannels {
+		if ch.Role == "backing" {
+			go r.backingWorker(stop)
+			break
 		}
 	}
 
-	connections := r.buildConnectionMap(enabledChannels)
-	go r.connectionMonitor(connections)
+	r.connectInstruments(r.buildConnectionMap(enabledChannels))
+}
 
-	// Wait for recording to be stopped
-	<-r.stopChan
+// linkInstruments links the instruments' fixed ports once, with retries,
+// then watches them with connectionMonitor.
+func (r *PipeWireRecorder) linkInstruments(connections []portLink) {
+	for _, c := range connections {
+		if err := r.pipewire.ConnectPortsWithRetry(c.source, c.dest); err != nil {
+			slog.Error("Failed to connect source", "source", c.source, "dest", c.dest, "error", err)
+		} else {
+			slog.Info("Connected source", "source", c.source, "dest", c.dest)
+		}
+	}
+	go r.connectionMonitor(connections)
 }
 
 // Stop ends the current recording session
@@ -280,9 +297,10 @@ func (r *PipeWireRecorder) GetStatus() (Status, *SessionInfo) {
 			StartTime:    r.session.StartTime,
 			OutputFile:   r.session.OutputFile,
 			ChannelCount: r.session.ChannelCount,
-			ChannelNames: make([]string, len(r.session.ChannelNames)),
+			ChannelNames: append([]string(nil), r.session.ChannelNames...),
+			BackingApps:  append([]string(nil), r.session.BackingApps...),
+			WaitingFor:   append([]string(nil), r.session.WaitingFor...),
 		}
-		copy(sessionCopy.ChannelNames, r.session.ChannelNames)
 	}
 
 	return r.status, sessionCopy
@@ -312,9 +330,29 @@ func (r *PipeWireRecorder) GetChannelStatus() map[string]string {
 func (r *PipeWireRecorder) scanChannelStatus() map[string]string {
 	status := make(map[string]string)
 
+	var nodes []OutputNode
+	nodesListed := false
 	for _, channel := range r.cfg.Channels {
 		channelAvailable := true
 		channelHasDuplicates := false
+
+		// The backing track is optional: never shown as missing
+		if channel.Role == "backing" {
+			status[channel.Name] = "available"
+			continue
+		}
+		// An instrument recognised live is available when its app is there
+		if len(channel.Match) > 0 {
+			if !nodesListed {
+				nodes, _ = r.listNodes()
+				nodesListed = true
+			}
+			status[channel.Name] = "unavailable"
+			if criteria, err := config.ParseCriteria(channel.Match); err == nil && len(MatchNodes(nodes, criteria)) > 0 {
+				status[channel.Name] = "available"
+			}
+			continue
+		}
 
 		for _, source := range channel.Sources {
 			if source != "" && source != "disabled" {
@@ -391,13 +429,7 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 	offsets := make([]int, len(channels))
 	srcCounts := make([]int, len(channels))
 	for i, ch := range channels {
-		count := len(ch.Sources)
-		if count == 0 {
-			count = 1
-		}
-		if count > 2 {
-			count = 2
-		}
+		count := channelInputs(ch)
 		offsets[i] = totalInputs
 		srcCounts[i] = count
 		totalInputs += count
@@ -682,37 +714,54 @@ func (r *PipeWireRecorder) stopSourceMonitoring() {
 	}
 }
 
-// checkAllSourcesAvailable validates all configured sources
+// checkAllSourcesAvailable resolves the instruments recognised live and
+// validates every instrument's sources; the names of the instruments not
+// ready yet go to the session's WaitingFor. The backing track never blocks.
 func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
-	validChannels := 0
-	totalChannelsToCheck := 0
+	channels, missing := r.resolveInstruments()
+	waiting := append([]string(nil), missing...)
+	instruments := 0
 	hasDuplicates := false
 
-	for _, channel := range r.cfg.Channels {
-		channelHasAllSources := true
-		channelHasAnySources := false
-
+	for _, channel := range channels {
+		if channel.Role == "backing" {
+			continue
+		}
+		if len(channel.Match) > 0 {
+			instruments++ // resolved from the live node list, or already missing
+			continue
+		}
+		hasSources := false
+		ok := true
 		for _, source := range channel.Sources {
-			if source != "" && source != "disabled" {
-				channelHasAnySources = true
-				totalChannelsToCheck++
-
-				if err := r.pipewire.ValidatePort(source); err != nil {
-					if strings.Contains(err.Error(), "duplicate sources detected") {
-						hasDuplicates = true
-						slog.Debug("PipeWire duplicate sources detected", "channel", channel.Name, "source", source, "error", err)
-					} else {
-						slog.Debug("PipeWire source validation failed", "channel", channel.Name, "source", source, "error", err)
-					}
-					channelHasAllSources = false
+			if source == "" || source == "disabled" {
+				continue
+			}
+			hasSources = true
+			if err := r.pipewire.ValidatePort(source); err != nil {
+				if strings.Contains(err.Error(), "duplicate sources detected") {
+					hasDuplicates = true
+					slog.Debug("PipeWire duplicate sources detected", "channel", channel.Name, "source", source, "error", err)
+				} else {
+					slog.Debug("PipeWire source validation failed", "channel", channel.Name, "source", source, "error", err)
 				}
+				ok = false
 			}
 		}
-
-		if channelHasAnySources && channelHasAllSources {
-			validChannels++
+		if !hasSources {
+			continue
+		}
+		instruments++
+		if !ok {
+			waiting = append(waiting, channel.Name)
 		}
 	}
+
+	r.mutex.Lock()
+	if r.session != nil {
+		r.session.WaitingFor = waiting
+	}
+	r.mutex.Unlock()
 
 	// Block transition if duplicates are detected
 	if hasDuplicates {
@@ -720,25 +769,9 @@ func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
 		return false
 	}
 
-	// Count total channels that have sources configured (not disabled)
-	totalChannelsWithSources := 0
-	for _, channel := range r.cfg.Channels {
-		hasAnySources := false
-		for _, source := range channel.Sources {
-			if source != "" && source != "disabled" {
-				hasAnySources = true
-				break
-			}
-		}
-		if hasAnySources {
-			totalChannelsWithSources++
-		}
-	}
-
-	// ALL channels with sources must be valid, not just some
-	result := validChannels > 0 && validChannels == totalChannelsWithSources
-	slog.Debug("PipeWire source availability check", "validChannels", validChannels, "totalChannelsWithSources", totalChannelsWithSources, "totalChecked", totalChannelsToCheck, "result", result)
-
+	// ALL instruments must be ready, not just some
+	result := instruments > 0 && len(waiting) == 0
+	slog.Debug("PipeWire source availability check", "instruments", instruments, "waiting", waiting, "result", result)
 	return result
 }
 
@@ -758,37 +791,33 @@ func (r *PipeWireRecorder) hasDuplicateSources() bool {
 	return false
 }
 
-// buildConnectionMap mirrors the source→dest naming logic in recordingWorker.
-// Uses jamcapture_rec:input_<globalIdx> to match the single JACK client layout.
-func (r *PipeWireRecorder) buildConnectionMap(channels []config.Channel) map[string]string {
-	connections := make(map[string]string)
-	globalIdx := 1
+// portLink is one link from a source port to a jamcapture_rec input.
+type portLink struct{ source, dest string }
+
+// buildConnectionMap returns the links of the instruments, in input order:
+// each channel takes channelInputs inputs of jamcapture_rec, and a stereo
+// channel with a single source port feeds it to both. The backing track is
+// linked live by backingWorker instead.
+func (r *PipeWireRecorder) buildConnectionMap(channels []config.Channel) []portLink {
+	var links []portLink
+	input := 1
 	for _, channel := range channels {
-		count := len(channel.Sources)
-		if count > 2 {
-			count = 2
-		}
-		if count == 0 {
-			globalIdx++
-			continue
-		}
-		for i := 0; i < count; i++ {
-			if i >= len(channel.Sources) {
-				globalIdx++
-				break
+		n := channelInputs(channel)
+		if channel.Role != "backing" {
+			for i := 0; i < n && len(channel.Sources) > 0; i++ {
+				src := channel.Sources[min(i, len(channel.Sources)-1)]
+				if src != "" && src != "disabled" {
+					links = append(links, portLink{src, inputPort(input + i)})
+				}
 			}
-			src := channel.Sources[i]
-			if src != "" && src != "disabled" {
-				connections[src] = fmt.Sprintf("jamcapture_rec:input_%d", globalIdx)
-			}
-			globalIdx++
 		}
+		input += n
 	}
-	return connections
+	return links
 }
 
 // connectionMonitor periodically reconnects active ephemeral sources and disconnects idle ones.
-func (r *PipeWireRecorder) connectionMonitor(connections map[string]string) {
+func (r *PipeWireRecorder) connectionMonitor(connections []portLink) {
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -796,7 +825,8 @@ func (r *PipeWireRecorder) connectionMonitor(connections map[string]string) {
 		case <-r.stopChan:
 			return
 		case <-ticker.C:
-			for source, dest := range connections {
+			for _, c := range connections {
+				source, dest := c.source, c.dest
 				if !r.pipewire.isEphemeralPort(source) {
 					// Hardware ports: always reconnect if the link dropped
 					if r.pipewire.portExists(source) {

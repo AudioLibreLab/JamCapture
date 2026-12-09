@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # JamCapture end-to-end tests, silent and self-contained.
 #
-# Creates PipeWire null sinks (jc_guitar, jc_backing, later jc_late), records
-# their monitors with temporary profiles, plays generated tones into them and
-# checks the files written. Nothing is played on the speakers.
-# Covers: plain record + auto-mix, waiting for a missing source, song name
-# validation, auto takes (fixed and random sessions), and the CLI.
+# Creates PipeWire null sinks (jc_guitar, jc_backing, jc_backing2, later
+# jc_late), records their monitors with temporary profiles, plays generated
+# tones into them and checks the files written. Nothing is played on the
+# speakers. jc_backing and jc_backing2 stand for backing apps (custom backing
+# sources); every built-in app is disabled, so a browser playing on the
+# machine is never recorded.
+# Covers: plain record + auto-mix, waiting for a missing software instrument,
+# song name validation, auto takes (fixed, two apps, random sessions), the CLI.
 #
 # Needs: a running PipeWire, pw-cli, pw-link, pw-play, pw-jack, ffmpeg, ffprobe,
 # python3, curl, bc. Usage: tests/e2e.sh [number of random auto takes sessions]
@@ -23,7 +26,7 @@ export LC_ALL=C
 
 cleanup() {
     [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
-    for n in jc_guitar jc_backing jc_late; do
+    for n in jc_guitar jc_backing jc_backing2 jc_late; do
         id=$(pw-cli ls Node | awk -v n="\"$n\"" '/^\tid/{id=$2} $0 ~ "node.name = " n {print id}' | tr -d ,)
         [ -n "$id" ] && pw-cli destroy "$id" >/dev/null 2>&1 || true
     done
@@ -37,16 +40,26 @@ fail() { echo "❌ $*"; FAILURES=$((FAILURES + 1)); }
 mkdir -p "$OUT"
 (cd "$ROOT" && go build -o "$BIN" .)
 
-for n in jc_guitar jc_backing; do
+for n in jc_guitar jc_backing jc_backing2; do
     pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$n node.description=$n media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" >/dev/null
 done
 for i in $(seq 1 20); do
-    [ "$(pw-link -o | grep -c '^jc_.*:monitor_F[LR]$')" -ge 4 ] && break
+    [ "$(pw-link -o | grep -c '^jc_.*:monitor_F[LR]$')" -ge 6 ] && break
     sleep 0.25
 done
 
 cat > "$WORK/config.yaml" <<EOF
+version: 2
 active_config: e2e_takes
+backing_sources:
+  disabled: ["*"]
+  custom:
+    - id: jc_backing
+      name: jc backing
+      match: ["node:^jc_backing\$"]
+    - id: jc_backing2
+      name: jc backing 2
+      match: ["node:^jc_backing2\$"]
 definitions:
   channels:
     - id: e2e_guitar
@@ -55,15 +68,9 @@ definitions:
       audiomode: mono
       volume: 2.0
       delay: 0
-    - id: e2e_backing
+    - id: jc_late
       type: software
-      sources: ["jc_backing:monitor_FL", "jc_backing:monitor_FR"]
-      audiomode: stereo
-      volume: 0.8
-      delay: 0
-    - id: e2e_late
-      type: hardware
-      sources: ["jc_late:monitor_FL"]
+      match: ["node:^jc_late\$"]
       audiomode: mono
       volume: 1.0
       delay: 0
@@ -75,8 +82,6 @@ configs:
     channels:
       - ref: e2e_guitar
         name: guitar
-      - ref: e2e_backing
-        name: backing
     output:
       directory: $OUT
       format: flac
@@ -85,7 +90,7 @@ configs:
     audio:
       sample_rate: 48000
     channels:
-      - ref: e2e_late
+      - ref: jc_late
         name: late
     output:
       directory: $OUT
@@ -108,13 +113,13 @@ make_audio() {
         -af volume=0.2 -y "$WORK/$name-guitar.wav"
 }
 
-play() { # never wait forever (e.g. no session manager to link the streams)
-    local limit
+play() { # play NAME [BACKING_SINK]; never wait forever (e.g. no session manager)
+    local limit target=${2:-jc_backing}
     limit=$(printf '%.0f' "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$WORK/$1-backing.wav")")
     limit=$((limit + 20))
     timeout "$limit" pw-play --target jc_guitar "$WORK/$1-guitar.wav" &
     local g=$!
-    timeout "$limit" pw-play --target jc_backing "$WORK/$1-backing.wav" || fail "$1: pw-play timed out or failed"
+    timeout "$limit" pw-play --target "$target" "$WORK/$1-backing.wav" || fail "$1: pw-play timed out or failed"
     wait $g || true
     sleep 1
 }
@@ -218,7 +223,7 @@ sleep 2
 play plain
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 tracks=$(ffprobe -v error -show_entries stream_tags=title -of csv=p=0 "$OUT/plain.mkv" 2>/dev/null | paste -sd, || true)
-if [ "$tracks" = "guitar,backing" ] && [ -f "$OUT/plain.flac" ]; then
+if [ "$tracks" = "guitar,backingtrack" ] && [ -f "$OUT/plain.flac" ]; then
     echo "✅ plain recording: tracks [$tracks], mixed"
 else
     fail "plain recording: tracks [$tracks], mixed file present: $([ -f "$OUT/plain.flac" ] && echo yes || echo no)"
@@ -232,7 +237,7 @@ else
     curl -s --max-time 30 -X POST "localhost:$PORT/cancel" > /dev/null
 fi
 
-# A missing source keeps the session READY until it appears
+# A missing software instrument keeps the session READY until it appears
 curl -s --max-time 30 -X POST -d "profile=e2e_late&song=late" "localhost:$PORT/ready" > /dev/null
 sleep 2
 if [ "$(status)" != READY ]; then
@@ -265,6 +270,22 @@ fi
 # Real-life traps: a 3 s break inside the first song (no split), a 4 s noise
 # between songs (dropped): 2 takes, 2 + 15 + 5 = 22 s and 2 + 12 + 5 = 19 s.
 web_session traps "s6 m6 s3 m6 s7 m4 s7 m12 s6" false
+
+# Two backing apps in one session: song 1 from jc_backing, song 2 from
+# jc_backing2, both summed on the backing track: 2 takes of 2 + 12 + 5 s.
+make_audio two_apps_1 "s6 m12 s4"
+make_audio two_apps_2 "s3 m12 s6"
+resp=$(curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=two_apps&auto_takes=true&keep_full=false" "localhost:$PORT/ready" || true)
+if echo "$resp" | grep -q '"success":true'; then
+    wait_status RECORDING 10 || fail "two_apps: never reached RECORDING"
+    sleep 2
+    play two_apps_1 jc_backing
+    play two_apps_2 jc_backing2
+    curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
+    check two_apps "s6 m12 s4 s3 m12 s6" "$(take_durations two_apps)" false "19.0 19.0" 1.0
+else
+    fail "two_apps: /ready failed: $resp"
+fi
 
 # Random sessions: fixed seeds by default (set E2E_SEED to explore others); lengths
 # stay clear of the limits (songs >= 11 s vs 10 s, gaps >= 6.5 s and pauses <= 4 s vs 5 s)

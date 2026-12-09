@@ -171,3 +171,40 @@ func TestHandleStaticAssetRejectsOtherFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusMessageNamesWaitingSources(t *testing.T) {
+	s := newTestServer(t)
+	got := s.generateStatusMessage(service.StatusReady, &service.RecordingSession{WaitingFor: []string{"carla"}})
+	if got != "Waiting for carla…" {
+		t.Fatalf("message = %q, want Waiting for carla…", got)
+	}
+	got = s.generateStatusMessage(service.StatusReady, &service.RecordingSession{WaitingFor: []string{"guitar", "carla"}})
+	if got != "Waiting for guitar, carla…" {
+		t.Fatalf("message = %q", got)
+	}
+}
+
+// Channels matched live (backing track, Carla) have no fixed ports: the UI
+// needs their role and match criteria to describe them.
+func TestChannelInfosCarryRoleAndMatch(t *testing.T) {
+	cfg := &config.Config{Channels: []config.Channel{
+		{Name: "guitar", Type: "hardware", Sources: []string{"in:capture_FR"}, Role: "instrument"},
+		{Name: "carla", Type: "software", Match: []string{"jack:^Carla$"}, Role: "instrument"},
+		{Name: config.BackingTrackName, Type: "software", Role: "backing"},
+	}}
+
+	infos := channelInfos(cfg)
+
+	if len(infos) != 3 {
+		t.Fatalf("got %d channels, want 3", len(infos))
+	}
+	if infos[0].Role != "instrument" || len(infos[0].Sources) != 1 {
+		t.Errorf("guitar = %+v, want role instrument with its port", infos[0])
+	}
+	if len(infos[1].Match) != 1 || infos[1].Match[0] != "jack:^Carla$" {
+		t.Errorf("carla match = %v, want [jack:^Carla$]", infos[1].Match)
+	}
+	if infos[2].Role != "backing" {
+		t.Errorf("backing role = %q, want backing", infos[2].Role)
+	}
+}

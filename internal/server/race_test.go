@@ -17,6 +17,7 @@ import (
 // "big" = 3) so that a torn read of s.cfg across a concurrent reassignment is
 // both detectable by -race and logically observable (mismatched slice sizes).
 const twoProfileConfig = `
+version: 2
 active_config: small
 definitions:
     channels:

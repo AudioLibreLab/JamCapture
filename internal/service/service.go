@@ -61,6 +61,12 @@ type Service interface {
 
 	// Configuration operations
 	LoadProfile(profile string) error
+
+	// Backing sources and software instruments (Configuration tab)
+	ListBackingSources() ([]BackingSourceStatus, error)
+	SetBackingSourceEnabled(id string, enabled bool) error
+	ListPlayingSources() ([]PlayingSource, error)
+	AddSource(name, role, match, profile string) error
 	GetConfig() *config.Config
 
 	// Information operations
@@ -99,6 +105,8 @@ type RecordingSession struct {
 	OutputFile   string    `json:"output_file"`
 	ChannelCount int       `json:"channel_count"`
 	ChannelNames []string  `json:"channel_names"`
+	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
+	WaitingFor   []string  `json:"waiting_for"`  // instruments not ready yet (READY)
 }
 
 // SongInfo contains file path information for a song
@@ -171,6 +179,9 @@ type JamCaptureService struct {
 
 	// Configuration management
 	configMutex sync.RWMutex
+	// lifecycleMu makes a session start and a configuration change (write or
+	// profile load) exclusive: a change never lands while a REC is starting
+	lifecycleMu sync.Mutex
 
 	// Backing track management
 	backingtrackMutex sync.RWMutex
@@ -279,6 +290,8 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 
 	effectiveName := s.uniqueSongName(songName)
 
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	if err := s.getRecorder().StartReady(effectiveName); err != nil {
 		slog.Error("Service.StartReady failed", "error", err)
 		s.setLastError(fmt.Sprintf("Failed to start recording: %v", err))
@@ -379,17 +392,16 @@ func (s *JamCaptureService) splitTakes(songName string, keepFull bool) ([]string
 	if err != nil {
 		return nil, err
 	}
-	software := map[string]bool{}
-	for _, ch := range cfg.Channels {
-		if ch.Type == "software" {
-			software[ch.Name] = true
-		}
-	}
+	// Songs are found on the backing track only: a software instrument
+	// (Carla) plays through the silence between them
 	var backing []int
 	for i, track := range analysis.Tracks {
-		if software[track.Title] {
+		if track.Title == config.BackingTrackName {
 			backing = append(backing, i)
 		}
+	}
+	if len(backing) == 0 {
+		return nil, fmt.Errorf("no backing track in this recording")
 	}
 
 	files, err := takes.Split(inputFile, backing, keepFull)
@@ -435,6 +447,8 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 			OutputFile:   session.OutputFile,
 			ChannelCount: session.ChannelCount,
 			ChannelNames: session.ChannelNames,
+			BackingApps:  session.BackingApps,
+			WaitingFor:   session.WaitingFor,
 		}
 	}
 
@@ -512,8 +526,26 @@ func (s *JamCaptureService) RunPipeline(songName string, steps string) error {
 	return nil
 }
 
-// LoadProfile loads a new configuration profile
+// LoadProfile loads a new configuration profile. It is refused while a
+// session is active: it would replace and clean up the session's recorder.
 func (s *JamCaptureService) LoadProfile(profile string) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.sessionActive() {
+		return ErrSessionActive
+	}
+	return s.loadProfile(profile)
+}
+
+// sessionActive reports whether a session is READY or RECORDING.
+func (s *JamCaptureService) sessionActive() bool {
+	status, _ := s.getRecorder().GetStatus()
+	return status == audio.StatusReady || status == audio.StatusRecording
+}
+
+// loadProfile replaces the configuration and the recorder; the caller holds
+// lifecycleMu and has checked that no session is active.
+func (s *JamCaptureService) loadProfile(profile string) error {
 	newCfg, err := config.LoadWithProfile(s.configFile, profile)
 	if err != nil {
 		return fmt.Errorf("failed to load profile '%s': %w", profile, err)

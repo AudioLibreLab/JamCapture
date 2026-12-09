@@ -23,14 +23,15 @@ Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on
 
 ## Quick start
 
-1. Run `jamcapture serve`. On first run it detects your audio sources and writes
+1. Run `jamcapture serve`. On first run it detects your audio interface and writes
    `~/.config/jamcapture.yaml`.
 2. Open the URL it prints (e.g. `http://localhost:8080`).
-3. Pick a profile, name your song, press **REC** (or `Space`), play, press **STOP**.
+3. Name your song, press **REC** (or `Space`), play along with your backing track in the
+   browser, Spotify, VLC… and press **STOP**.
 
-This records your audio interface inputs (guitar, mic). To also record the backing track,
-start it playing in your browser (or Spotify, VLC…), then run `jamcapture config initsoftware`
-and pick the new profile named after the app (e.g. `2i2_chrome`).
+Your interface inputs (guitar, mic) each get a track, and whatever known app plays goes to
+a `backingtrack` track, with no setup. An app it doesn't know, or Carla playing your guitar:
+**Configuration** tab → *Add a source*, or `jamcapture config add-source`.
 
 Recordings and their mixes land in `~/Audio/JamCapture/Recordings/`.
 

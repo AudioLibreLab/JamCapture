@@ -360,6 +360,7 @@
                 gap: 0.25rem;
             }
         }
+            .hidden { display: none; }
     </style>
 </head>
 <body>
@@ -384,23 +385,63 @@
 
         <!-- Global Settings -->
         <section id="global-settings-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
-            <h3 style="margin-top:0;">🌐 Paramètres globaux</h3>
+            <h3 style="margin-top:0;">🌐 Global settings</h3>
             <div class="form-grid">
                 <label>
-                    Lecteur audio
+                    Audio player
                     <div style="display:flex;gap:0.5rem;align-items:center;">
-                        <input type="text" id="audio-player-input" placeholder="ex: audacity, vlc, xdg-open" style="margin:0;flex:1;">
-                        <button onclick="saveAudioPlayer()" style="white-space:nowrap;">💾 Enregistrer</button>
+                        <input type="text" id="audio-player-input" placeholder="e.g. audacity, vlc, xdg-open" style="margin:0;flex:1;">
+                        <button onclick="saveAudioPlayer()" style="white-space:nowrap;">💾 Save</button>
                     </div>
                     <small id="audio-player-hint" style="color:var(--pico-muted-color);"></small>
                 </label>
                 <div>
-                    <strong>Dossier enregistrements :</strong>
+                    <strong>Recordings folder:</strong>
                     <div id="recordings-dir" style="font-family:monospace;font-size:0.9rem;word-break:break-all;margin-top:0.25rem;"></div>
-                    <strong style="margin-top:0.75rem;display:block;">Dossier backing tracks :</strong>
+                    <strong style="margin-top:0.75rem;display:block;">Backing tracks folder:</strong>
                     <div id="backingtracks-dir" style="font-family:monospace;font-size:0.9rem;word-break:break-all;margin-top:0.25rem;"></div>
                 </div>
             </div>
+        </section>
+
+        <!-- Backing sources: apps recorded on the backing track when they play -->
+        <section id="backing-sources-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
+            <h3 style="margin-top:0;">🎵 Backing sources</h3>
+            <p style="color:var(--pico-muted-color);margin-bottom:0.75rem;">
+                Every ticked app that plays is recorded on the backing track. ● = playing now.
+            </p>
+            <div id="backing-sources-list"><p>🔄 Loading…</p></div>
+        </section>
+
+        <!-- Add an app the list doesn't know, or a software instrument -->
+        <section id="add-source-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
+            <h3 style="margin-top:0;">➕ Add a source</h3>
+            <p style="color:var(--pico-muted-color);margin-bottom:0.75rem;">
+                Start the app, then pick it below. <em>Backing</em>: recorded on the backing track.
+                <em>Instrument</em>: recorded on its own track (Carla playing your guitar).
+            </p>
+            <div class="form-grid">
+                <label>
+                    App playing now
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <select id="add-source-node" style="margin:0;flex:1;"></select>
+                        <button type="button" class="secondary" onclick="loadPlayingSources()" style="white-space:nowrap;">🔄</button>
+                    </div>
+                    <small id="add-source-hint" style="color:var(--pico-muted-color);"></small>
+                </label>
+                <label>
+                    Name
+                    <input type="text" id="add-source-name" style="margin:0;">
+                </label>
+            </div>
+            <fieldset>
+                <label><input type="radio" name="add-source-role" value="backing" checked> Backing</label>
+                <label><input type="radio" name="add-source-role" value="instrument"> Instrument</label>
+                <label id="add-source-profile-label" class="hidden">
+                    <input type="checkbox" id="add-source-profile" checked> Add to the current profile
+                </label>
+            </fieldset>
+            <button type="button" onclick="addSource()">Add</button>
         </section>
 
         <!-- Controls -->
@@ -442,7 +483,134 @@
         document.addEventListener('DOMContentLoaded', function() {
             loadProfiles();
             loadGlobalSettings();
+            loadBackingSources();
+            loadPlayingSources();
+            document.querySelectorAll('input[name="add-source-role"]').forEach(radio =>
+                radio.addEventListener('change', updateAddSourceRole));
+            document.getElementById('add-source-node').addEventListener('change', updateAddSourceName);
         });
+
+        // ===== Backing sources =====
+
+        let playingSources = [];
+
+        function loadBackingSources() {
+            fetch('/api/backing-sources')
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) throw new Error(data.error || 'Cannot list backing sources');
+                    renderBackingSources(data.sources || []);
+                })
+                .catch(error => showError(error.message));
+        }
+
+        function renderBackingSources(sources) {
+            const list = document.getElementById('backing-sources-list');
+            list.replaceChildren();
+            sources.forEach(source => {
+                const label = document.createElement('label');
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.checked = source.enabled;
+                box.addEventListener('change', () => toggleBackingSource(source.id, box));
+                label.append(box, ' ', source.playing ? '● ' : '', source.name);
+                // A span, not <small>: Pico shows "input + small" as a block helper line
+                const note = document.createElement('span');
+                note.style.color = 'var(--pico-muted-color)';
+                note.style.fontSize = '0.875em';
+                note.style.marginLeft = '0.5em';
+                note.textContent = source.custom ? 'custom' : (source.verified ? '' : 'unverified');
+                if (!source.custom && !source.verified) {
+                    note.title = 'Not yet checked on a real stream: JamCapture still tries to recognise this app';
+                }
+                label.append(note);
+                list.append(label);
+            });
+        }
+
+        // The box is disabled until the server answers, so a second click can't
+        // undo a newer choice; any failure puts it back to its previous state.
+        function toggleBackingSource(id, box) {
+            const wanted = box.checked;
+            const body = new URLSearchParams({ id: id, enabled: wanted ? 'true' : 'false' });
+            box.disabled = true;
+            fetch('/api/backing-sources/toggle', { method: 'POST', body: body })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        throw new Error(data.error || 'Change refused');
+                    }
+                })
+                .catch(error => {
+                    box.checked = !wanted;
+                    showError(error.message);
+                })
+                .finally(() => { box.disabled = false; });
+        }
+
+        function loadPlayingSources() {
+            fetch('/api/sources/playing')
+                .then(response => response.json())
+                .then(data => {
+                    playingSources = data.success ? (data.sources || []) : [];
+                    const select = document.getElementById('add-source-node');
+                    select.replaceChildren();
+                    if (playingSources.length === 0) {
+                        select.append(new Option('No app with audio — start it, then 🔄', ''));
+                    }
+                    playingSources.forEach((source, i) => {
+                        const known = source.known_as ? ` (already: ${source.known_as})` : '';
+                        select.append(new Option(`${source.running ? '● ' : ''}${source.name}${known}`, String(i)));
+                    });
+                    updateAddSourceName();
+                })
+                .catch(error => showError(error.message));
+        }
+
+        function selectedPlayingSource() {
+            const value = document.getElementById('add-source-node').value;
+            return value === '' ? null : playingSources[Number(value)];
+        }
+
+        function updateAddSourceName() {
+            const source = selectedPlayingSource();
+            document.getElementById('add-source-name').value = source ? source.name : '';
+            document.getElementById('add-source-hint').textContent = source ? `Recognised by ${source.suggested_match}` : '';
+            // A JACK client is usually an instrument (Carla), an app a backing source
+            const role = source && source.jack ? 'instrument' : 'backing';
+            document.querySelector(`input[name="add-source-role"][value="${role}"]`).checked = true;
+            updateAddSourceRole();
+        }
+
+        function updateAddSourceRole() {
+            const role = document.querySelector('input[name="add-source-role"]:checked').value;
+            document.getElementById('add-source-profile-label').classList.toggle('hidden', role !== 'instrument');
+        }
+
+        function addSource() {
+            const source = selectedPlayingSource();
+            if (!source) {
+                showError('Start the app, refresh the list and pick it.');
+                return;
+            }
+            const role = document.querySelector('input[name="add-source-role"]:checked').value;
+            const body = new URLSearchParams({
+                name: document.getElementById('add-source-name').value.trim() || source.name,
+                role: role,
+                match: source.suggested_match,
+                add_to_profile: role === 'instrument' && document.getElementById('add-source-profile').checked ? 'true' : 'false',
+            });
+            fetch('/api/sources/add', { method: 'POST', body: body })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) throw new Error(data.error || 'Cannot add the source');
+                    showSuccess(role === 'instrument' ? 'Instrument added' : 'Backing source added');
+                    loadBackingSources();
+                    loadPlayingSources();
+                    loadProfiles();
+                })
+                .catch(error => showError(error.message));
+        }
 
         // Load global settings
         function loadGlobalSettings() {
@@ -452,7 +620,7 @@
                     if (!data.success) return;
                     document.getElementById('audio-player-input').value = data.audio_player || '';
                     document.getElementById('audio-player-hint').textContent =
-                        data.audio_player ? `Détecté : ${data.audio_player}` : 'Aucun lecteur détecté automatiquement';
+                        data.audio_player ? `Detected: ${data.audio_player}` : 'No player detected';
                     document.getElementById('recordings-dir').textContent = data.recordings_directory || '—';
                     document.getElementById('backingtracks-dir').textContent = data.backingtracks_directory || '—';
                 })
@@ -467,14 +635,14 @@
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
-                        showSuccess(`Lecteur audio enregistré : ${player || '(vide)'}`);
+                        showSuccess(`Audio player saved: ${player || '(none)'}`);
                         document.getElementById('audio-player-hint').textContent =
-                            player ? `Actuel : ${player}` : 'Aucun lecteur configuré';
+                            player ? `Current: ${player}` : 'No player set';
                     } else {
-                        showError('Erreur : ' + data.error);
+                        showError('Error: ' + data.error);
                     }
                 })
-                .catch(err => showError('Erreur réseau : ' + err.message));
+                .catch(err => showError('Network error: ' + err.message));
         }
 
         // Load all profiles
@@ -572,20 +740,37 @@
             listContainer.appendChild(item);
         }
 
+        // Escapes text from the configuration before it goes into innerHTML:
+        // names and match criteria are typed by the user.
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[c]);
+        }
+
         // Render profile details
         function renderProfileDetails(config) {
             const channelsHtml = config.channels.map(channel => {
-                const sources = Array.isArray(channel.sources) ? channel.sources.join(', ') : (channel.sources || 'undefined');
+                let sources;
+                if (channel.role === 'backing') {
+                    sources = 'apps that play (see Backing sources)';
+                } else if (Array.isArray(channel.match) && channel.match.length > 0) {
+                    sources = 'recognised live: ' + channel.match.join(', ');
+                } else if (Array.isArray(channel.sources) && channel.sources.length > 0) {
+                    sources = channel.sources.join(', ');
+                } else {
+                    sources = 'no source';
+                }
 
                 return `
                 <div style="border: 1px solid var(--pico-border-color); border-radius: var(--pico-border-radius); padding: 0.75rem; margin: 0.5rem 0; background: var(--pico-card-background-color);">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <strong>${channel.name}</strong>
-                            <span class="port-type ${channel.type}" style="background: ${channel.type === 'input' ? 'var(--pico-color-primary)' : 'var(--pico-color-secondary)'}; color: white; padding: 0.2rem 0.5rem; border-radius: 3px; font-size: 0.7rem;">${channel.type.toUpperCase()}</span>
+                            <strong>${escapeHtml(channel.name)}</strong>
+                            <span class="port-type ${channel.type}" style="background: ${channel.type === 'input' ? 'var(--pico-color-primary)' : 'var(--pico-color-secondary)'}; color: white; padding: 0.2rem 0.5rem; border-radius: 3px; font-size: 0.7rem;">${escapeHtml(channel.type.toUpperCase())}</span>
                         </div>
                     </div>
-                    <div style="font-size: 0.8rem; color: var(--pico-muted-color); font-family: monospace; margin-bottom: 0.5rem; word-break: break-all;">${sources}</div>
+                    <div style="font-size: 0.8rem; color: var(--pico-muted-color); font-family: monospace; margin-bottom: 0.5rem; word-break: break-all;">${escapeHtml(sources)}</div>
                     <div style="display: flex; gap: 1rem; font-size: 0.85rem;">
                         <div><strong>Volume:</strong> ${channel.volume}x</div>
                         <div><strong>Delay:</strong> ${channel.delay}ms</div>
@@ -605,10 +790,10 @@
                         <div style="background: var(--pico-card-background-color); padding: 0.75rem; border-radius: var(--pico-border-radius); border: 1px solid var(--pico-border-color);">
                             <div style="margin-bottom: 0.5rem;">
                                 <strong>Directory:</strong>
-                                <div style="font-family: monospace; font-size: 0.9rem; word-break: break-all;">${config.output_dir}</div>
+                                <div style="font-family: monospace; font-size: 0.9rem; word-break: break-all;">${escapeHtml(config.output_dir)}</div>
                             </div>
                             <div>
-                                <strong>Format:</strong> ${config.format}
+                                <strong>Format:</strong> ${escapeHtml(config.format)}
                             </div>
                             <div style="margin-bottom: 0.5rem;">
                                 <strong>Sample Rate:</strong> ${config.sample_rate} Hz

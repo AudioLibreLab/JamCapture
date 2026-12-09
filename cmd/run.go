@@ -68,8 +68,8 @@ If no pipeline is specified, will try to infer the action based on existing file
 				// Display effective values
 				currentCfg := svc.GetConfig()
 				effectiveGuitarVol := getRunVolumeFromConfig(currentCfg, "guitar")
-				effectiveBackingVol := getRunVolumeFromConfig(currentCfg, "monitor")
-				effectiveDelay := currentCfg.GetChannelDelay("monitor")
+				effectiveBackingVol := getRunVolumeFromConfig(currentCfg, config.BackingTrackName)
+				effectiveDelay := currentCfg.GetChannelDelay(config.BackingTrackName)
 
 				if guitarVol > 0 {
 					effectiveGuitarVol = guitarVol

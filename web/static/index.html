@@ -1060,7 +1060,7 @@
             <fieldset class="takes-switches" id="takes-switches">
                 <label title="At STOP, split the recording into takes on the backing track silences">
                     <input type="checkbox" role="switch" id="auto-takes" name="auto_takes">
-                    Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— split on silences</span>
+                    Auto takes <span style="font-size: 0.85em; color: var(--pico-muted-color);">— splits on the backing track</span>
                 </label>
                 <label>
                     <input type="checkbox" role="switch" id="keep-full" name="keep_full" disabled>
@@ -1132,6 +1132,7 @@
 
                 <!-- Backingtracks Controls -->
                 <div id="backingtracks-controls" class="hidden">
+                    <div id="browser-source-warning" class="status-message warning hidden"></div>
                     <div class="file-browser-controls">
                         <div class="search-sort-bar">
                             <input type="text" id="backingtracks-search" placeholder="🔍 Search backing tracks..." class="file-browser-search-input">
@@ -1413,11 +1414,17 @@
             const sessionDetails = document.getElementById('session-details');
             if (session) {
                 const startTime = new Date(session.start_time).toLocaleTimeString();
+                // Apps recorded on the backing track right now
+                const apps = session.backing_apps || [];
+                const backing = apps.length
+                    ? apps.map(a => '● ' + escapeText(a)).join(', ')
+                    : 'waiting for an app to play';
                 sessionDetails.innerHTML = `
-                    <p><strong>Song:</strong> ${session.song_name}</p>
+                    <p><strong>Song:</strong> ${escapeText(session.song_name)}</p>
                     <p><strong>Started:</strong> ${startTime}</p>
                     <p><strong>Channels:</strong> ${session.channel_count}</p>
-                    <p><strong>Output:</strong> ${session.output_file}</p>
+                    <p><strong>Backing:</strong> ${backing}</p>
+                    <p><strong>Output:</strong> ${escapeText(session.output_file)}</p>
                 `;
             } else {
                 sessionDetails.innerHTML = '<p>No active session</p>';
@@ -1711,9 +1718,9 @@
                     const responseArea = document.getElementById('response-area');
                     responseArea.innerHTML = `
                         <article style="background-color: var(--pico-color-success-background);">
-                            <h4>⏳ Waiting for Audio Sources</h4>
-                            <p><strong>Please start playing audio in Chrome</strong><br>
-                            Recording will start automatically when all sources are detected.</p>
+                            <h4>⏳ Waiting for your instruments</h4>
+                            <p>Recording starts as soon as they are all there.<br>
+                            Any known app that plays (Chrome, VLC, Spotify…) is recorded on the backing track.</p>
                         </article>
                     `;
 
@@ -1750,11 +1757,11 @@
 
         // ===== BACKING TRACK RECORDING =====
         //
-        // READY only turns into RECORDING once every source has a port, and
-        // Chrome only has one while it plays. So in backing track mode the REC
-        // button plays the track muted to bring Chrome's port up, then, once
-        // recording has started and the ports are linked, gives the musician
-        // 2 seconds and restarts the track from the top at full volume.
+        // The browser's stream is only linked to the backing track while it
+        // plays. So in backing track mode the REC button plays the track muted
+        // to bring the stream up, then, once recording has started and the
+        // stream is linked, gives the musician 2 seconds and restarts the
+        // track from the top at full volume.
         const BACKING_COUNTDOWN_MS = 2000;
         let backingRun = null;
 
@@ -2048,29 +2055,37 @@
         // ===== AUDIO PLAYER FUNCTIONS =====
 
         // Initialize audio player
+        // The player tab chosen by the user is kept across page reloads.
+        const AUDIO_SOURCE_KEY = 'jamcapture-audio-source';
+        const AUDIO_SOURCES = ['backingtracks', 'latest', 'all'];
+
+        function loadAudioSource() {
+            try {
+                const source = localStorage.getItem(AUDIO_SOURCE_KEY);
+                return AUDIO_SOURCES.includes(source) ? source : 'latest';
+            } catch (e) {
+                return 'latest';
+            }
+        }
+
+        function saveAudioSource(source) {
+            try {
+                localStorage.setItem(AUDIO_SOURCE_KEY, source);
+            } catch (e) {
+                // Private browsing: the choice lasts for this page only.
+            }
+        }
+
+        // Initialize audio player on the last chosen tab (Latest recording by default)
         function initializeAudioPlayer() {
-            // Check if there's a selected backing track
-            fetch('/api/backingtracks/selected')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.selected_backingtrack) {
-                        updatePlayerStatus(`🎵 Your selected backing track (${data.selected_backingtrack.name}) is available`);
-                        // Auto-select backing tracks source if we have a selected backing track
-                        selectAudioSource('backingtracks', 'silent');
-                    } else {
-                        // Default to latest recording if no selected backing track
-                        loadLatestRecording('silent');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error checking selected backing track:', error);
-                    // Fallback to latest recording
-                    loadLatestRecording('silent');
-                });
+            selectAudioSource(loadAudioSource(), 'silent');
         }
 
         // Select audio source (backingtracks, latest recording, or all recordings)
         function selectAudioSource(source, context = 'user') {
+            if (context === 'user') {
+                saveAudioSource(source);
+            }
             const backingtracksTab = document.getElementById('tab-backingtracks');
             const latestTab = document.getElementById('tab-latest');
             const allTab = document.getElementById('tab-all');
@@ -2331,6 +2346,47 @@
         }
 
         // Show audio player
+        // escapeText makes a value safe to put in innerHTML.
+        function escapeText(value) {
+            const div = document.createElement('div');
+            div.textContent = value == null ? '' : String(value);
+            return div.innerHTML;
+        }
+
+        // The backing source id of this browser, as in the backing sources list.
+        function browserSourceId() {
+            const ua = navigator.userAgent;
+            if (navigator.brave) return 'brave';
+            if (ua.includes('Edg/')) return 'edge';
+            if (ua.includes('OPR/')) return 'opera';
+            if (ua.includes('Firefox/')) return 'firefox';
+            if (ua.includes('Chromium/')) return 'chromium';
+            if (ua.includes('Chrome/')) return 'chrome';
+            return '';
+        }
+
+        // Warns in the Backingtracks tab when this browser is not recorded on
+        // the backing track (unticked in the Configuration tab).
+        function checkBrowserSource() {
+            const warning = document.getElementById('browser-source-warning');
+            const id = browserSourceId();
+            if (!warning || !id) return;
+            fetch('/api/backing-sources')
+                .then(response => response.json())
+                .then(data => {
+                    const source = (data.sources || []).find(s => s.id === id);
+                    if (source && !source.enabled) {
+                        warning.textContent = `${source.name} is unticked in Configuration → Backing sources: ` +
+                            'the backing tracks played here will not be recorded.';
+                        warning.classList.remove('hidden');
+                    } else {
+                        warning.classList.add('hidden');
+                    }
+                })
+                .catch(() => warning.classList.add('hidden'));
+        }
+        document.addEventListener('DOMContentLoaded', checkBrowserSource);
+
         // Auto takes switches: an application mode kept by the server, so the
         // systray and the CLI apply the same choice; keep-full only with auto takes
         (function initAutoTakesSwitches() {

@@ -13,7 +13,7 @@ import (
 )
 
 // makeTwoSongsMKV writes <dir>/song.mkv: track "guitar" (constant sine) and
-// track "backing" with two 15 s songs separated by 8 s of silence.
+// track "backingtrack" with two 15 s songs separated by 8 s of silence.
 func makeTwoSongsMKV(t *testing.T, dir string) string {
 	t.Helper()
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
@@ -26,7 +26,7 @@ func makeTwoSongsMKV(t *testing.T, dir string) string {
 		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
 		"-f", "lavfi", "-i", "aevalsrc='if(between(t,0,15)+between(t,23,38),0.5*sin(2*PI*220*t),0)':d=46:s=48000",
 		"-map", "0", "-map", "1", "-c:a", "flac",
-		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backing",
+		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backingtrack",
 		"-y", out)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building test MKV: %v\n%s", err, b)
@@ -34,14 +34,59 @@ func makeTwoSongsMKV(t *testing.T, dir string) string {
 	return out
 }
 
-func TestSplitTakesNoSoftwareChannel(t *testing.T) {
+// makeInstrumentAndTwoSongsMKV writes <dir>/song.mkv with tracks guitar,
+// carla (a software instrument playing all along) and backing (two songs).
+func makeInstrumentAndTwoSongsMKV(t *testing.T, dir string) {
+	t.Helper()
+	out := filepath.Join(dir, "song.mkv")
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
+		"-f", "lavfi", "-i", "sine=f=330:d=46:sample_rate=48000",
+		"-f", "lavfi", "-i", "aevalsrc='if(between(t,0,15)+between(t,23,38),0.5*sin(2*PI*220*t),0)':d=46:s=48000",
+		"-map", "0", "-map", "1", "-map", "2", "-c:a", "flac",
+		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=carla", "-metadata:s:a:2", "title=backingtrack",
+		"-y", out)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building test MKV: %v\n%s", err, b)
+	}
+}
+
+// A software instrument (Carla) plays through the silence between songs:
+// only the backing track tells where the takes are.
+func TestSplitTakesUsesBackingTrackOnly(t *testing.T) {
 	cfg := newTestConfig(t)
-	cfg.Channels = []config.Channel{{Name: "guitar", Type: "hardware"}}
-	in := makeTwoSongsMKV(t, cfg.Output.Directory)
+	cfg.Channels = []config.Channel{
+		{Name: "guitar", Type: "hardware", Role: "instrument"},
+		{Name: "carla", Type: "software", Role: "instrument"},
+		{Name: config.BackingTrackName, Type: "software", Role: "backing"},
+	}
+	makeInstrumentAndTwoSongsMKV(t, cfg.Output.Directory)
 	svc := New(cfg, "", nil)
 
-	if _, err := svc.SplitTakes("song", false); err == nil {
-		t.Fatal("expected an error without a software channel")
+	got, err := svc.SplitTakes("song", false)
+	if err != nil {
+		t.Fatalf("SplitTakes: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("takes = %v, want 2", got)
+	}
+}
+
+// A recording made with backing: {off: true} has no backing track.
+func TestSplitTakesNoBackingTrack(t *testing.T) {
+	cfg := newTestConfig(t)
+	cfg.Channels = []config.Channel{{Name: "guitar", Type: "hardware", Role: "instrument"}}
+	in := filepath.Join(cfg.Output.Directory, "solo.mkv")
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "sine=f=440:d=5:sample_rate=48000",
+		"-c:a", "flac", "-metadata:s:a:0", "title=guitar", "-y", in)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	svc := New(cfg, "", nil)
+
+	if _, err := svc.SplitTakes("solo", false); err == nil || !strings.Contains(err.Error(), "no backing track in this recording") {
+		t.Fatalf("err = %v, want no backing track in this recording", err)
 	}
 	if _, err := os.Stat(in); err != nil {
 		t.Fatal("original recording should be kept")
@@ -55,7 +100,7 @@ func TestSplitTakesReturnsSongNames(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Channels = []config.Channel{
 		{Name: "guitar", Type: "hardware"},
-		{Name: "backing", Type: "software"},
+		{Name: "backingtrack", Type: "software"},
 	}
 	makeTwoSongsMKV(t, cfg.Output.Directory)
 	svc := New(cfg, "", nil)
@@ -120,7 +165,7 @@ func newSessionServiceRec(t *testing.T) (*JamCaptureService, *config.Config, *fa
 	cfg := newTestConfig(t)
 	cfg.Channels = []config.Channel{
 		{Name: "guitar", Type: "hardware"},
-		{Name: "backing", Type: "software"},
+		{Name: "backingtrack", Type: "software"},
 	}
 	jcs := New(cfg, "", nil).(*JamCaptureService)
 	rec := &fakeRecorder{}
