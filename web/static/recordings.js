@@ -185,12 +185,17 @@
             }
             const tracks = (data.analysis && data.analysis.tracks) || [];
             const volumes = {};
-            tracks.forEach((t, i) => { volumes[t.name || 'Track ' + (i + 1)] = TRACK_VOLUME; });
+            // The mixer looks volumes up by config channel name: the track title.
+            tracks.forEach((t, i) => { volumes[trackKey(t, i)] = TRACK_VOLUME; });
             remix = { file, song: file.replace(/\.mkv$/i, ''), tracks, volumes, global: GLOBAL_VOLUME };
             renderRemix();
         } catch (e) {
             showNote(e.message);
         }
+    }
+
+    function trackKey(t, i) {
+        return t.title || t.name || 'Track ' + (i + 1);
     }
 
     function sliderRow(label, attr, value, max) {
@@ -209,8 +214,8 @@
         panel.innerHTML = `<div class="row"><b>Remix ${escapeHtml(remix.song)}</b>` +
             '<a data-remix-close="1">close</a></div>' +
             remix.tracks.map((t, i) => {
-                const name = t.name || 'Track ' + (i + 1);
-                return sliderRow(t.title || name, `data-vol="${escapeHtml(name)}"`, remix.volumes[name], 2);
+                const key = trackKey(t, i);
+                return sliderRow(key, `data-vol="${escapeHtml(key)}"`, remix.volumes[key], 2);
             }).join('') +
             sliderRow('Overall', 'data-global="1"', remix.global, 3) +
             '<div class="row"><span class="small">Replaces the mix of this recording</span>' +

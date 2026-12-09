@@ -72,8 +72,9 @@ function fetch(url, options) {
     } else if (url.startsWith('/api/mix/analyze/')) {
         posts.push('analyze ' + decodeURIComponent(url.slice('/api/mix/analyze/'.length)));
         body = { success: true, analysis: { filename: 'Blues.mkv', track_count: 2, tracks: [
-            { index: 0, name: 'guitar', title: 'guitar', channels: 1 },
-            { index: 1, name: 'backingtrack', title: 'backingtrack', channels: 2 }] } };
+            // as internal/mix: name is track_N, title is the config channel name
+            { index: 0, name: 'track_0', title: 'guitar', channels: 1 },
+            { index: 1, name: 'track_1', title: 'backingtrack', channels: 2 }] } };
     } else if (url === '/api/mix/render') {
         const req = JSON.parse(options.body);
         posts.push('render ' + JSON.stringify(req));
