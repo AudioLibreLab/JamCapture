@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -23,6 +24,7 @@ type OutputNode struct {
 	JACK      bool   // the node's client is a JACK client
 	Running   bool   // the node is processing audio now
 	Ports     []string
+	PortIDs   []string // port object ids, same order as Ports: names are not unique
 }
 
 // ParseOutputNodes extracts the candidate output nodes from pw-dump objects.
@@ -30,6 +32,7 @@ func ParseOutputNodes(objects []map[string]interface{}) []OutputNode {
 	clients := map[int]map[string]interface{}{}
 	type port struct {
 		id    int
+		obj   int // the port's object id, unique in the graph
 		alias string
 	}
 	ports := map[int][]port{}
@@ -50,7 +53,8 @@ func ParseOutputNodes(objects []map[string]interface{}) []OutputNode {
 				continue
 			}
 			portID, _ := num(props, "port.id")
-			ports[nodeID] = append(ports[nodeID], port{portID, alias})
+			objectID, _ := objID(obj)
+			ports[nodeID] = append(ports[nodeID], port{portID, objectID, alias})
 		}
 	}
 
@@ -93,6 +97,7 @@ func ParseOutputNodes(objects []map[string]interface{}) []OutputNode {
 		}
 		for _, p := range ps {
 			n.Ports = append(n.Ports, p.alias)
+			n.PortIDs = append(n.PortIDs, strconv.Itoa(p.obj))
 		}
 		nodes = append(nodes, n)
 	}

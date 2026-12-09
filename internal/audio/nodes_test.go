@@ -141,3 +141,12 @@ func TestSuggestMatch(t *testing.T) {
 		t.Errorf("unknown binary: %q", got)
 	}
 }
+
+// Port names are not unique: Chrome opens several streams all named
+// "Google Chrome". Links are made by port object id instead.
+func TestParseOutputNodesKeepsPortIDs(t *testing.T) {
+	chrome := nodeByName(t, sampleNodes(t), "Google Chrome")
+	if got := strings.Join(chrome.PortIDs, ","); got != "218,243" {
+		t.Errorf("chrome.PortIDs = %q, want 218,243 (same order as Ports)", got)
+	}
+}
