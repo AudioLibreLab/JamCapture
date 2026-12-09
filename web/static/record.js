@@ -1,0 +1,672 @@
+// JamCapture Record page: one screen for a jam. Polls /status, drives the
+// REC button (STANDBY -> READY -> RECORDING -> STANDBY), shows one signal
+// light per track and starts the selected backing track with REC.
+(function () {
+    'use strict';
+
+    const BACKING_ON_KEY = 'jamcapture-backing-on';
+    const STATUS_POLL_MS = 500;
+    const BACKING_APPS_POLL_MS = 2000;
+    const BACKING_COUNTDOWN_MS = 2000;
+
+    const $ = id => document.getElementById(id);
+    const player = $('player');
+
+    let status = 'STANDBY';
+    let session = null;
+    let channelNames = [];
+    let suggestedSong = '';
+    let songEdited = false;     // the musician typed a name: keep it
+    let busy = false;           // a REC/STOP request is in flight
+    let recordingSince = null;  // when this page saw RECORDING start
+    let sourceNames = {};       // backing app id -> display name
+    let backingTracks = [];
+    let selectedTrack = null;
+    let playingFile = null;     // file played by the inline player
+    let lastError = '';
+    let durationProbes = [];  // metadata loads of the latest takes
+
+    // ===== small helpers =====
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    function loadFlag(key, fallback) {
+        try {
+            const value = localStorage.getItem(key);
+            return value === null ? fallback : value === 'true';
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function saveFlag(key, value) {
+        try {
+            localStorage.setItem(key, value ? 'true' : 'false');
+        } catch (e) {
+            // Private browsing: the choice lasts for this page only.
+        }
+    }
+
+    function setSwitch(el, on) {
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+
+    function isOn(el) {
+        return el.classList.contains('on');
+    }
+
+    function formatTime(seconds) {
+        seconds = Math.max(0, Math.floor(seconds));
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = String(seconds % 60).padStart(2, '0');
+        return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+    }
+
+    async function getJSON(url) {
+        const response = await fetch(url, { cache: 'no-store' });
+        return response.json();
+    }
+
+    async function postForm(url, fields) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(fields || {}),
+        });
+        return response.json();
+    }
+
+    function showError(message) {
+        lastError = message || '';
+        render();
+    }
+
+    // Same rule as the server: letters, digits, space, - and _, 100 at most.
+    function songNameError(name) {
+        if (!name) {
+            return 'Enter a song name';
+        }
+        if (name.length > 100) {
+            return 'Song name must be 100 characters or less';
+        }
+        const bad = name.match(/[^A-Za-z0-9 _-]/);
+        return bad ? `Invalid character '${bad[0]}' in the song name` : null;
+    }
+
+    // ===== status =====
+
+    async function pollStatus() {
+        try {
+            const data = await getJSON('/status');
+            const previous = status;
+            status = data.status || 'STANDBY';
+            session = data.session || null;
+            suggestedSong = data.suggested_song || '';
+            if (session && session.channel_names) {
+                // "guitar:[jcui_guitar:monitor_FL]": the track name is before the sources
+                channelNames = session.channel_names.map(n => n.replace(/:\[.*\]$/, ''));
+            } else if (data.resolved_config && data.resolved_config.channels) {
+                channelNames = data.resolved_config.channels.map(c => c.name);
+            }
+            if (status === 'RECORDING' && previous !== 'RECORDING') {
+                // start_time is when READY began; on a fresh page it is the best we have
+                recordingSince = previous === 'READY' || !session ? Date.now() : Date.parse(session.start_time);
+            }
+            if (status !== 'RECORDING') {
+                recordingSince = null;
+            }
+            if (status === 'ERROR') {
+                lastError = data.message || 'Recording error';
+            }
+            if (previous === 'RECORDING' && status !== 'RECORDING') {
+                loadLatest();
+            }
+            if (status === 'STANDBY' && previous !== 'STANDBY') {
+                loadProfile();
+            }
+            armBackingRun(status);
+            render();
+        } catch (e) {
+            // Server restarting: keep the last state, try again next tick.
+        }
+    }
+
+    function stateText() {
+        switch (status) {
+        case 'READY': {
+            const waiting = session && session.waiting_for;
+            return waiting && waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Starting…';
+        }
+        case 'RECORDING':
+            return 'Recording';
+        case 'ERROR':
+            return 'Error';
+        default:
+            return 'Ready to record';
+        }
+    }
+
+    function render() {
+        const active = status === 'READY' || status === 'RECORDING';
+        const card = $('card');
+        card.classList.toggle('ready', status === 'READY');
+        card.classList.toggle('rec', status === 'RECORDING');
+        card.classList.toggle('error', status === 'ERROR' || (!active && !!lastError));
+        $('state').textContent = stateText();
+        $('rec').setAttribute('aria-label', active ? 'Stop' : 'Record');
+        $('rec').disabled = busy;
+
+        $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
+
+        const detail = $('detail');
+        detail.textContent = !active && lastError ? lastError : '';
+        detail.classList.toggle('hidden', !detail.textContent);
+
+        renderLights();
+
+        const song = $('song');
+        song.disabled = active;
+        if (active && session && session.song_name) {
+            song.value = session.song_name;
+        } else if (!active && !songEdited && document.activeElement !== song && suggestedSong) {
+            song.value = suggestedSong;
+        }
+
+        // Nothing to change mid-take: profile and latest takes go away,
+        // the backing apps playing take their place.
+        $('profile-group').classList.toggle('hidden', active);
+        $('latest-group').classList.toggle('hidden', active);
+        $('apps-group').classList.toggle('hidden', status !== 'RECORDING');
+        $('backing-now').classList.toggle('hidden', status === 'RECORDING');
+        if (status === 'RECORDING') {
+            const apps = (session && session.backing_apps) || [];
+            $('apps-playing').textContent = apps.length ? apps.map(id => sourceNames[id] || id).join(', ') : 'none';
+        }
+        $('backing-switch').disabled = active;
+        $('auto-takes').disabled = active;
+        $('keep-full').disabled = active;
+    }
+
+    function renderLights() {
+        const signal = (status === 'RECORDING' && session && session.signal) || {};
+        const lights = $('lights');
+        const key = channelNames.join('\n');
+        if (lights.dataset.key !== key) {
+            lights.dataset.key = key;
+            lights.innerHTML = channelNames.map(name =>
+                `<span class="light" data-name="${escapeHtml(name)}">${escapeHtml(name)}</span>`).join('') +
+                (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">ⓘ</button>' : '');
+        }
+        lights.querySelectorAll('.light').forEach(el => {
+            el.classList.toggle('on', signal[el.dataset.name] === true);
+        });
+    }
+
+    function tickTimer() {
+        if (recordingSince) {
+            $('timer').textContent = formatTime((Date.now() - recordingSince) / 1000);
+        }
+    }
+
+    // ===== REC / STOP =====
+
+    async function recOrStop() {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        render();
+        try {
+            if (status === 'RECORDING') {
+                await stopRecording();
+            } else if (status === 'READY') {
+                const data = await postForm('/cancel');
+                if (!data.success) {
+                    throw new Error(data.error || 'Could not cancel');
+                }
+                endBackingRun();
+            } else {
+                await startReady();
+            }
+        } catch (e) {
+            endBackingRun();
+            showError(e.message);
+        } finally {
+            busy = false;
+            await pollStatus();
+        }
+    }
+
+    async function startReady() {
+        lastError = '';
+        const song = $('song');
+        // With a backing track run, a name the musician did not type is the track's.
+        const run = beginBackingRun();
+        if (run && !songEdited && run.songName) {
+            song.value = run.songName;
+        }
+        const name = song.value.trim();
+        const error = songNameError(name);
+        if (error) {
+            song.focus();
+            throw new Error(error);
+        }
+        const lock = await postForm('/config/lock');
+        if (!lock.success) {
+            throw new Error(lock.error || 'Could not lock the profile');
+        }
+        const autoTakes = isOn($('auto-takes'));
+        const data = await postForm('/ready', {
+            song: name,
+            auto_takes: autoTakes ? 'true' : 'false',
+            keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
+        });
+        if (!data.success) {
+            throw new Error(data.error || 'Could not start');
+        }
+        // The server renames the take when the name is already on disk.
+        if (data.song) {
+            song.value = data.song;
+        }
+        songEdited = false;
+    }
+
+    async function stopRecording() {
+        const data = await postForm('/stop');
+        endBackingRun();
+        if (!data.success) {
+            throw new Error(data.error || 'Could not stop');
+        }
+        const problems = [data.takes_error, data.mix_error].filter(Boolean);
+        if (problems.length) {
+            showError(problems.join(' · '));
+        }
+    }
+
+    // ===== backing track run =====
+    //
+    // The browser's stream is only linked to the backing track while it
+    // plays. So REC plays the track muted to bring the stream up, then, once
+    // recording has started and the stream is linked, gives the musician 2
+    // seconds and restarts the track from the top at full volume.
+    let backingRun = null;
+
+    // Starts a run when the switch is on and a track is selected; returns it.
+    function beginBackingRun() {
+        if (!isOn($('backing-switch')) || !selectedTrack) {
+            return null;
+        }
+        const songName = selectedTrack.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[^A-Za-z0-9 _-]/g, '_')
+            .slice(0, 100);
+        loadTrack(selectedTrack.stream_url, selectedTrack.name);
+        backingRun = { volume: player.volume, timer: null, active: false, armed: false, songName };
+        player.volume = 0;
+        player.currentTime = 0;
+        // Called from the click or key handler, so autoplay is allowed.
+        player.play().catch(e => showError('Could not start the backing track: ' + e.message));
+        return backingRun;
+    }
+
+    function armBackingRun(current) {
+        if (!backingRun) {
+            return;
+        }
+        if (current === 'READY' || current === 'RECORDING') {
+            backingRun.active = true;
+        }
+        if (current === 'RECORDING' && !backingRun.armed) {
+            backingRun.armed = true;
+            backingRun.timer = setTimeout(() => {
+                if (!backingRun) {
+                    return;
+                }
+                player.currentTime = 0;
+                player.volume = backingRun.volume;
+                renderPlayButtons();
+            }, BACKING_COUNTDOWN_MS);
+        } else if (backingRun.active && (current === 'STANDBY' || current === 'ERROR')) {
+            // Stopped, cancelled or timed out. A poll landing between the
+            // click and READY also reports STANDBY, hence the active guard.
+            endBackingRun();
+        }
+    }
+
+    function endBackingRun() {
+        if (!backingRun) {
+            return;
+        }
+        clearTimeout(backingRun.timer);
+        player.pause();
+        player.volume = backingRun.volume;
+        backingRun = null;
+        renderPlayButtons();
+    }
+
+    // ===== inline player =====
+
+    function loadTrack(url, file) {
+        if (playingFile !== file) {
+            player.src = url;
+            playingFile = file;
+        }
+    }
+
+    function togglePlay(url, file) {
+        if (playingFile === file && !player.paused) {
+            player.pause();
+        } else {
+            loadTrack(url, file);
+            player.play().catch(e => showError('Could not play: ' + e.message));
+        }
+    }
+
+    function renderPlayButtons() {
+        document.querySelectorAll('[data-file]').forEach(btn => {
+            const playing = btn.dataset.file === playingFile && !player.paused;
+            btn.textContent = playing ? '❚❚' : '▶';
+            btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+        });
+    }
+
+    // ===== backing track section =====
+
+    async function loadBackingTracks() {
+        try {
+            const data = await getJSON('/api/backingtracks');
+            backingTracks = data.backingtracks || [];
+            selectedTrack = backingTracks.find(bt => bt.is_selected) || null;
+        } catch (e) {
+            backingTracks = [];
+            selectedTrack = null;
+        }
+        renderBacking();
+    }
+
+    function renderBacking() {
+        const on = isOn($('backing-switch'));
+        $('backing-chooser').classList.toggle('hidden', !on);
+        if (!on) {
+            $('backing-list').classList.add('hidden');
+        }
+        const play = $('backing-play');
+        $('backing-name').textContent = selectedTrack ? selectedTrack.name.replace(/\.[^.]+$/, '') : 'No track selected';
+        play.classList.toggle('hidden', !selectedTrack);
+        if (selectedTrack) {
+            play.dataset.file = selectedTrack.name;
+        }
+        $('backing-list').innerHTML = backingTracks.length
+            ? backingTracks.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
+                `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('')
+            : '<div class="row sub">No backing track yet: add one on the Recordings page</div>';
+        renderPlayButtons();
+    }
+
+    async function selectBackingTrack(name) {
+        try {
+            const response = await fetch('/api/backingtracks/select', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name }),
+            });
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Could not select the track');
+            }
+            $('backing-list').classList.add('hidden');
+            await loadBackingTracks();
+        } catch (e) {
+            showError(e.message);
+        }
+    }
+
+    // ===== backing apps playing (at rest and READY) =====
+
+    async function pollBackingApps() {
+        if (document.hidden) {
+            return;
+        }
+        try {
+            const data = await getJSON('/api/backing-sources');
+            const sources = data.sources || [];
+            sources.forEach(s => { sourceNames[s.id] = s.name; });
+            const playing = sources.filter(s => s.playing && s.enabled).map(s => s.name);
+            $('backing-now').textContent = playing.length
+                ? `Backing: ${playing.join(', ')} playing`
+                : 'No backing app playing';
+        } catch (e) {
+            $('backing-now').textContent = '';
+        }
+    }
+
+    // ===== auto takes =====
+
+    async function loadTakesMode() {
+        try {
+            const data = await getJSON('/api/takes-mode');
+            setSwitch($('auto-takes'), !!data.auto_takes);
+            setSwitch($('keep-full'), !!data.keep_full);
+        } catch (e) {
+            // Leave the switches off.
+        }
+        renderTakes();
+    }
+
+    function renderTakes() {
+        $('keep-full-row').classList.toggle('hidden', !isOn($('auto-takes')));
+        if (!isOn($('auto-takes'))) {
+            $('help-keep').classList.add('hidden');
+        }
+    }
+
+    async function saveTakesMode() {
+        const autoTakes = isOn($('auto-takes'));
+        try {
+            const data = await postForm('/api/takes-mode', {
+                auto_takes: autoTakes ? 'true' : 'false',
+                keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
+            });
+            if (data.success === false) {
+                throw new Error(data.error || 'Could not change auto takes');
+            }
+        } catch (e) {
+            showError(e.message);
+            await loadTakesMode();
+        }
+    }
+
+    // ===== latest takes =====
+
+    async function loadLatest() {
+        const list = $('latest-list');
+        try {
+            const response = await fetch('/api/latest-recording', { cache: 'no-store' });
+            const data = await response.json();
+            const files = data.success ? (data.files && data.files.length ? data.files : [{ file_name: data.file_name }]) : [];
+            if (!files.length) {
+                list.innerHTML = '<div class="row sub">No recording yet</div>';
+                return;
+            }
+            list.innerHTML = files.map(f => {
+                const url = '/api/recording/' + encodeURIComponent(f.file_name);
+                return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(f.file_name)}" ` +
+                    `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ${escapeHtml(f.file_name.replace(/\.[^.]+$/, ''))}</span>` +
+                    `<span class="v" data-duration="${escapeHtml(url)}"></span></div>`;
+            }).join('');
+            // Keep the probes referenced until they answer, or the browser may drop them.
+            durationProbes = [];
+            list.querySelectorAll('[data-duration]').forEach(el => {
+                const probe = new Audio();
+                durationProbes.push(probe);
+                probe.preload = 'metadata';
+                probe.addEventListener('loadedmetadata', () => {
+                    if (isFinite(probe.duration)) {
+                        el.textContent = formatTime(probe.duration);
+                    }
+                });
+                probe.src = el.dataset.duration;
+            });
+            renderPlayButtons();
+        } catch (e) {
+            list.innerHTML = '<div class="row sub">No recording yet</div>';
+        }
+    }
+
+    // ===== profile =====
+
+    async function loadProfile() {
+        try {
+            const data = await getJSON('/config/active');
+            $('profile-name').textContent = (data.active_profile || 'default') + ' ›';
+        } catch (e) {
+            $('profile-name').textContent = '?';
+        }
+    }
+
+    async function toggleProfileList() {
+        const list = $('profile-list');
+        if (!list.classList.contains('hidden')) {
+            list.classList.add('hidden');
+            return;
+        }
+        try {
+            const [profiles, active] = await Promise.all([getJSON('/config/profiles'), getJSON('/config/active')]);
+            list.innerHTML = (profiles.profiles || []).map(p =>
+                `<div class="row sub"><a data-profile="${escapeHtml(p)}">${escapeHtml(p)}</a>` +
+                `<span class="v">${p === active.active_profile ? '✓' : ''}</span></div>`).join('');
+            list.classList.remove('hidden');
+        } catch (e) {
+            showError('Could not list the profiles');
+        }
+    }
+
+    async function selectProfile(name) {
+        try {
+            const data = await postForm('/config/select', { profile: name });
+            if (!data.success) {
+                throw new Error(data.error || 'Could not change the profile');
+            }
+            $('profile-list').classList.add('hidden');
+            lastError = '';
+            await loadProfile();
+            await pollStatus();
+        } catch (e) {
+            showError(e.message);
+        }
+    }
+
+    // ===== inline help =====
+
+    function closeHelp(except) {
+        document.querySelectorAll('.popover').forEach(p => {
+            if (p !== except) {
+                p.classList.add('hidden');
+            }
+        });
+    }
+
+    // ===== events =====
+
+    function onClick(event) {
+        const help = event.target.closest('[data-help]');
+        if (help) {
+            const pop = $(help.dataset.help);
+            closeHelp(pop);
+            pop.classList.toggle('hidden');
+            return;
+        }
+        if (!event.target.closest('.popover')) {
+            closeHelp(null);
+        }
+
+        const target = event.target;
+        if (target.closest('#rec')) {
+            target.closest('#rec').blur();
+            recOrStop();
+        } else if (target.closest('#backing-switch')) {
+            const sw = $('backing-switch');
+            setSwitch(sw, !isOn(sw));
+            saveFlag(BACKING_ON_KEY, isOn(sw));
+            renderBacking();
+        } else if (target.closest('#backing-change')) {
+            $('backing-list').classList.toggle('hidden');
+        } else if (target.closest('[data-select]')) {
+            selectBackingTrack(target.closest('[data-select]').dataset.select);
+        } else if (target.closest('#backing-play')) {
+            if (selectedTrack) {
+                togglePlay(selectedTrack.stream_url, selectedTrack.name);
+            }
+        } else if (target.closest('[data-url]')) {
+            const btn = target.closest('[data-url]');
+            togglePlay(btn.dataset.url, btn.dataset.file);
+        } else if (target.closest('#auto-takes') || target.closest('#keep-full')) {
+            const sw = target.closest('.switch');
+            setSwitch(sw, !isOn(sw));
+            if (!isOn($('auto-takes'))) {
+                setSwitch($('keep-full'), false);
+            }
+            renderTakes();
+            saveTakesMode();
+        } else if (target.closest('#profile-name')) {
+            toggleProfileList();
+        } else if (target.closest('[data-profile]')) {
+            selectProfile(target.closest('[data-profile]').dataset.profile);
+        }
+    }
+
+    function onKey(event) {
+        if (event.key === 'Escape') {
+            closeHelp(null);
+            return;
+        }
+        if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+        const el = document.activeElement;
+        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+            return; // typing the song name
+        }
+        event.preventDefault();
+        if (el && el.tagName === 'BUTTON') {
+            el.blur(); // the key must not also press the focused button
+        }
+        recOrStop();
+    }
+
+    function init() {
+        setSwitch($('backing-switch'), loadFlag(BACKING_ON_KEY, true));
+        $('song').addEventListener('input', () => {
+            songEdited = true;
+            lastError = '';
+        });
+        $('song').addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                $('song').blur();
+            }
+        });
+        document.addEventListener('click', onClick);
+        document.addEventListener('keydown', onKey);
+        ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
+
+        render();
+        pollStatus();
+        loadProfile();
+        loadTakesMode();
+        loadBackingTracks();
+        loadLatest();
+        pollBackingApps();
+        setInterval(pollStatus, STATUS_POLL_MS);
+        setInterval(pollBackingApps, BACKING_APPS_POLL_MS);
+        setInterval(tickTimer, 250);
+    }
+
+    init();
+})();

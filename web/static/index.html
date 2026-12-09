@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JamCapture</title>
+    <script src="/static/theme.js"></script>
+    <link rel="stylesheet" href="/static/jc.css">
+</head>
+<body>
+<div class="wrap">
+    <nav class="nav nav-header">
+        <span class="brand">JamCapture</span>
+        <span>
+            <a href="/" class="on">Record</a><a href="/recordings">Recordings</a><a href="/config">Settings</a>
+        </span>
+    </nav>
+
+    <div class="label">Song</div>
+    <input class="song" id="song" maxlength="100" autocomplete="off" spellcheck="false" aria-label="Song name">
+
+    <div class="card" id="card">
+        <div class="top">
+            <div>
+                <div class="state" id="state">Ready to record</div>
+                <div class="timer" id="timer">0:00</div>
+            </div>
+            <button type="button" class="recbtn" id="rec" title="REC / STOP (space)" aria-label="Record"><i></i></button>
+        </div>
+        <div class="detail hidden" id="detail"></div>
+        <div class="lights" id="lights"></div>
+        <div class="popover hidden" id="help-lights" style="margin:8px 0 0">Green: sound is coming in on this track. Grey: silent, check the cable, the input or the app.</div>
+        <div class="detail" id="backing-now"></div>
+    </div>
+
+    <div class="group" id="backing-group">
+        <div class="row">
+            <span><b>Backing track</b> <button type="button" class="help" data-help="help-backing" aria-label="Help">ⓘ</button></span>
+            <button type="button" class="switch" id="backing-switch" role="switch" aria-label="Backing track"></button>
+        </div>
+        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
+        <div class="row sub" id="backing-chooser">
+            <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">No track selected</span></span>
+            <a id="backing-change">change ›</a>
+        </div>
+        <div id="backing-list" class="hidden"></div>
+    </div>
+
+    <div class="group" id="takes-group">
+        <div class="row">
+            <span><b>Auto takes</b> <button type="button" class="help" data-help="help-takes" aria-label="Help">ⓘ</button></span>
+            <button type="button" class="switch" id="auto-takes" role="switch" aria-label="Auto takes"></button>
+        </div>
+        <div class="popover hidden" id="help-takes">Cuts the session into one file per song, where the backing track stops.</div>
+        <div class="row sub" id="keep-full-row">
+            <span>Keep full recording <button type="button" class="help" data-help="help-keep" aria-label="Help">ⓘ</button></span>
+            <button type="button" class="switch" id="keep-full" role="switch" aria-label="Keep full recording"></button>
+        </div>
+        <div class="popover hidden" id="help-keep">Also keeps the uncut session next to the takes.</div>
+    </div>
+
+    <div class="group hidden" id="apps-group">
+        <div class="row"><span><b>Backing apps playing</b></span><span class="v" id="apps-playing">none</span></div>
+    </div>
+
+    <div class="group" id="latest-group">
+        <div class="row">
+            <span><b>Latest takes</b> <button type="button" class="help" data-help="help-latest" aria-label="Help">ⓘ</button></span>
+            <a href="/recordings">all recordings ›</a>
+        </div>
+        <div class="popover hidden" id="help-latest">The takes of your last session. All recordings are on the Recordings page.</div>
+        <div id="latest-list"><div class="row sub">No recording yet</div></div>
+    </div>
+
+    <div class="group" id="profile-group">
+        <div class="row">
+            <span><b>Profile</b> <button type="button" class="help" data-help="help-profile" aria-label="Help">ⓘ</button></span>
+            <a id="profile-name">…</a>
+        </div>
+        <div class="popover hidden" id="help-profile">Which inputs are recorded (your sound card and instruments). Change it in Settings.</div>
+        <div id="profile-list" class="hidden"></div>
+    </div>
+
+    <div class="note"><kbd>space</kbd> REC / STOP</div>
+    <audio id="player" preload="none"></audio>
+</div>
+<script src="/static/record.js"></script>
+</body>
+</html>

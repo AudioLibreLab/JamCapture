@@ -398,6 +398,7 @@ var staticAssetTypes = map[string]string{
 	"theme.css": "text/css; charset=utf-8",
 	"jc.css":    "text/css; charset=utf-8",
 	"theme.js":  "text/javascript; charset=utf-8",
+	"record.js": "text/javascript; charset=utf-8",
 }
 
 // handleStaticAsset serves the shared CSS and JavaScript of the web UI.
