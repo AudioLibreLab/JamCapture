@@ -105,3 +105,45 @@ func TestRecordPageHidesTheDateOfTheDefaultName(t *testing.T) {
 		t.Fatalf("songLabel = %q, want %q", got, want)
 	}
 }
+
+// Each light is grey (input missing), blue (input found) or green (sound
+// coming in, only measured while recording).
+func TestRecordPageLightStates(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	src, err := os.ReadFile("../../web/static/record.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := regexp.MustCompile(`(?s)function lightStates\(ctx\) \{.*?\n    \}`).Find(src)
+	if fn == nil {
+		t.Fatal("lightStates not found in record.js")
+	}
+	cases := []struct{ name, ctx, want string }{
+		{"at rest", `{status: 'STANDBY', sources: {guitar: 'available', mic: 'unavailable'}, backingPlaying: false}`,
+			`{"guitar":"found","mic":"missing","backingtrack":"missing"}`},
+		{"at rest, backing app playing", `{status: 'STANDBY', sources: {guitar: 'available', mic: 'available'}, backingPlaying: true}`,
+			`{"guitar":"found","mic":"found","backingtrack":"found"}`},
+		{"waiting for mic", `{status: 'READY', sources: {guitar: 'available', mic: 'available'}, waitingFor: ['mic']}`,
+			`{"guitar":"found","mic":"missing","backingtrack":"missing"}`},
+		{"recording", `{status: 'RECORDING', sources: {guitar: 'available', mic: 'available'}, backingApps: ['chrome'],
+			signal: {guitar: true, mic: false, backingtrack: false}}`,
+			`{"guitar":"sound","mic":"found","backingtrack":"found"}`},
+		{"recording, backing playing", `{status: 'RECORDING', sources: {guitar: 'available', mic: 'unavailable'}, backingApps: [],
+			signal: {backingtrack: true}}`,
+			`{"guitar":"found","mic":"missing","backingtrack":"sound"}`},
+	}
+	for _, c := range cases {
+		script := string(fn) + "\nconst ctx = Object.assign({names: ['guitar', 'mic', 'backingtrack'], backingName: 'backingtrack'}, " +
+			c.ctx + ");\nprocess.stdout.write(JSON.stringify(lightStates(ctx)));"
+		out, err := exec.Command(node, "-e", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", c.name, err, out)
+		}
+		if string(out) != c.want {
+			t.Errorf("%s: lightStates = %s, want %s", c.name, out, c.want)
+		}
+	}
+}

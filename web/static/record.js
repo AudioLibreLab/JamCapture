@@ -25,6 +25,9 @@
     let playingFile = null;     // file played by the inline player
     let lastError = '';
     let durationProbes = [];  // metadata loads of the latest takes
+    let sourceStatus = {};      // channel -> available/unavailable (GET /sources)
+    let backingPlaying = false; // an enabled backing app plays now
+    let backingName = 'backingtrack';
 
     // ===== small helpers =====
 
@@ -120,6 +123,10 @@
             } else if (data.resolved_config && data.resolved_config.channels) {
                 channelNames = data.resolved_config.channels.map(c => c.name);
             }
+            const backing = data.resolved_config && (data.resolved_config.channels || []).find(c => c.role === 'backing');
+            if (backing) {
+                backingName = backing.name;
+            }
             if (status === 'RECORDING' && previous !== 'RECORDING') {
                 // start_time is when READY began; on a fresh page it is the best we have
                 recordingSince = previous === 'READY' || !session ? Date.now() : Date.parse(session.start_time);
@@ -199,8 +206,32 @@
         $('keep-full').disabled = active;
     }
 
+    // Light of each track: 'missing' (grey: input not found), 'found' (blue:
+    // input there) or 'sound' (green: sound coming in). Sound is measured by
+    // the recording, so green only shows while recording. The backing track
+    // is found when a backing app plays (linked to the take while recording).
+    function lightStates(ctx) {
+        const out = {};
+        const signal = (ctx.status === 'RECORDING' && ctx.signal) || {};
+        const waiting = (ctx.status === 'READY' && ctx.waitingFor) || [];
+        ctx.names.forEach(name => {
+            let found;
+            if (name === ctx.backingName) {
+                found = ctx.status === 'RECORDING' ? (ctx.backingApps || []).length > 0 : !!ctx.backingPlaying;
+            } else {
+                found = (ctx.sources || {})[name] === 'available' && !waiting.includes(name);
+            }
+            out[name] = signal[name] === true ? 'sound' : (found ? 'found' : 'missing');
+        });
+        return out;
+    }
+
     function renderLights() {
-        const signal = (status === 'RECORDING' && session && session.signal) || {};
+        const states = lightStates({
+            status, names: channelNames, backingName, sources: sourceStatus, backingPlaying,
+            waitingFor: session && session.waiting_for, backingApps: session && session.backing_apps,
+            signal: session && session.signal,
+        });
         const lights = $('lights');
         const key = channelNames.join('\n');
         if (lights.dataset.key !== key) {
@@ -210,7 +241,8 @@
                 (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">ⓘ</button>' : '');
         }
         lights.querySelectorAll('.light').forEach(el => {
-            el.classList.toggle('on', signal[el.dataset.name] === true);
+            el.classList.toggle('on', states[el.dataset.name] === 'sound');
+            el.classList.toggle('found', states[el.dataset.name] === 'found');
         });
     }
 
@@ -444,12 +476,21 @@
             const sources = data.sources || [];
             sources.forEach(s => { sourceNames[s.id] = s.name; });
             const playing = sources.filter(s => s.playing && s.enabled).map(s => s.name);
+            backingPlaying = playing.length > 0;
             $('backing-now').textContent = playing.length
                 ? `Backing: ${playing.join(', ')} playing`
                 : 'No backing app playing';
         } catch (e) {
             $('backing-now').textContent = '';
         }
+        try {
+            const data = await getJSON('/sources');
+            sourceStatus = {};
+            (data.sources || []).forEach(s => { sourceStatus[s.name] = s.status; });
+        } catch (e) {
+            // Keep the last known state.
+        }
+        renderLights();
     }
 
     // ===== auto takes =====

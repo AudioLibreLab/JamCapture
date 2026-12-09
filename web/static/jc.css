@@ -54,6 +54,7 @@ a { color: var(--blue); }
 /* Signal lights */
 .lights { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; align-items: center; }
 .light::before { content: "●"; margin-right: 5px; color: var(--faint); }
+.light.found::before { color: var(--blue); }
 .light.on::before { color: var(--green); }
 
 /* Sections: a group of rows */
