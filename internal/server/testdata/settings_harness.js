@@ -188,17 +188,22 @@ const html = id => $(id).innerHTML;
         if (!$('source-hint').textContent.includes('already exists')) fail('refusal not shown next to Add: ' + $('source-hint').textContent);
         if (!$('source-hint').classList.contains('err')) fail('refusal not marked as an error');
     } else if (scenario === 'channels-compact') {
-        // One short line per channel: device and port, the full name only as a tooltip.
+        // One folded line per channel (name + short input); unfolded: the details.
         const h = html('profiles');
-        if (!h.includes('BEHRINGER XR18 · AUX0')) fail('XR18 input not shortened: ' + h);
-        if (!h.includes('Focusrite Scarlett 2i2 · FR')) fail('2i2 input not shortened: ' + h);
-        const visible = h.replace(/title="[^"]*"/g, '');
-        if (visible.includes('alsa_input')) fail('raw PipeWire name shown: ' + visible);
-        if (!h.includes('title="alsa_input.usb-BEHRINGER')) fail('full name not kept as a tooltip');
-        if (visible.includes('instrument') || /delay 0\b/.test(visible)) fail('default role or delay repeated: ' + visible);
-        if (!visible.includes('volume 4') || !visible.includes('delay 20 ms')) fail('volume or delay missing: ' + visible);
-        if (visible.includes('×')) fail('cryptic ×N volume: ' + visible);
-        if (!visible.includes('BEHRINGER XR18 · AUX16 + AUX17')) fail('device repeated for each port: ' + visible);
+        const items = h.split('<details').slice(1);
+        if (items.length !== 5) fail('want 5 folding channels, got ' + items.length + ': ' + h);
+        const summary = it => (it.match(/<summary[^>]*>([^]*?)<\/summary>/) || [])[1] || '';
+        const ch1 = items.find(it => summary(it).includes('ch1'));
+        if (!ch1 || !summary(ch1).includes('BEHRINGER XR18 · AUX0')) fail('ch1 line lacks its short input: ' + (ch1 && summary(ch1)));
+        if (summary(ch1).includes('alsa_input') || summary(ch1).includes('volume')) fail('details in the folded line: ' + summary(ch1));
+        const body = ch1.slice(ch1.indexOf('</summary>'));
+        for (const want of ['alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX0', 'Volume', '4', 'Delay', 'Role', 'instrument']) {
+            if (!body.includes(want)) fail('ch1 details lack ' + want + ': ' + body);
+        }
+        const main = items.find(it => summary(it).includes('main'));
+        if (!summary(main).includes('BEHRINGER XR18 · AUX16 + AUX17')) fail('device repeated for each port: ' + summary(main));
+        const mic = items.find(it => summary(it).includes('mic'));
+        if (!mic.includes('20 ms')) fail('mic delay missing: ' + mic);
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

@@ -89,13 +89,16 @@
         return (words.length ? words.join(' ') + ' · ' : '') + m[2];
     }
 
+    // A folded line per channel: name and short input; unfolded, the details.
     function channelRow(c) {
         let from;
-        let full = '';
+        let full; // HTML
         if (c.role === 'backing') {
             from = 'backing sources';
+            full = escapeHtml(from);
         } else if (Array.isArray(c.match) && c.match.length) {
             from = 'app: ' + c.match.join(', ');
+            full = escapeHtml(from);
         } else {
             const ports = Array.isArray(c.sources) ? c.sources : [];
             // "XR18 · AUX16 + XR18 · AUX17" -> "XR18 · AUX16 + AUX17"
@@ -107,11 +110,15 @@
                 device = dev;
                 return same ? p.slice(at + 3) : p;
             }).join(' + ');
-            full = ports.join('\n');
+            full = ports.map(escapeHtml).join('<br>');
         }
-        return `<span class="chan-name">${escapeHtml(c.name)}</span>` +
-            `<span class="chan-from"${full ? ` title="${escapeHtml(full)}"` : ''}>${escapeHtml(from)}</span>` +
-            `<span class="chan-v">volume ${escapeHtml(c.volume)}${c.delay ? ' · delay ' + escapeHtml(c.delay) + ' ms' : ''}</span>`;
+        return `<details class="chan"><summary><span class="chan-name">${escapeHtml(c.name)}</span>` +
+            `<span class="chan-from">${escapeHtml(from)}</span></summary>` +
+            '<div class="chan-info">' +
+            `<span>Input</span><span class="chan-full">${full}</span>` +
+            `<span>Volume</span><span>${escapeHtml(c.volume)}</span>` +
+            `<span>Delay</span><span>${escapeHtml(c.delay || 0)} ms</span>` +
+            `<span>Role</span><span>${escapeHtml(c.role || c.type)}</span></div></details>`;
     }
 
     function profileHtml(p) {
