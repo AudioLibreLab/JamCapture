@@ -20,8 +20,8 @@ body { margin: 0; background: var(--bg); color: var(--text);
 a { color: var(--blue); }
 
 /* Navigation */
-.nav { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
-.nav .brand { color: var(--text); font-weight: 600; font-size: 16px; }
+.nav { display: flex; align-items: center; font-size: 14px; color: var(--muted); }
+.nav .brand { color: var(--text); font-weight: 600; font-size: 16px; margin-right: auto; }
 .nav a { color: var(--muted); text-decoration: none; margin-left: 18px; }
 .nav a.on { color: var(--text); font-weight: 600; }
 .nav button { background: none; border: none; cursor: pointer; font-size: 14px; margin-left: 14px; padding: 0; }
