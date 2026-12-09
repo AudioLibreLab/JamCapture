@@ -172,3 +172,33 @@ func TestInstrumentNamedBackingRejected(t *testing.T) {
 		t.Fatalf("err = %v, want the backing name reserved", err)
 	}
 }
+
+func TestBackingSourceList(t *testing.T) {
+	r := &RootConfig{BackingSources: &BackingSourcesConfig{
+		Disabled: []string{"spotify", "myapp"},
+		Custom: []BackingSource{
+			{ID: "chrome", Name: "My Chrome", Match: []string{"node:^Chrome$"}},
+			{ID: "myapp", Name: "My App", Match: []string{"node:^MyApp$"}},
+		},
+	}}
+	list := r.BackingSourceList()
+	if len(list) != 11 {
+		t.Fatalf("%d entries, want 10 built-ins + myapp", len(list))
+	}
+	byID := map[string]BackingSourceEntry{}
+	for _, e := range list {
+		byID[e.ID] = e
+	}
+	if e := byID["chrome"]; e.Name != "My Chrome" || !e.Custom || !e.Enabled {
+		t.Errorf("chrome = %+v, want the custom one, enabled", e)
+	}
+	if e := byID["spotify"]; e.Enabled || e.Custom {
+		t.Errorf("spotify = %+v, want built-in, disabled", e)
+	}
+	if e := byID["myapp"]; e.Enabled || !e.Custom || list[10].ID != "myapp" {
+		t.Errorf("myapp = %+v, want custom, disabled, last", e)
+	}
+	if e := byID["fluidsynth"]; !e.Verified {
+		t.Errorf("fluidsynth should be verified")
+	}
+}

@@ -76,8 +76,10 @@ func (r *RootConfig) EnabledBackingSources() []BackingSource {
 	used := map[string]bool{}
 	for _, b := range BuiltinBackingSources() {
 		if c, ok := customByID[b.ID]; ok {
-			out = append(out, c)
 			used[b.ID] = true
+			if !disabled[b.ID] { // "*" is for built-ins: a custom one stays
+				out = append(out, c)
+			}
 			continue
 		}
 		if disabled["*"] || disabled[b.ID] {
@@ -86,8 +88,48 @@ func (r *RootConfig) EnabledBackingSources() []BackingSource {
 		out = append(out, b)
 	}
 	for _, c := range custom {
-		if !used[c.ID] {
+		if !used[c.ID] && !disabled[c.ID] {
 			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// BackingSourceEntry is a backing app with its state, for listing.
+type BackingSourceEntry struct {
+	BackingSource
+	Enabled bool // recorded on the backing track when it plays
+	Custom  bool // added by the user (or replacing a built-in)
+}
+
+// BackingSourceList returns every backing app, enabled or not: the built-in
+// ones (a custom one with the same id replaces it), then the custom ones.
+func (r *RootConfig) BackingSourceList() []BackingSourceEntry {
+	enabled := map[string]bool{}
+	for _, s := range r.EnabledBackingSources() {
+		enabled[s.ID] = true
+	}
+	var custom []BackingSource
+	if r.BackingSources != nil {
+		custom = r.BackingSources.Custom
+	}
+	customByID := map[string]BackingSource{}
+	for _, c := range custom {
+		customByID[c.ID] = c
+	}
+	var out []BackingSourceEntry
+	used := map[string]bool{}
+	for _, b := range BuiltinBackingSources() {
+		e := BackingSourceEntry{BackingSource: b, Enabled: enabled[b.ID]}
+		if c, ok := customByID[b.ID]; ok {
+			e.BackingSource, e.Custom = c, true
+			used[b.ID] = true
+		}
+		out = append(out, e)
+	}
+	for _, c := range custom {
+		if !used[c.ID] {
+			out = append(out, BackingSourceEntry{BackingSource: c, Enabled: enabled[c.ID], Custom: true})
 		}
 	}
 	return out
