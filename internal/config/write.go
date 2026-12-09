@@ -42,6 +42,15 @@ func updateRoot(file string, change func(*RootConfig) error) error {
 	return os.Rename(tmp, file)
 }
 
+func isBuiltinBackingSource(id string) bool {
+	for _, b := range BuiltinBackingSources() {
+		if b.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func knownBackingSource(root *RootConfig, id string) bool {
 	for _, b := range BuiltinBackingSources() {
 		if b.ID == id {
@@ -68,6 +77,9 @@ func SetBackingSourceEnabled(file, id string, enabled bool) error {
 			root.BackingSources = &BackingSourcesConfig{}
 		}
 		bs := root.BackingSources
+		if enabled && isBuiltinBackingSource(id) && slices.Contains(bs.Disabled, "*") {
+			return fmt.Errorf("cannot enable %s: backing_sources.disabled: [\"*\"] turns off every built-in app; edit it by hand in %s", id, file)
+		}
 		bs.Disabled = slices.DeleteFunc(bs.Disabled, func(d string) bool { return d == id })
 		if !enabled {
 			bs.Disabled = append(bs.Disabled, id)

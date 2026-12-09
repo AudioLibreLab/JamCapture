@@ -131,3 +131,20 @@ func TestAddInstrumentNamedBackingtrackRefused(t *testing.T) {
 		t.Fatalf("config no longer loads: %v", err)
 	}
 }
+
+// With disabled: ["*"], enabling a built-in app can't just drop its id: the
+// change is refused with what to edit by hand, instead of a false success.
+func TestEnableBuiltinUnderWildcardRefused(t *testing.T) {
+	path := writeConfig(t, v2Base+"backing_sources:\n  disabled: [\"*\"]\n")
+	err := SetBackingSourceEnabled(path, "chrome", true)
+	if err == nil || !strings.Contains(err.Error(), `disabled: ["*"]`) {
+		t.Fatalf("err = %v, want a refusal explaining the wildcard", err)
+	}
+	if got := enabledIDs(t, path); got != "" {
+		t.Fatalf("enabled = %q, want none (file unchanged)", got)
+	}
+	// Disabling under the wildcard stays a no-op success
+	if err := SetBackingSourceEnabled(path, "chrome", false); err != nil {
+		t.Fatalf("disable under wildcard: %v", err)
+	}
+}
