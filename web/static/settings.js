@@ -187,6 +187,7 @@
         const source = picked();
         $('source-name').value = source ? source.name : '';
         $('source-hint').textContent = source ? 'Recognised by ' + source.suggested_match : '';
+        $('source-hint').classList.remove('err');
         // A JACK client is usually an instrument (Carla), an app a backing source
         $('source-role').value = source && source.jack ? 'instrument' : 'backing';
         roleChanged();
@@ -213,6 +214,11 @@
         if (data) {
             showNote(name + ' added');
             await Promise.all([loadSources(), loadPlaying(), loadProfiles()]);
+            $('source-hint').textContent = name + ' added';
+        } else {
+            // The note is at the top of the page: say it next to Add too.
+            $('source-hint').textContent = $('note').textContent;
+            $('source-hint').classList.add('err');
         }
     }
 

@@ -76,7 +76,8 @@ function route(path, options) {
         return { success: true };
     }
     case '/api/sources/playing': return { success: true, sources: playing };
-    case '/api/sources/add': return { success: true };
+    case '/api/sources/add':
+        return scenario === 'add-source-refused' ? { success: false, error: 'channel "carla" already exists' } : { success: true };
     case '/api/config/globals':
         return { success: true, audio_player: 'xdg-open', recordings_directory: '~/rec', backingtracks_directory: '~/bt' };
     }
@@ -172,6 +173,12 @@ const html = id => $(id).innerHTML;
         if (/Chrome[^<]*<[^]*unverified[^]*Firefox/.test(h)) fail('verified app labelled unverified: ' + h);
         if (!/MyApp[^]*custom/.test(h)) fail('custom label missing: ' + h);
         if (!html('source-pick').includes('● Carla')) fail('running mark missing: ' + html('source-pick'));
+    } else if (scenario === 'add-source-refused') {
+        // The note is at the top of the page: the answer must show next to Add too.
+        clickId('add-source');
+        await flush();
+        if (!$('source-hint').textContent.includes('already exists')) fail('refusal not shown next to Add: ' + $('source-hint').textContent);
+        if (!$('source-hint').classList.contains('err')) fail('refusal not marked as an error');
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

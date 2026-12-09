@@ -273,6 +273,7 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"folders-shown",           // general settings
 		"add-source",              // a JACK app proposed as instrument
 		"add-source-none-playing", // nothing to add: hint, Add disabled
+		"add-source-refused",      // the refusal shows next to Add, not only at the top
 		"details-toggle",          // a click on a profile name shows or hides its channels
 		"escapes-names",           // quotes and < in names
 		"sources-error",           // a failed list shows the error, not "No backing source"
