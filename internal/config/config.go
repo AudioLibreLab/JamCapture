@@ -62,6 +62,8 @@ type Config struct {
 
 	// BackingSources are the apps that feed the backing track (enabled ones only)
 	BackingSources []BackingSource `mapstructure:"-" yaml:"-"`
+	// Profile is the name of the profile this config was loaded from
+	Profile string `mapstructure:"-" yaml:"-"`
 
 	// Internal field to track inheritance information for info command
 	Inheritance *InheritanceInfo `mapstructure:"-" yaml:"-"`
@@ -243,6 +245,7 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 		selectedConfig.Channels = append(selectedConfig.Channels, backing)
 	}
 	selectedConfig.BackingSources = rootConfig.EnabledBackingSources()
+	selectedConfig.Profile = configName
 
 	return selectedConfig, nil
 }

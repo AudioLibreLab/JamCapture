@@ -360,6 +360,7 @@
                 gap: 0.25rem;
             }
         }
+            .hidden { display: none; }
     </style>
 </head>
 <body>
@@ -403,6 +404,46 @@
             </div>
         </section>
 
+        <!-- Backing sources: apps recorded on the backing track when they play -->
+        <section id="backing-sources-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
+            <h3 style="margin-top:0;">🎵 Backing sources</h3>
+            <p style="color:var(--pico-muted-color);margin-bottom:0.75rem;">
+                Every ticked app that plays is recorded on the backing track. ● = playing now.
+            </p>
+            <div id="backing-sources-list"><p>🔄 Loading…</p></div>
+        </section>
+
+        <!-- Add an app the list doesn't know, or a software instrument -->
+        <section id="add-source-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
+            <h3 style="margin-top:0;">➕ Add a source</h3>
+            <p style="color:var(--pico-muted-color);margin-bottom:0.75rem;">
+                Start the app, then pick it below. <em>Backing</em>: recorded on the backing track.
+                <em>Instrument</em>: recorded on its own track (Carla playing your guitar).
+            </p>
+            <div class="form-grid">
+                <label>
+                    App playing now
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <select id="add-source-node" style="margin:0;flex:1;"></select>
+                        <button type="button" class="secondary" onclick="loadPlayingSources()" style="white-space:nowrap;">🔄</button>
+                    </div>
+                    <small id="add-source-hint" style="color:var(--pico-muted-color);"></small>
+                </label>
+                <label>
+                    Name
+                    <input type="text" id="add-source-name" style="margin:0;">
+                </label>
+            </div>
+            <fieldset>
+                <label><input type="radio" name="add-source-role" value="backing" checked> Backing</label>
+                <label><input type="radio" name="add-source-role" value="instrument"> Instrument</label>
+                <label id="add-source-profile-label" class="hidden">
+                    <input type="checkbox" id="add-source-profile" checked> Add to the current profile
+                </label>
+            </fieldset>
+            <button type="button" onclick="addSource()">Add</button>
+        </section>
+
         <!-- Controls -->
         <div class="config-controls">
             <div>
@@ -442,7 +483,121 @@
         document.addEventListener('DOMContentLoaded', function() {
             loadProfiles();
             loadGlobalSettings();
+            loadBackingSources();
+            loadPlayingSources();
+            document.querySelectorAll('input[name="add-source-role"]').forEach(radio =>
+                radio.addEventListener('change', updateAddSourceRole));
+            document.getElementById('add-source-node').addEventListener('change', updateAddSourceName);
         });
+
+        // ===== Backing sources =====
+
+        let playingSources = [];
+
+        function loadBackingSources() {
+            fetch('/api/backing-sources')
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) throw new Error(data.error || 'Cannot list backing sources');
+                    renderBackingSources(data.sources || []);
+                })
+                .catch(error => showError(error.message));
+        }
+
+        function renderBackingSources(sources) {
+            const list = document.getElementById('backing-sources-list');
+            list.replaceChildren();
+            sources.forEach(source => {
+                const label = document.createElement('label');
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.checked = source.enabled;
+                box.addEventListener('change', () => toggleBackingSource(source.id, box));
+                label.append(box, ' ', source.playing ? '● ' : '', source.name);
+                const note = document.createElement('small');
+                note.style.color = 'var(--pico-muted-color)';
+                note.textContent = source.custom ? '  custom' : (source.verified ? '' : '  unverified');
+                label.append(note);
+                list.append(label);
+            });
+        }
+
+        function toggleBackingSource(id, box) {
+            const body = new URLSearchParams({ id: id, enabled: box.checked ? 'true' : 'false' });
+            fetch('/api/backing-sources/toggle', { method: 'POST', body: body })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        box.checked = !box.checked;
+                        throw new Error(data.error || 'Change refused');
+                    }
+                })
+                .catch(error => showError(error.message));
+        }
+
+        function loadPlayingSources() {
+            fetch('/api/sources/playing')
+                .then(response => response.json())
+                .then(data => {
+                    playingSources = data.success ? (data.sources || []) : [];
+                    const select = document.getElementById('add-source-node');
+                    select.replaceChildren();
+                    if (playingSources.length === 0) {
+                        select.append(new Option('No app with audio — start it, then 🔄', ''));
+                    }
+                    playingSources.forEach((source, i) => {
+                        const known = source.known_as ? ` (already: ${source.known_as})` : '';
+                        select.append(new Option(`${source.running ? '● ' : ''}${source.name}${known}`, String(i)));
+                    });
+                    updateAddSourceName();
+                })
+                .catch(error => showError(error.message));
+        }
+
+        function selectedPlayingSource() {
+            const value = document.getElementById('add-source-node').value;
+            return value === '' ? null : playingSources[Number(value)];
+        }
+
+        function updateAddSourceName() {
+            const source = selectedPlayingSource();
+            document.getElementById('add-source-name').value = source ? source.name : '';
+            document.getElementById('add-source-hint').textContent = source ? `Recognised by ${source.suggested_match}` : '';
+            // A JACK client is usually an instrument (Carla), an app a backing source
+            const role = source && source.jack ? 'instrument' : 'backing';
+            document.querySelector(`input[name="add-source-role"][value="${role}"]`).checked = true;
+            updateAddSourceRole();
+        }
+
+        function updateAddSourceRole() {
+            const role = document.querySelector('input[name="add-source-role"]:checked').value;
+            document.getElementById('add-source-profile-label').classList.toggle('hidden', role !== 'instrument');
+        }
+
+        function addSource() {
+            const source = selectedPlayingSource();
+            if (!source) {
+                showError('Start the app, refresh the list and pick it.');
+                return;
+            }
+            const role = document.querySelector('input[name="add-source-role"]:checked').value;
+            const body = new URLSearchParams({
+                name: document.getElementById('add-source-name').value.trim() || source.name,
+                role: role,
+                match: source.suggested_match,
+                add_to_profile: role === 'instrument' && document.getElementById('add-source-profile').checked ? 'true' : 'false',
+            });
+            fetch('/api/sources/add', { method: 'POST', body: body })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) throw new Error(data.error || 'Cannot add the source');
+                    showSuccess(role === 'instrument' ? 'Instrument added' : 'Backing source added');
+                    loadBackingSources();
+                    loadPlayingSources();
+                    loadProfiles();
+                })
+                .catch(error => showError(error.message));
+        }
 
         // Load global settings
         function loadGlobalSettings() {

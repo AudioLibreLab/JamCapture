@@ -277,6 +277,10 @@ func (s *Server) Start() error {
 	// Audio player endpoints
 	mux.HandleFunc("/api/latest-recording", s.handleLatestRecording)
 	mux.HandleFunc("/api/takes-mode", s.handleTakesMode)
+	mux.HandleFunc("/api/backing-sources", s.handleBackingSources)
+	mux.HandleFunc("/api/backing-sources/toggle", s.handleBackingSourceToggle)
+	mux.HandleFunc("/api/sources/playing", s.handlePlayingSources)
+	mux.HandleFunc("/api/sources/add", s.handleAddSource)
 	mux.HandleFunc("/api/recording/", s.handleRecordingStream)
 	mux.HandleFunc("/api/set-local-file", s.handleSetLocalFile)
 	mux.HandleFunc("/api/get-local-file", s.handleGetLocalFile)

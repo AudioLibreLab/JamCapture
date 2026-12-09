@@ -61,6 +61,12 @@ type Service interface {
 
 	// Configuration operations
 	LoadProfile(profile string) error
+
+	// Backing sources and software instruments (Configuration tab)
+	ListBackingSources() ([]BackingSourceStatus, error)
+	SetBackingSourceEnabled(id string, enabled bool) error
+	ListPlayingSources() ([]PlayingSource, error)
+	AddSource(name, role, match, profile string) error
 	GetConfig() *config.Config
 
 	// Information operations
