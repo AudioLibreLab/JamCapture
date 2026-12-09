@@ -1,0 +1,427 @@
+[
+ {
+  "id": 40,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "WirePlumber [export]",
+    "application.process.binary": "wireplumber"
+   }
+  }
+ },
+ {
+  "id": 169,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "python3.14",
+    "application.process.binary": "python3.14",
+    "client.api": "jack"
+   }
+  }
+ },
+ {
+  "id": 49,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "Carla",
+    "node.description": "Carla",
+    "client.id": 169,
+    "object.serial": 11364
+   }
+  }
+ },
+ {
+  "id": 183,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 0,
+    "port.name": "audio-in1",
+    "port.alias": "Carla:audio-in1",
+    "port.direction": "in",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 124,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 1,
+    "port.name": "audio-in2",
+    "port.alias": "Carla:audio-in2",
+    "port.direction": "in",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 181,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 0,
+    "port.name": "audio-out1",
+    "port.alias": "Carla:audio-out1",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 182,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 1,
+    "port.name": "audio-out2",
+    "port.alias": "Carla:audio-out2",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 119,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 2,
+    "port.name": "events-in",
+    "port.alias": "Carla:events-in",
+    "port.direction": "in",
+    "format.dsp": "8 bit raw midi"
+   }
+  }
+ },
+ {
+  "id": 176,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 49,
+    "port.id": 2,
+    "port.name": "events-out",
+    "port.alias": "Carla:events-out",
+    "port.direction": "out",
+    "format.dsp": "8 bit raw midi"
+   }
+  }
+ },
+ {
+  "id": 208,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "Google Chrome",
+    "application.process.binary": "chrome",
+    "client.api": "pipewire-pulse"
+   }
+  }
+ },
+ {
+  "id": 216,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "Google Chrome",
+    "media.class": "Stream/Output/Audio",
+    "client.id": 208,
+    "application.name": "Google Chrome",
+    "application.process.binary": "chrome",
+    "object.serial": 18874
+   }
+  }
+ },
+ {
+  "id": 218,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 216,
+    "port.id": 0,
+    "port.name": "output_FL",
+    "port.alias": "Google Chrome:output_FL",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FL"
+   }
+  }
+ },
+ {
+  "id": 243,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 216,
+    "port.id": 1,
+    "port.name": "output_FR",
+    "port.alias": "Google Chrome:output_FR",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FR"
+   }
+  }
+ },
+ {
+  "id": 109,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_2i2_USB_SERIAL-00.Direct__Direct__source",
+    "node.description": "Scarlett 2i2 3rd Gen Direct Scarlett 2i2 USB",
+    "media.class": "Audio/Source",
+    "client.id": 40,
+    "device.id": 48,
+    "object.serial": 23818
+   }
+  }
+ },
+ {
+  "id": 122,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 109,
+    "port.id": 0,
+    "port.name": "capture_FL",
+    "port.alias": "Scarlett 2i2 USB:capture_FL",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FL"
+   }
+  }
+ },
+ {
+  "id": 237,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 109,
+    "port.id": 1,
+    "port.name": "capture_FR",
+    "port.alias": "Scarlett 2i2 USB:capture_FR",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FR"
+   }
+  }
+ },
+ {
+  "id": 204,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "PipeWire ALSA [java]",
+    "application.process.binary": "java",
+    "client.api": "alsa"
+   }
+  }
+ },
+ {
+  "id": 191,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "alsa_playback.java",
+    "node.description": "ALSA Playback [java]",
+    "media.class": "Stream/Output/Audio",
+    "client.id": 204,
+    "application.name": "PipeWire ALSA [java]",
+    "object.serial": 24764
+   }
+  }
+ },
+ {
+  "id": 199,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 191,
+    "port.id": 0,
+    "port.name": "output_FL",
+    "port.alias": "ALSA Playback [java]:output_FL",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FL"
+   }
+  }
+ },
+ {
+  "id": 126,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 191,
+    "port.id": 1,
+    "port.name": "output_FR",
+    "port.alias": "ALSA Playback [java]:output_FR",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio",
+    "audio.channel": "FR"
+   }
+  }
+ },
+ {
+  "id": 203,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "java",
+    "application.process.binary": "java",
+    "client.api": "jack"
+   }
+  }
+ },
+ {
+  "id": 202,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "fluidsynth",
+    "node.description": "fluidsynth",
+    "client.id": 203,
+    "object.serial": 24770
+   }
+  }
+ },
+ {
+  "id": 205,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 202,
+    "port.id": 0,
+    "port.name": "left",
+    "port.alias": "fluidsynth:left",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 180,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 202,
+    "port.id": 1,
+    "port.name": "right",
+    "port.alias": "fluidsynth:right",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 9001,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "jamcapture_rec",
+    "client.id": 9002
+   }
+  }
+ },
+ {
+  "id": 9002,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.process.binary": "chrome",
+    "client.api": "jack"
+   }
+  }
+ },
+ {
+  "id": 9003,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 9001,
+    "port.id": 0,
+    "port.name": "out_1",
+    "port.alias": "jamcapture_rec:out_1",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 9101,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "Google Chrome input",
+    "media.class": "Stream/Input/Audio",
+    "client.id": 208
+   }
+  }
+ },
+ {
+  "id": 9102,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 9101,
+    "port.id": 0,
+    "port.name": "monitor_FL",
+    "port.alias": "Google Chrome input:monitor_FL",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ },
+ {
+  "id": 9201,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "node.name": "Chromium",
+    "media.class": "Stream/Output/Audio",
+    "client.id": 9202
+   }
+  }
+ },
+ {
+  "id": 9202,
+  "type": "PipeWire:Interface:Client",
+  "info": {
+   "props": {
+    "application.name": "Chromium",
+    "application.process.binary": "breaktimer",
+    "client.api": "pipewire-pulse"
+   }
+  }
+ },
+ {
+  "id": 9203,
+  "type": "PipeWire:Interface:Port",
+  "info": {
+   "props": {
+    "node.id": 9201,
+    "port.id": 0,
+    "port.name": "output_FL",
+    "port.alias": "Chromium:output_FL",
+    "port.direction": "out",
+    "format.dsp": "32 bit float mono audio"
+   }
+  }
+ }
+]

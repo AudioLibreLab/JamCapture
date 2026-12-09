@@ -45,7 +45,7 @@ type BackingSettings struct {
 func BuiltinBackingSources() []BackingSource {
 	return []BackingSource{
 		{ID: "chrome", Name: "Chrome", Match: []string{"binary:chrome", "binary:google-chrome", "node:^Google Chrome"}, Verified: true},
-		{ID: "chromium", Name: "Chromium", Match: []string{"binary:chromium", "node:^Chromium"}},
+		{ID: "chromium", Name: "Chromium", Match: []string{"binary:chromium", "binary:chromium-browser"}}, // not by node name: Electron apps call theirs "Chromium"
 		{ID: "firefox", Name: "Firefox", Match: []string{"binary:firefox", "node:^Firefox"}},
 		{ID: "brave", Name: "Brave", Match: []string{"binary:brave", "node:^Brave"}},
 		{ID: "edge", Name: "Edge", Match: []string{"binary:msedge", "node:^Microsoft Edge"}},
