@@ -1,4 +1,4 @@
-// Settings page: profiles, backing sources, adding a source, general settings.
+// Settings page: profiles, backing sources, adding a source, folders.
 // Calls the same endpoints as the former Configuration page.
 (function () {
     'use strict';
@@ -221,18 +221,11 @@
     async function loadGlobals() {
         try {
             const data = await getJSON('/api/config/globals');
-            $('audio-player').value = data.audio_player || '';
             $('folders').innerHTML =
                 `<div class="row sub"><span>Recordings folder</span><code>${escapeHtml(data.recordings_directory)}</code></div>` +
                 `<div class="row sub"><span>Backing tracks folder</span><code>${escapeHtml(data.backingtracks_directory)}</code></div>`;
         } catch (e) {
             $('folders').innerHTML = '';
-        }
-    }
-
-    async function savePlayer() {
-        if (await postForm('/api/config/globals', { audio_player: $('audio-player').value.trim() })) {
-            showNote('Audio player saved');
         }
     }
 
@@ -258,9 +251,7 @@
             toggleSource(source.dataset.source, source);
             return;
         }
-        if (target.closest('#save-player')) {
-            savePlayer();
-        } else if (target.closest('#add-source')) {
+        if (target.closest('#add-source')) {
             addSource();
         } else if (target.closest('#refresh-playing')) {
             loadPlaying();

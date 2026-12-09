@@ -135,13 +135,8 @@ const html = id => $(id).innerHTML;
         if (!posts.includes('/api/backing-sources/toggle id=firefox&enabled=false')) fail('toggle not posted: ' + posts);
         if (/data-source="firefox"[^>]*checked/.test(html('sources'))) fail('firefox still ticked: ' + html('sources'));
         if (!/Chrome[^]*playing/.test(html('sources'))) fail('playing mark missing: ' + html('sources'));
-    } else if (scenario === 'save-audio-player') {
-        if ($('audio-player').value !== 'xdg-open') fail('audio player not loaded: ' + $('audio-player').value);
-        $('audio-player').value = 'vlc';
-        clickId('save-player');
-        await flush();
-        if (!posts.includes('/api/config/globals audio_player=vlc')) fail('save not posted: ' + posts);
-        if (!html('folders').includes('~/rec')) fail('folders not shown: ' + html('folders'));
+    } else if (scenario === 'folders-shown') {
+        if (!html('folders').includes('~/rec') || !html('folders').includes('~/bt')) fail('folders not shown: ' + html('folders'));
     } else if (scenario === 'add-source') {
         if ($('source-name').value !== 'Carla') fail('name not prefilled: ' + $('source-name').value);
         if ($('source-role').value !== 'instrument') fail('JACK app not proposed as instrument: ' + $('source-role').value);

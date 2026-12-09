@@ -242,6 +242,10 @@ func TestSettingsPageServed(t *testing.T) {
 			t.Errorf("Settings page still uses %q", banned)
 		}
 	}
+	// The audio player is only used by the tray icon and the CLI: set in the YAML file.
+	if strings.Contains(body, "audio-player") {
+		t.Error("Settings page still shows the audio player field")
+	}
 }
 
 func TestSettingsScriptServed(t *testing.T) {
@@ -266,7 +270,7 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"activate-refused",        // 409 during a session: error shown, ✓ stays
 		"profile-error",           // a broken profile does not break the page
 		"toggle-backing-source",   // on/off per app, playing mark
-		"save-audio-player",       // general settings
+		"folders-shown",           // general settings
 		"add-source",              // a JACK app proposed as instrument
 		"add-source-none-playing", // nothing to add: hint, Add disabled
 		"details-toggle",          // a click on a profile name shows or hides its channels

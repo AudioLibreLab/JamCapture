@@ -111,7 +111,8 @@ It shows up again on the Recordings page at the next reload. Rename a `-2` copy 
 - **Add a source**: start the app, pick it in the list, then choose **Backing** (recorded on
   the backing track) or **Instrument** (its own track, e.g. Carla; *Add to the current
   profile* is ticked by default).
-- **General**: the audio player used by `jamcapture play`, and the folders.
+- **Folders**: where recordings and backing tracks are kept. The audio player used by the
+  tray icon and `jamcapture play` is `globals.audio_player` in the YAML file.
 - Changes are refused while a session is READY or RECORDING.
 
 The same from the command line: `jamcapture config sources` and `jamcapture config
