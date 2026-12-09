@@ -2,10 +2,14 @@ package audio
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Signal lights: the recording FFmpeg measures each channel's level in a
@@ -76,4 +80,90 @@ var checkGraph = func(inputs, sampleRate int, filter string, maps []string) erro
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// signalWindow is how long a channel stays green after its last loud level.
+const signalWindow = time.Second
+
+// levelMeter reads the level files of a recording and tells which channels
+// have signal. poll runs in its own goroutine while status handlers call
+// signal, hence the lock.
+type levelMeter struct {
+	dir      string
+	channels []string // channel names, in input order (file i = channels[i])
+
+	mu        sync.Mutex
+	offset    []int64     // bytes of each file already read
+	pending   []string    // incomplete last line of each file
+	lastAbove []time.Time // last time each channel was above the threshold
+}
+
+func newLevelMeter(dir string, channels []string) *levelMeter {
+	n := len(channels)
+	return &levelMeter{dir: dir, channels: append([]string(nil), channels...),
+		offset: make([]int64, n), pending: make([]string, n), lastAbove: make([]time.Time, n)}
+}
+
+// poll reads what FFmpeg appended to each level file since the last poll and
+// records now for the channels with a level above the threshold. A file not
+// written yet is skipped: its channel stays grey.
+func (m *levelMeter) poll(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.channels {
+		data, err := readFrom(levelFile(m.dir, i), m.offset[i])
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		m.offset[i] += int64(len(data))
+		text := m.pending[i] + string(data)
+		cut := strings.LastIndexByte(text, '\n')
+		m.pending[i] = text[cut+1:]
+		for _, line := range strings.Split(text[:cut+1], "\n") {
+			if v, ok := lastLevel(line); ok && v > signalThresholdDB {
+				m.lastAbove[i] = now
+			}
+		}
+	}
+}
+
+// signal returns, per channel name, whether it had signal in the last
+// signalWindow.
+func (m *levelMeter) signal(now time.Time) map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]bool, len(m.channels))
+	for i, name := range m.channels {
+		out[name] = !m.lastAbove[i].IsZero() && now.Sub(m.lastAbove[i]) <= signalWindow
+	}
+	return out
+}
+
+func readFrom(path string, offset int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
+}
+
+// levelPollInterval is how often the level files are read while recording.
+const levelPollInterval = 250 * time.Millisecond
+
+// pollLevels reads the level files until stop is closed.
+func pollLevels(m *levelMeter, stop <-chan struct{}) {
+	ticker := time.NewTicker(levelPollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case now := <-ticker.C:
+			m.poll(now)
+		}
+	}
 }

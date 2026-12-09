@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
@@ -138,5 +139,74 @@ func TestRecordingArgsWithMeter(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("args miss %q: %s", want, joined)
 		}
+	}
+}
+
+func writeLevel(t *testing.T, dir string, i int, text string) {
+	t.Helper()
+	f, err := os.OpenFile(levelFile(dir, i), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSignalFromLevelLines(t *testing.T) {
+	dir := t.TempDir()
+	writeLevel(t, dir, 0, "frame:3    pts:14400   pts_time:0.3\nlavfi.astats.Overall.RMS_level=-23.5\n")
+	writeLevel(t, dir, 1, "frame:3    pts:14400   pts_time:0.3\nlavfi.astats.Overall.RMS_level=-inf\n")
+	m := newLevelMeter(dir, []string{"guitar", "mic"})
+	t0 := time.Now()
+	m.poll(t0)
+	if got := m.signal(t0.Add(500 * time.Millisecond)); !got["guitar"] || got["mic"] {
+		t.Fatalf("signal = %v, want guitar only", got)
+	}
+	if got := m.signal(t0.Add(1500 * time.Millisecond)); got["guitar"] {
+		t.Fatalf("signal after the window = %v, want grey", got)
+	}
+}
+
+func TestSignalUnknownChannelIsGrey(t *testing.T) {
+	m := newLevelMeter(t.TempDir(), []string{"guitar", "mic"})
+	m.poll(time.Now())
+	got := m.signal(time.Now())
+	if len(got) != 2 || got["guitar"] || got["mic"] {
+		t.Fatalf("signal = %v, want both channels grey", got)
+	}
+}
+
+func TestSignalReadsOnlyNewLines(t *testing.T) {
+	dir := t.TempDir()
+	writeLevel(t, dir, 0, "lavfi.astats.Overall.RMS_level=-20.0\n")
+	m := newLevelMeter(dir, []string{"guitar"})
+	t0 := time.Now()
+	m.poll(t0)
+	// Only silence since: the loud line already read must not count again
+	writeLevel(t, dir, 0, "lavfi.astats.Overall.RMS_level=-90.0\n")
+	m.poll(t0.Add(2 * time.Second))
+	if m.signal(t0.Add(2 * time.Second))["guitar"] {
+		t.Fatal("an old loud line was read again")
+	}
+	writeLevel(t, dir, 0, "lavfi.astats.Overall.RMS_level=-12.0\n")
+	m.poll(t0.Add(3 * time.Second))
+	if !m.signal(t0.Add(3 * time.Second))["guitar"] {
+		t.Fatal("the new loud line was not read")
+	}
+}
+
+// A line still being written (no newline yet) is read once complete.
+func TestSignalWaitsForCompleteLine(t *testing.T) {
+	dir := t.TempDir()
+	writeLevel(t, dir, 0, "lavfi.astats.Overall.RMS_level=-1")
+	m := newLevelMeter(dir, []string{"guitar"})
+	t0 := time.Now()
+	m.poll(t0)
+	writeLevel(t, dir, 0, "5.0\n")
+	m.poll(t0)
+	if !m.signal(t0)["guitar"] {
+		t.Fatal("the line split across two polls was lost")
 	}
 }

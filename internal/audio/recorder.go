@@ -23,6 +23,9 @@ type SessionInfo struct {
 	ChannelNames []string  `json:"channel_names"`
 	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
 	WaitingFor   []string  `json:"waiting_for"`  // instruments not found yet (READY)
+	// Signal tells, per channel name, whether sound came in during the last
+	// second (RECORDING only; nil when the signal lights are off)
+	Signal map[string]bool `json:"signal,omitempty"`
 }
 
 // Recorder defines the interface that all audio recorders must implement

@@ -29,8 +29,10 @@ type PipeWireRecorder struct {
 	links     linker                       // pw-link (tests inject)
 	// connectInstruments links the instruments (linkInstruments; tests inject)
 	connectInstruments func([]portLink)
-	// levelsDir holds the per-channel level files of the signal lights ("" when off)
+	// levelsDir holds the per-channel level files of the signal lights ("" when
+	// off) and meter reads them (nil when off); both guarded by mutex
 	levelsDir string
+	meter     *levelMeter
 
 	// channels are the session's channels: the profile's, with instruments
 	// recognised live resolved to their ports (guarded by mutex)
@@ -196,6 +198,14 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 
 	r.linkSession(enabledChannels, stop)
 
+	// Signal lights: read the levels FFmpeg writes until the recording stops
+	r.mutex.RLock()
+	meter := r.meter
+	r.mutex.RUnlock()
+	if meter != nil {
+		go pollLevels(meter, stop)
+	}
+
 	// Wait for recording to be stopped
 	<-stop
 }
@@ -304,6 +314,9 @@ func (r *PipeWireRecorder) GetStatus() (Status, *SessionInfo) {
 			ChannelNames: append([]string(nil), r.session.ChannelNames...),
 			BackingApps:  append([]string(nil), r.session.BackingApps...),
 			WaitingFor:   append([]string(nil), r.session.WaitingFor...),
+		}
+		if r.status == StatusRecording && r.meter != nil {
+			sessionCopy.Signal = r.meter.signal(time.Now())
 		}
 	}
 
@@ -415,6 +428,7 @@ func (r *PipeWireRecorder) removeLevelsDir() {
 		os.RemoveAll(r.levelsDir)
 		r.levelsDir = ""
 	}
+	r.meter = nil
 }
 
 // buildAndStartFFmpeg constructs and starts the FFmpeg command for PipeWire recording.
@@ -440,6 +454,14 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 
 	args, levelsDir := r.recordingArgs(channels, outputFile)
 	r.levelsDir = levelsDir
+	r.meter = nil
+	if levelsDir != "" {
+		names := make([]string, len(channels))
+		for i, ch := range channels {
+			names[i] = ch.Name
+		}
+		r.meter = newLevelMeter(levelsDir, names)
+	}
 
 	slog.Info("Starting PipeWire FFmpeg", "command", strings.Join(args, " "))
 
