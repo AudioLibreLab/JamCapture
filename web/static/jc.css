@@ -98,3 +98,18 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .row input[type="range"] { flex: 1; max-width: 60%; accent-color: var(--blue); }
 .row button.primary { font: inherit; color: #fff; background: var(--blue); border: none; border-radius: 8px;
                       padding: 6px 14px; cursor: pointer; }
+
+/* Settings page */
+.row .field { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+              border-radius: 8px; padding: 4px 8px; max-width: 60%; text-align: left; }
+.row code { font-size: 12px; }
+.row .ok { color: var(--green); }
+.row .err, .row.err { color: var(--red); }
+.row.detail-row { display: block; color: var(--muted); font-size: 13px; }
+.row button.primary:disabled { opacity: .4; cursor: default; }
+.chans { margin-bottom: 6px; }
+.chan summary { display: flex; gap: 12px; cursor: pointer; padding: 3px 0; }
+.chan .chan-name { color: var(--text); font-weight: 600; min-width: 7em; }
+.chan .chan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chan-info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 2px 0 8px 1.4em; }
+.chan-info .chan-full { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; }

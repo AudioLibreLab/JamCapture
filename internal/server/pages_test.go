@@ -59,6 +59,7 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"remix-opens-panel",       // one slider per MKV track
 		"remix-render",            // render posts the volumes, the new mix plays
 		"remix-needs-mkv",         // no remix without the MKV
+		"manage-link-scrolls",     // "manage ›" on the Record page lands on Backing tracks
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {
@@ -219,6 +220,121 @@ func TestRecordPageBehaviour(t *testing.T) {
 		}
 		if got := strings.TrimSpace(string(out)); got != "ok" {
 			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+func TestSettingsPageServed(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleConfigPage(rec, httptest.NewRequest(http.MethodGet, "/config", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	for _, want := range []string{"/static/settings.js", "/static/jc.css", `href="/config" class="on"`,
+		"docs/configuration.md#profiles", `target="_blank"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Settings page lacks %q", want)
+		}
+	}
+	for _, banned := range []string{"pico", "htmx", "cdn.", "unpkg"} {
+		if strings.Contains(strings.ToLower(body), banned) {
+			t.Errorf("Settings page still uses %q", banned)
+		}
+	}
+	// The audio player is only used by the tray icon and the CLI: set in the YAML file.
+	if strings.Contains(body, "audio-player") {
+		t.Error("Settings page still shows the audio player field")
+	}
+}
+
+func TestSettingsScriptServed(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleStaticAsset(rec, httptest.NewRequest(http.MethodGet, "/static/settings.js", nil))
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("settings.js: status %d, type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+// Settings page behaviour, run in node with a fake page and server
+// (testdata/settings_harness.js).
+func TestSettingsPageBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"profiles-listed",         // active first with ✓, channels shown
+		"activate-profile",        // posts the profile, ✓ moves
+		"activate-refused",        // 409 during a session: error shown, ✓ stays
+		"profile-error",           // a broken profile does not break the page
+		"toggle-backing-source",   // on/off per app, playing mark
+		"folders-shown",           // general settings
+		"add-source",              // a JACK app proposed as instrument
+		"add-source-none-playing", // nothing to add: hint, Add disabled
+		"add-source-refused",      // the refusal shows next to Add, not only at the top
+		"details-toggle",          // a click on a profile name shows or hides its channels
+		"channels-compact",        // short device names, no repeated defaults
+		"escapes-names",           // quotes and < in names
+		"sources-error",           // a failed list shows the error, not "No backing source"
+		"toggle-sends-box-state",  // a quick untick + re-tick saves what the box shows
+		"source-labels",           // unverified / custom labels, running mark
+	} {
+		out, err := exec.Command(node, "testdata/settings_harness.js", "../../web/static/settings.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+// Old bookmarks of the Mix page land on the Recordings page, where remix lives.
+func TestMixRedirectsToRecordings(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mix", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/recordings" {
+		t.Fatalf("/mix: status %d, Location %q; want 301 to /recordings", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestNoPageUsesACDN(t *testing.T) {
+	s := newTestServer(t)
+	mux := s.routes()
+	for _, page := range []string{"/", "/recordings", "/config"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, page, nil))
+		body := strings.ToLower(rec.Body.String())
+		for _, banned := range []string{"cdn.", "unpkg", "pico", "htmx"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s still uses %q", page, banned)
+			}
+		}
+	}
+}
+
+func TestThemeCSSGone(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleStaticAsset(rec, httptest.NewRequest(http.MethodGet, "/static/theme.css", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("/static/theme.css: status %d, want 404", rec.Code)
+	}
+}
+
+// Error text is red and a disabled button looks disabled.
+func TestStylesheetErrorAndDisabledStyles(t *testing.T) {
+	css, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{".row.err", ".row button.primary:disabled"} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("jc.css lacks %s", rule)
 		}
 	}
 }

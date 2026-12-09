@@ -276,15 +276,14 @@ func (s *Server) GetService() service.Service {
 	return s.service
 }
 
-// Start starts the web server
-func (s *Server) Start() error {
-	// Create a new ServeMux for this server instance
+// routes maps every page and API path to its handler.
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/config", s.handleConfigPage)
 	mux.HandleFunc("/recordings", s.handleRecordingsPage)
 	mux.HandleFunc("/static/", s.handleStaticAsset)
-	mux.HandleFunc("/mix", s.handleMixPage)
+	mux.Handle("/mix", http.RedirectHandler("/recordings", http.StatusMovedPermanently)) // remix lives there
 	mux.HandleFunc("/ready", s.handleStartReady)
 	mux.HandleFunc("/cancel", s.handleCancelReady)
 	mux.HandleFunc("/stop", s.handleStopRecording)
@@ -334,6 +333,12 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/mix/render", s.handleMixRender)
 	mux.HandleFunc("/api/mix/stream/", s.handleMixStream)
 	mux.HandleFunc("/api/mix/latest-mixed", s.handleLatestMixed)
+	return mux
+}
+
+// Start starts the web server
+func (s *Server) Start() error {
+	mux := s.routes()
 
 	// Get local IP address
 	localIP := getLocalIP()
@@ -398,10 +403,10 @@ func readWebPage(name string) ([]byte, error) {
 // staticAssetTypes lists the shared assets served under /static/ with their
 // content type; pages are served by their own routes.
 var staticAssetTypes = map[string]string{
-	"theme.css":     "text/css; charset=utf-8",
 	"jc.css":        "text/css; charset=utf-8",
 	"theme.js":      "text/javascript; charset=utf-8",
 	"record.js":     "text/javascript; charset=utf-8",
+	"settings.js":   "text/javascript; charset=utf-8",
 	"recordings.js": "text/javascript; charset=utf-8",
 }
 
@@ -454,41 +459,13 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 	htmlContent, err := readWebPage("static/index.html")
 	if err != nil {
-		slog.Warn("Falling back to the built-in page", "page", "index.html", "error", err)
-		// Fallback to inline HTML if file not found
-		htmlContent = []byte(getDefaultHTML())
+		http.Error(w, "Record page not found", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(htmlContent)
-}
-
-// getDefaultHTML provides a fallback HTML interface
-func getDefaultHTML() string {
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JamCapture</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-</head>
-<body>
-    <div class="container">
-        <h1>🎸 JamCapture</h1>
-        <p>Web UI loaded successfully! The HTML file could not be read from disk, but the server is working.</p>
-        <h2>API Endpoints:</h2>
-        <ul>
-            <li>POST /record - Start recording</li>
-            <li>POST /stop - Stop recording</li>
-            <li>GET /status - Get status</li>
-            <li>GET /config/profiles - List profiles</li>
-        </ul>
-    </div>
-</body>
-</html>`
 }
 
 // handleStartReady transitions to READY state (STANDBY -> READY)
@@ -917,34 +894,13 @@ func (s *Server) handleConfigPage(w http.ResponseWriter, r *http.Request) {
 
 	htmlContent, err := readWebPage("static/config.html")
 	if err != nil {
-		slog.Warn("Falling back to the built-in page", "page", "config.html", "error", err)
-		// Fallback to basic HTML if file not found
-		htmlContent = []byte(getDefaultConfigHTML())
+		http.Error(w, "Settings page not found", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(htmlContent)
-}
-
-// getDefaultConfigHTML provides a fallback configuration interface
-func getDefaultConfigHTML() string {
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JamCapture - Configuration</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-</head>
-<body>
-    <div class="container">
-        <h1>🎸 JamCapture - Configuration</h1>
-        <p>Config page loaded! The HTML file could not be read from disk, but the server is working.</p>
-        <a href="/">Back to main page</a>
-    </div>
-</body>
-</html>`
 }
 
 // handleSelectProfile handles profile selection
@@ -2863,45 +2819,6 @@ func (s *Server) sendErrorResponse(w http.ResponseWriter, statusCode int, errorM
 }
 
 // ===== MIX PAGE AND API HANDLERS =====
-
-// handleMixPage serves the mix interface page
-func (s *Server) handleMixPage(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	htmlContent, err := readWebPage("static/mix.html")
-	if err != nil {
-		slog.Warn("Falling back to the built-in page", "page", "mix.html", "error", err)
-		// Fallback to basic HTML if file not found
-		htmlContent = []byte(getDefaultMixHTML())
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(htmlContent)
-}
-
-// getDefaultMixHTML provides a fallback mix interface
-func getDefaultMixHTML() string {
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JamCapture - Mix</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-</head>
-<body>
-    <div class="container">
-        <h1>🎛️ JamCapture - Mix</h1>
-        <p>Mix page loaded! The HTML file could not be read from disk, but the server is working.</p>
-        <a href="/">Back to main page</a>
-    </div>
-</body>
-</html>`
-}
 
 // handleMixFiles returns the list of MKV files available for mixing
 func (s *Server) handleMixFiles(w http.ResponseWriter, r *http.Request) {

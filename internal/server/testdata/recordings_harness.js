@@ -110,8 +110,16 @@ const context = {
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
     localStorage: { getItem: () => null, setItem: () => {} },
     Audio: function () { return makeEl('probe', 'AUDIO'); },
+    location: { hash: scenario === 'manage-link-scrolls' ? '#backing' : '' },
 };
 context.window = context;
+let scrolledTo = null;
+document.getElementById('backing').scrollIntoView = () => {
+    // Only once both lists are in: earlier, the recordings push it down again.
+    if (!document.getElementById('list').innerHTML.includes('Blues') ||
+        !document.getElementById('backing-list').innerHTML.includes('A.wav')) scrolledTo = 'too early';
+    else if (scrolledTo === null) scrolledTo = 'backing';
+};
 
 function fail(msg) { console.log(msg); process.exit(0); }
 const list = () => document.getElementById('list').innerHTML;
@@ -194,6 +202,8 @@ const list = () => document.getElementById('list').innerHTML;
     } else if (scenario === 'remix-needs-mkv') {
         if (!list().includes('data-remix="Blues.mkv"')) fail('no remix for a song with its MKV');
         if (/data-remix="(Old[^"]*)?"/.test(list())) fail('remix offered for Old, which has no MKV');
+    } else if (scenario === 'manage-link-scrolls') {
+        if (scrolledTo !== 'backing') fail('Backing tracks not scrolled into view after loading: ' + scrolledTo);
     } else if (scenario === 'delete-stops-player') {
         clickOn('play', 'Blues.flac');
         await flush();
