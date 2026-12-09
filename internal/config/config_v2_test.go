@@ -211,3 +211,40 @@ func TestBackingSourceList(t *testing.T) {
 		t.Errorf("fluidsynth should be verified")
 	}
 }
+
+// A profile named "default" is an ordinary profile: the others inherit
+// nothing from it, and a live-matched instrument keeps its match.
+func TestDefaultProfileNotInherited(t *testing.T) {
+	yaml := v2Base + `  default:
+    channels: [{ref: 2i2_guitar}, {ref: carla}]
+    output: {format: wav}
+  carla:
+    channels: [{ref: carla}]
+    output: {format: flac}
+`
+	yaml = strings.Replace(yaml, "configs:\n", `    - id: carla
+      name: carla
+      type: software
+      match: ["jack:^Carla$"]
+      volume: 1
+configs:
+`, 1)
+	path := writeConfig(t, yaml)
+	cfg, err := LoadWithProfile(path, "carla")
+	if err != nil {
+		t.Fatalf("profile carla does not load next to a default profile: %v", err)
+	}
+	var names []string
+	for _, ch := range cfg.Channels {
+		names = append(names, ch.Name)
+		if ch.Name == "carla" && (len(ch.Match) == 0 || ch.Role != "instrument" || len(ch.Sources) > 0) {
+			t.Errorf("carla = match %v role %q sources %v, want its live match only", ch.Match, ch.Role, ch.Sources)
+		}
+	}
+	if got := strings.Join(names, ","); got != "carla,"+BackingTrackName {
+		t.Errorf("channels = %s, want carla,%s (nothing from default)", got, BackingTrackName)
+	}
+	if cfg.Output.Format != "flac" {
+		t.Errorf("format = %s, want flac", cfg.Output.Format)
+	}
+}
