@@ -25,15 +25,25 @@ it to the same Wi-Fi and open the `local_url` address.
 
 ## Record
 
-1. **Pick a profile** (your audio interface, e.g. `2i2`) and **name your song**.
+The **Record** page (`/`) holds everything for a jam on one screen.
+
+1. **Pick a profile** (your audio interface, e.g. `2i2`, at the bottom of the page) and
+   **name your song**. Left as **Jam**, the file gets the date and time
+   (`Jam_20261209_195837`), so takes never overwrite each other.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
    recording as soon as it appears. Press the button again in READY to cancel.
    The backing track never makes it wait: every known app that plays (browser, Spotify,
    VLC…) is linked to the `backingtrack` track as soon as it sounds, and the session panel
-   shows it ("Backing: ● chrome").
+   shows it ("Backing: Chrome playing").
+   With the **Backing track** switch on, REC also starts the selected track: it plays muted
+   until the recording runs, then restarts from the top after 2 seconds.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
+
+One light per track shows its state: grey, input not found (interface unplugged, no
+backing app playing); blue, input found; green, sound coming in (while recording). A track
+that stays blue while you play: check the cable, the gain or the app volume.
 
 Each recording is a multi-track `<song>.mkv` (one track per channel) plus the mixed
 `<song>.flac`, in `~/Audio/JamCapture/Recordings/`. A name already used gets a suffix
@@ -41,7 +51,7 @@ Each recording is a multi-track `<song>.mkv` (one track per channel) plus the mi
 
 ## Auto takes
 
-For several songs in one session: turn on **Auto takes** (right of REC) before pressing REC.
+For several songs in one session: turn on **Auto takes** before pressing REC.
 At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 `<song>-take02.mkv`…, and each take is mixed.
 
@@ -57,9 +67,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 
 ## Listen and manage
 
-- **Latest recording(s)** tab: the mix of the last session, or every take of an auto takes
+- **Record** page, *Latest takes*: the last session's mix, or every take of an auto takes
   session.
-- **All recordings**: search, sort, play, download or delete your recordings.
+- **Recordings** page (`/recordings`), *All recordings*: search, sort, play, download or delete your recordings.
 - **Backing tracks**: upload audio files and play them along while you record.
 - **🎛️ Mix** page: mix a recording again with other settings.
 - **Audio Sources Status** and **Configuration Details** (bottom of the page): which

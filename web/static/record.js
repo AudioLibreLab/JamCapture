@@ -110,7 +110,13 @@
 
     // ===== status =====
 
+    let statusInFlight = false; // a slow answer must not pile up requests
+
     async function pollStatus() {
+        if (statusInFlight) {
+            return;
+        }
+        statusInFlight = true;
         try {
             const data = await getJSON('/status');
             const previous = status;
@@ -147,6 +153,8 @@
             render();
         } catch (e) {
             // Server restarting: keep the last state, try again next tick.
+        } finally {
+            statusInFlight = false;
         }
     }
 
@@ -191,9 +199,10 @@
             song.value = songLabel(suggestedSong);
         }
 
-        // Nothing to change mid-take: profile and latest takes go away,
+        // Nothing to change mid-take: profile, backing choice and latest takes go away,
         // the backing apps playing take their place.
         $('profile-group').classList.toggle('hidden', active);
+        $('backing-group').classList.toggle('hidden', active);
         $('latest-group').classList.toggle('hidden', active);
         $('apps-group').classList.toggle('hidden', status !== 'RECORDING');
         $('backing-now').classList.toggle('hidden', status === 'RECORDING');
@@ -368,6 +377,8 @@
                 }
                 player.currentTime = 0;
                 player.volume = backingRun.volume;
+                // The track may have ended or been paused while waiting in READY.
+                player.play().catch(e => showError('Could not play the backing track: ' + e.message));
                 renderPlayButtons();
             }, BACKING_COUNTDOWN_MS);
         } else if (backingRun.active && (current === 'STANDBY' || current === 'ERROR')) {
