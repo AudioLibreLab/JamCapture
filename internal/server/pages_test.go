@@ -338,3 +338,53 @@ func TestStylesheetErrorAndDisabledStyles(t *testing.T) {
 		}
 	}
 }
+
+// Music styles (issue #16): a second switch next to the theme one.
+func TestStyleSwitch(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"style-default", // classic: no data-style
+		"style-cycles",  // classic -> jazzy -> funky -> classic, remembered
+		"style-saved",   // a saved style applies at load
+	} {
+		out, err := exec.Command(node, "testdata/theme_harness.js", "../../web/static/theme.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+// Each style sets its colours in light and dark, and leaves red (REC) and
+// green (sound) alone.
+func TestStylesInStylesheet(t *testing.T) {
+	data, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(data)
+	for _, style := range []string{"jazzy", "funky"} {
+		light := `:root[data-style="` + style + `"] {`
+		dark := `:root[data-style="` + style + `"][data-theme="dark"]`
+		auto := `:root[data-style="` + style + `"]:not([data-theme])`
+		for _, sel := range []string{light, dark, auto} {
+			i := strings.Index(css, sel)
+			if i < 0 {
+				t.Errorf("jc.css lacks %s", sel)
+				continue
+			}
+			block := css[i : i+strings.Index(css[i:], "}")]
+			if strings.Contains(block, "--red") || strings.Contains(block, "--green") {
+				t.Errorf("%s changes --red or --green", sel)
+			}
+		}
+	}
+	if !strings.Contains(css, "font-family: var(--font)") && !strings.Contains(css, "var(--font)") {
+		t.Error("body font is not a token (--font)")
+	}
+}

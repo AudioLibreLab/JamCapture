@@ -1,4 +1,4 @@
-// JamCapture theme switch. Loaded in <head> so the saved theme applies
+// JamCapture theme (light/dark) and music style switches. Loaded in <head> so the saved theme applies
 // before the page paints. "auto" follows the browser preference.
 (function () {
     const KEY = 'jamcapture-theme';
@@ -34,6 +34,31 @@
     let mode = load();
     apply(mode);
 
+    // Music style (issue #16): classic is the default and sets no attribute.
+    const STYLE_KEY = 'jamcapture-style';
+    const STYLES = ['classic', 'jazzy', 'funky'];
+    const STYLE_LABELS = { classic: 'Classic', jazzy: 'Jazzy', funky: 'Funky' };
+
+    function loadStyle() {
+        try {
+            const style = localStorage.getItem(STYLE_KEY);
+            return STYLES.includes(style) ? style : 'classic';
+        } catch (e) {
+            return 'classic';
+        }
+    }
+
+    function applyStyle(name) {
+        if (name === 'classic') {
+            document.documentElement.removeAttribute('data-style');
+        } else {
+            document.documentElement.setAttribute('data-style', name);
+        }
+    }
+
+    let style = loadStyle();
+    applyStyle(style);
+
     function addToggle() {
         const header = document.querySelector('.nav-header');
         if (!header || header.querySelector('.theme-toggle')) {
@@ -54,6 +79,27 @@
             render();
         });
         render();
+
+        const styleButton = document.createElement('button');
+        styleButton.type = 'button';
+        styleButton.className = 'style-toggle';
+        const renderStyle = () => {
+            styleButton.textContent = '♪ ' + STYLE_LABELS[style];
+            styleButton.title = 'Style: ' + STYLE_LABELS[style];
+            styleButton.setAttribute('aria-label', 'Style: ' + STYLE_LABELS[style]);
+        };
+        styleButton.addEventListener('click', () => {
+            style = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length];
+            try {
+                localStorage.setItem(STYLE_KEY, style);
+            } catch (e) {
+                // Private browsing: the choice lasts for this page only.
+            }
+            applyStyle(style);
+            renderStyle();
+        });
+        renderStyle();
+        header.appendChild(styleButton);
         header.appendChild(button);
     }
 
