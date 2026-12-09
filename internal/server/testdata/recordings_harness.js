@@ -42,7 +42,8 @@ player.load = () => {};
 
 // A click on an element carrying data-<key>=<value>.
 function clickOn(key, value) {
-    const el = { dataset: { [key]: value } };
+    // data-trash-backing -> dataset.trashBacking, as a browser does
+    const el = { dataset: { [key.replace(/-(\w)/g, (_, c) => c.toUpperCase())]: value } };
     const target = { closest: sel => (sel === `[data-${key}]` ? el : null) };
     document.on_click({ target, preventDefault() {} });
 }
@@ -50,6 +51,10 @@ function clickOn(key, value) {
 // ----- fake server -----
 let recordings = [];
 const posts = [];
+let backing = [
+    { name: 'A.wav', is_selected: true, stream_url: '/api/backingtracks/stream/A.wav' },
+    { name: 'B.mp3', is_selected: false, stream_url: '/api/backingtracks/stream/B.mp3' },
+];
 function song(name, minute, extra) {
     return Object.assign({ name, mixed: name + '.flac', mkv: name + '.mkv',
         mod_time: `2026-12-09T20:${String(minute).padStart(2, '0')}:00Z` }, extra || {});
@@ -64,11 +69,32 @@ function fetch(url, options) {
         posts.push(name);
         recordings = recordings.filter(r => r.name !== name);
         body = { success: true, files: [`/music/out/.trash/${name}.flac`] };
+    } else if (url === '/api/backingtracks') {
+        body = { backingtracks: backing };
+    } else if (url === '/api/backingtracks/select') {
+        const name = JSON.parse(options.body).name;
+        posts.push('select ' + name);
+        backing.forEach(b => { b.is_selected = b.name === name; });
+        body = { success: true };
+    } else if (url === '/api/backingtracks/trash') {
+        const name = JSON.parse(options.body).name;
+        posts.push('trash ' + name);
+        backing = backing.filter(b => b.name !== name);
+        body = { success: true, files: [`/music/bt/.trash/${name}`] };
+    } else if (url === '/api/backingtracks/convert') {
+        const name = JSON.parse(options.body).recording_name;
+        posts.push('convert ' + name);
+        backing.push({ name, is_selected: false, stream_url: '/api/backingtracks/stream/' + name });
+        body = { success: true, message: 'converted' };
+    } else if (url === '/api/upload-local-file') {
+        posts.push('upload ' + options.body.get('audio_file').name);
+        body = { success: true, file_name: 'mine.mp3' };
     }
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 }
 
 const context = {
+    FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     document, fetch, console, JSON, Promise, Object, Array, String, Math, Date, isFinite, encodeURIComponent,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -108,6 +134,32 @@ const list = () => document.getElementById('list').innerHTML;
         if (!document.getElementById('search-row').classList.contains('hidden')) fail('search shown for 10 songs');
     } else if (scenario === 'search-shown-for-11') {
         if (document.getElementById('search-row').classList.contains('hidden')) fail('search hidden for 11 songs');
+    } else if (scenario === 'backing-list-select') {
+        const html = () => document.getElementById('backing-list').innerHTML;
+        if (!html().includes('A.wav') || !html().includes('B.mp3')) fail('backing tracks not listed: ' + html());
+        if (!/A\.wav[^]*✓/.test(html()) || /B\.mp3[^]*✓/.test(html())) fail('✓ not on A.wav only: ' + html());
+        clickOn('select', 'B.mp3');
+        await flush();
+        if (!posts.includes('select B.mp3')) fail('select not posted: ' + posts);
+        if (!/B\.mp3[^]*✓/.test(html())) fail('✓ not moved to B.mp3: ' + html());
+    } else if (scenario === 'backing-delete-to-trash') {
+        clickOn('trash-backing', 'B.mp3');
+        await flush();
+        if (!posts.includes('trash B.mp3')) fail('trash not posted: ' + posts);
+        if (document.getElementById('backing-list').innerHTML.includes('B.mp3')) fail('B.mp3 still listed');
+        if (!document.getElementById('note').textContent.includes('/music/bt/.trash')) fail('note does not say where it went');
+    } else if (scenario === 'convert-recording') {
+        clickOn('convert', 'Blues.flac');
+        await flush();
+        if (!posts.includes('convert Blues.flac')) fail('convert not posted: ' + posts);
+        if (!document.getElementById('backing-list').innerHTML.includes('Blues.flac')) fail('library not refreshed');
+    } else if (scenario === 'play-local-file') {
+        const input = document.getElementById('local-file');
+        input.files = [{ name: 'mine.mp3' }];
+        input.fire('change', { target: input });
+        await flush();
+        if (!posts.includes('upload mine.mp3')) fail('upload not posted: ' + posts);
+        if (!player.src.includes('/api/backingtrack/mine.mp3') || player.paused) fail('uploaded file not playing: ' + player.src);
     } else if (scenario === 'delete-stops-player') {
         clickOn('play', 'Blues.flac');
         await flush();

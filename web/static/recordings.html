@@ -27,6 +27,15 @@
     </div>
     <div class="note flash hidden" id="note"></div>
     <div id="list"><div class="group"><div class="row sub">Loading…</div></div></div>
+
+    <div class="label" id="backing">Backing tracks</div>
+    <div class="group">
+        <div id="backing-list"><div class="row sub">Loading…</div></div>
+        <div class="row">
+            <label for="local-file" class="small">Play a file from this computer</label>
+            <input type="file" id="local-file" accept="audio/*" aria-label="Play a file from this computer">
+        </div>
+    </div>
 </div>
 <audio id="player" preload="none"></audio>
 <script src="/static/recordings.js"></script>

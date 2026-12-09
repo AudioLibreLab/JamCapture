@@ -10,6 +10,7 @@
     const player = $('player');
 
     let recordings = [];
+    let backingTracks = [];
     let playing = null; // file played by the page player
     let noteTimer = null;
 
@@ -81,9 +82,12 @@
         const download = file
             ? `<a href="/api/files/download/${encodeURIComponent(file)}" download>download</a>`
             : '';
+        const convert = r.mixed
+            ? `<a data-convert="${escapeHtml(r.mixed)}" title="Copy the mix to the backing tracks">use as backing</a>`
+            : '';
         return `<div class="row${sub ? ' sub' : ''}"><span>${play}<span>${escapeHtml(label)}</span>` +
             (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + '</span>' +
-            `<span class="acts">${download}` +
+            `<span class="acts">${download}${convert}` +
             `<a class="del" data-delete="${escapeHtml(r.name)}" title="Move to the trash">delete</a></span></div>`;
     }
 
@@ -107,12 +111,13 @@
 
     // ===== actions =====
 
-    function togglePlay(file) {
+    // Plays a recording (by file name) or, with url, any other source.
+    function togglePlay(file, url) {
         if (playing === file && !player.paused) {
             player.pause();
         } else {
             if (playing !== file) {
-                player.src = '/api/recording/' + encodeURIComponent(file);
+                player.src = url || '/api/recording/' + encodeURIComponent(file);
                 playing = file;
             }
             player.play().catch(e => showNote('Could not play: ' + e.message));
@@ -163,11 +168,108 @@
         }
     }
 
+    // ===== backing tracks =====
+
+    async function postJSON(url, body) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Request failed');
+            }
+            return data;
+        } catch (e) {
+            showNote(e.message);
+            return null;
+        }
+    }
+
+    async function loadBacking() {
+        try {
+            const response = await fetch('/api/backingtracks', { cache: 'no-store' });
+            const data = await response.json();
+            backingTracks = data.backingtracks || [];
+        } catch (e) {
+            backingTracks = [];
+        }
+        renderBacking();
+    }
+
+    function renderBacking() {
+        $('backing-list').innerHTML = backingTracks.length
+            ? backingTracks.map(bt => `<div class="row sub"><span><button type="button" class="play" ` +
+                `data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> ` +
+                `<a data-select="${escapeHtml(bt.name)}" title="Play it with REC">${escapeHtml(bt.name)}</a>` +
+                `${bt.is_selected ? ' ✓' : ''}</span>` +
+                `<span class="acts"><a class="del" data-trash-backing="${escapeHtml(bt.name)}" title="Move to the trash">delete</a></span></div>`).join('')
+            : '<div class="row sub">No backing track yet: use a recording, or add files to the backing tracks folder</div>';
+        renderPlayButtons();
+    }
+
+    async function trashBacking(name) {
+        if (playing === 'bt:' + name) {
+            stopPlayer();
+        }
+        const data = await postJSON('/api/backingtracks/trash', { name });
+        if (data) {
+            const first = (data.files || [])[0] || '';
+            const folder = first.slice(0, first.lastIndexOf('/'));
+            showNote(`Moved ${name} to the trash${folder ? ' (' + folder + ')' : ''}`);
+            await loadBacking();
+        }
+    }
+
+    async function convertRecording(file) {
+        const data = await postJSON('/api/backingtracks/convert', { recording_name: file });
+        if (data) {
+            showNote(`${file} added to the backing tracks`);
+            await loadBacking();
+        }
+    }
+
+    // Plays a file from this computer: uploaded to the server's temp folder.
+    async function playLocalFile(file) {
+        const form = new FormData();
+        form.append('audio_file', file);
+        try {
+            const response = await fetch('/api/upload-local-file', { method: 'POST', body: form });
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Upload failed');
+            }
+            togglePlay('local:' + data.file_name, '/api/backingtrack/' + encodeURIComponent(data.file_name));
+        } catch (e) {
+            showNote('Could not play the file: ' + e.message);
+        }
+    }
+
     function onClick(event) {
         const target = event.target;
         const play = target.closest('[data-play]');
         if (play) {
-            togglePlay(play.dataset.play);
+            togglePlay(play.dataset.play, play.dataset.url);
+            return;
+        }
+        const select = target.closest('[data-select]');
+        if (select) {
+            event.preventDefault();
+            postJSON('/api/backingtracks/select', { name: select.dataset.select }).then(loadBacking);
+            return;
+        }
+        const trash = target.closest('[data-trash-backing]');
+        if (trash) {
+            event.preventDefault();
+            trashBacking(trash.dataset.trashBacking);
+            return;
+        }
+        const convert = target.closest('[data-convert]');
+        if (convert) {
+            event.preventDefault();
+            convertRecording(convert.dataset.convert);
             return;
         }
         const del = target.closest('[data-delete]');
@@ -181,8 +283,15 @@
         document.addEventListener('click', onClick);
         $('search').addEventListener('input', render);
         $('sort').addEventListener('change', render);
+        $('local-file').addEventListener('change', e => {
+            const file = e.target.files && e.target.files[0];
+            if (file) {
+                playLocalFile(file);
+            }
+        });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
         load();
+        loadBacking();
     }
 
     init();

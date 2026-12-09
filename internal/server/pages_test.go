@@ -51,7 +51,11 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-to-trash",      // no dialog, row gone, the note says where
 		"search-hidden-for-10", // search only past 10 songs
 		"search-shown-for-11",
-		"delete-stops-player", // no player left on a deleted file
+		"delete-stops-player",     // no player left on a deleted file
+		"backing-list-select",     // the library, ✓ on the selected track
+		"backing-delete-to-trash", // backing tracks go to the trash too
+		"convert-recording",       // use a recording as a backing track
+		"play-local-file",         // play a file from this computer
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {
