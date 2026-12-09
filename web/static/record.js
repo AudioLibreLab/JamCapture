@@ -87,6 +87,12 @@
         render();
     }
 
+    // The server dates the default name (Jam -> Jam_20261209_195837) to keep
+    // files apart; the song field shows it without the date.
+    function songLabel(name) {
+        return (name || '').replace(/_\d{8}_\d{6}$/, '');
+    }
+
     // Same rule as the server: letters, digits, space, - and _, 100 at most.
     function songNameError(name) {
         if (!name) {
@@ -173,9 +179,9 @@
         const song = $('song');
         song.disabled = active;
         if (active && session && session.song_name) {
-            song.value = session.song_name;
+            song.value = songLabel(session.song_name);
         } else if (!active && !songEdited && document.activeElement !== song && suggestedSong) {
-            song.value = suggestedSong;
+            song.value = songLabel(suggestedSong);
         }
 
         // Nothing to change mid-take: profile and latest takes go away,
@@ -272,7 +278,7 @@
         }
         // The server renames the take when the name is already on disk.
         if (data.song) {
-            song.value = data.song;
+            song.value = songLabel(data.song);
         }
         songEdited = false;
     }

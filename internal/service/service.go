@@ -22,9 +22,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// GenerateDefaultSongName returns a unique song name based on the current time.
+// defaultSongName is the name suggested when the musician types none.
+const defaultSongName = "Jam"
+
+// GenerateDefaultSongName returns the suggested song name. StartReady adds
+// the date and time to it, so the file name stays unique.
 func GenerateDefaultSongName() string {
-	return "MySong_" + time.Now().Format("20060102_150405")
+	return defaultSongName
 }
 
 // Service represents the core JamCapture service interface
@@ -291,6 +295,9 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 		return "", err
 	}
 
+	if songName == defaultSongName {
+		songName += "_" + time.Now().Format("20060102_150405")
+	}
 	effectiveName := s.uniqueSongName(songName)
 
 	s.lifecycleMu.Lock()
