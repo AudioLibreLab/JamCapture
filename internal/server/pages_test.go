@@ -10,13 +10,63 @@ import (
 	"testing"
 )
 
-// The former main page, with its player, lives on at /recordings.
+// The Recordings page: songs and takes, on the style C stylesheet.
 func TestRecordingsPageServed(t *testing.T) {
 	s := newTestServer(t)
 	w := httptest.NewRecorder()
 	s.handleRecordingsPage(w, httptest.NewRequest(http.MethodGet, "/recordings", nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Backingtracks") {
-		t.Fatalf("GET /recordings = %d, body without the player tabs", w.Code)
+	body := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /recordings = %d", w.Code)
+	}
+	for _, want := range []string{`id="list"`, `id="search-row"`, `id="note"`, "jc.css", "recordings.js",
+		`<a href="/recordings" class="on">Recordings</a>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Recordings page lacks %s", want)
+		}
+	}
+	if strings.Contains(body, "pico") {
+		t.Error("Recordings page still loads Pico CSS")
+	}
+}
+
+func TestRecordingsScriptServed(t *testing.T) {
+	s := newTestServer(t)
+	w := httptest.NewRecorder()
+	s.handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/recordings.js", nil))
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("GET /static/recordings.js = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+}
+
+// Recordings page behaviour, run in node with a fake page and server
+// (testdata/recordings_harness.js).
+func TestRecordingsPageBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"list-newest-first",    // songs newest first, takes under their song
+		"delete-to-trash",      // no dialog, row gone, the note says where
+		"search-hidden-for-10", // search only past 10 songs
+		"search-shown-for-11",
+		"delete-stops-player",     // no player left on a deleted file
+		"backing-list-select",     // the library, ✓ on the selected track
+		"backing-delete-to-trash", // backing tracks go to the trash too
+		"convert-recording",       // use a recording as a backing track
+		"play-local-file",         // play a file from this computer
+		"remix-opens-panel",       // one slider per MKV track
+		"remix-render",            // render posts the volumes, the new mix plays
+		"remix-needs-mkv",         // no remix without the MKV
+	} {
+		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
 	}
 }
 

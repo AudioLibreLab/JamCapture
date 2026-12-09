@@ -95,8 +95,12 @@ func TestConvertRecordingToBackingtrack(t *testing.T) {
 	if _, err := os.Stat(destPath); err != nil {
 		t.Errorf("expected converted file at %s: %v", destPath, err)
 	}
-	if _, err := os.Stat(recordingPath); !os.IsNotExist(err) {
-		t.Errorf("expected source recording to be moved away, stat err: %v", err)
+	// A copy: the song keeps its mix.
+	if data, err := os.ReadFile(recordingPath); err != nil || string(data) != "data" {
+		t.Errorf("source recording should stay: %q, %v", data, err)
+	}
+	if data, _ := os.ReadFile(destPath); string(data) != "data" {
+		t.Errorf("backing track content = %q, want the recording's", data)
 	}
 
 	// .mkv is not a "supported" backing track extension, so it won't show up

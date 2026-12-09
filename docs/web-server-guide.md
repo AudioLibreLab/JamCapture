@@ -69,13 +69,37 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 
 - **Record** page, *Latest takes*: the last session's mix, or every take of an auto takes
   session.
-- **Recordings** page (`/recordings`), *All recordings*: search, sort, play, download or delete your recordings.
-- **Backing tracks**: upload audio files and play them along while you record.
-- **🎛️ Mix** page: mix a recording again with other settings.
-- **Audio Sources Status** and **Configuration Details** (bottom of the page): which
-  sources are present, and the resolved settings of the active profile.
+- **Recordings** page (`/recordings`): every song, newest first, with its takes under it.
+  Per row: ▶ play, **download**, **remix**, **use as backing** (copies the mix to the
+  backing tracks and selects it for REC) and **delete**. Search and sort show up past 10 songs.
+- **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
+  **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
+  not offered for a take whose MKV was removed.
+- **Backing tracks** (bottom of the Recordings page, or *manage ›* on the Record page): play
+  a track, click its name to have REC start it (✓), delete it, or play a file from this
+  computer.
 
 Profiles and channels are described in [configuration.md](configuration.md).
+
+### Deleted recordings: the trash
+
+**delete** moves a song (its mix, its multitrack MKV and its takes), a single take or a
+backing track to a `.trash` folder next to it, with no question asked:
+`~/Audio/JamCapture/Recordings/.trash/` for recordings, `.trash/` inside the backing tracks
+folder for backing tracks. Files stay there 30 days after they were deleted, then go at the
+next delete. A file deleted twice under the same name keeps both versions (`Blues.flac`,
+`Blues-2.flac`).
+
+There is no restore button. To get a recording back, move its files out of the trash
+folder, for example:
+
+```bash
+cd ~/Audio/JamCapture/Recordings
+mv .trash/Blues.mkv .trash/Blues.flac .
+```
+
+It shows up again on the Recordings page at the next reload. Rename a `-2` copy back
+(`Blues-2.flac` → `Blues.flac`) if you restore it.
 
 ## Configuration tab
 
