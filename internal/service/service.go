@@ -87,6 +87,8 @@ type Service interface {
 	// MKV mixing operations
 	ListMKVFiles() ([]MKVFileInfo, error)
 	ListRecordings() ([]Recording, error)
+	TrashRecording(name string) ([]string, error)
+	TrashBackingtrack(name string) (string, error)
 	AnalyzeMKVFile(filename string) (*MKVAnalysis, error)
 	MixWithTrackVolumes(filename string, trackVolumes map[string]float64) error
 	MixWithTrackAndGlobalVolumes(filename string, trackVolumes map[string]float64, globalVolume float64) error

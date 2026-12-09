@@ -1,6 +1,8 @@
 package service
 
 import (
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -108,4 +110,94 @@ func (s *JamCaptureService) ListRecordings() ([]Recording, error) {
 		files[e.Name()] = info.ModTime()
 	}
 	return GroupRecordings(files), nil
+}
+
+// trashDir is the folder, next to the files, where deleted ones go. Nothing
+// is purged automatically: the user empties it by hand.
+const trashDir = ".trash"
+
+// checkTrashName refuses names that could reach outside their directory.
+func checkTrashName(name string) error {
+	if name == "" || name == trashDir || name == "." {
+		return fmt.Errorf("invalid name: %q", name)
+	}
+	return validateSafeFilename(name)
+}
+
+// moveToTrash moves dir/file to dir/.trash, adding "-2", "-3"... before the
+// extension when the trash already holds that name, and returns the path.
+func moveToTrash(dir, file string) (string, error) {
+	trash := filepath.Join(dir, trashDir)
+	if err := os.MkdirAll(trash, 0755); err != nil {
+		return "", err
+	}
+	ext := filepath.Ext(file)
+	base := strings.TrimSuffix(file, ext)
+	dest := filepath.Join(trash, file)
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(dest); os.IsNotExist(err) {
+			break
+		}
+		dest = filepath.Join(trash, fmt.Sprintf("%s-%d%s", base, n, ext))
+	}
+	if err := os.Rename(filepath.Join(dir, file), dest); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+// TrashRecording moves a song (its mix, its MKV and every take split from
+// it) or a single take to the trash, and returns the trashed paths.
+func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
+	if err := checkTrashName(name); err != nil {
+		return nil, err
+	}
+	dir := s.GetConfig().Output.Directory
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var moved []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		file := e.Name()
+		ext := strings.ToLower(filepath.Ext(file))
+		if ext != ".mkv" && !mixedExts[ext] {
+			continue
+		}
+		base := strings.TrimSuffix(file, filepath.Ext(file))
+		m := takeNameRe.FindStringSubmatch(base)
+		if base != name && (m == nil || m[1] != name) {
+			continue
+		}
+		dest, err := moveToTrash(dir, file)
+		if err != nil {
+			return moved, err
+		}
+		slog.Info("Recording moved to trash", "file", file, "to", dest)
+		moved = append(moved, dest)
+	}
+	if len(moved) == 0 {
+		return nil, fmt.Errorf("no recording named %q", name)
+	}
+	return moved, nil
+}
+
+// TrashBackingtrack moves a backing track file to the trash of the library.
+func (s *JamCaptureService) TrashBackingtrack(name string) (string, error) {
+	if err := checkTrashName(name); err != nil {
+		return "", err
+	}
+	dir := s.getBackingtracksDirectory()
+	if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.IsDir() {
+		return "", fmt.Errorf("no backing track named %q", name)
+	}
+	dest, err := moveToTrash(dir, name)
+	if err != nil {
+		return "", err
+	}
+	slog.Info("Backing track moved to trash", "file", name, "to", dest)
+	return dest, nil
 }

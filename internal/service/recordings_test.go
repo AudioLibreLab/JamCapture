@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,5 +50,101 @@ func writeFile(t *testing.T, dir, name string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func trashed(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, _ := os.ReadDir(filepath.Join(dir, ".trash"))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestTrashRecordingMovesSongAndTakes(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.Output.Directory
+	for _, f := range []string{"Jam.mkv", "Jam.flac", "Jam-take01.flac", "Jam-take02.mkv", "Jam-take02.flac", "Jamming.flac"} {
+		writeFile(t, dir, f)
+	}
+	files, err := jcs.TrashRecording("Jam")
+	if err != nil || len(files) != 5 {
+		t.Fatalf("TrashRecording = %v, %v; want 5 files", files, err)
+	}
+	if got := strings.Join(trashed(t, dir), ","); got != "Jam-take01.flac,Jam-take02.flac,Jam-take02.mkv,Jam.flac,Jam.mkv" {
+		t.Errorf("trash holds %s", got)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, ".trash", "Jam.mkv")); string(data) != "Jam.mkv" {
+		t.Errorf("trashed content changed: %q", data)
+	}
+	list, _ := jcs.ListRecordings()
+	if len(list) != 1 || list[0].Name != "Jamming" {
+		t.Errorf("after trash, recordings = %+v, want only Jamming", list)
+	}
+}
+
+func TestTrashTakeOnly(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.Output.Directory
+	for _, f := range []string{"Jam-take01.flac", "Jam-take02.flac"} {
+		writeFile(t, dir, f)
+	}
+	if _, err := jcs.TrashRecording("Jam-take01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(trashed(t, dir), ","); got != "Jam-take01.flac" {
+		t.Errorf("trash holds %s, want only take 1", got)
+	}
+}
+
+func TestTrashKeepsOlderTrashedFile(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.Output.Directory
+	for i := 0; i < 2; i++ {
+		writeFile(t, dir, "Blues.flac")
+		if _, err := jcs.TrashRecording("Blues"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(trashed(t, dir), ","); got != "Blues-2.flac,Blues.flac" {
+		t.Errorf("trash holds %s, want both versions", got)
+	}
+}
+
+func TestTrashRejectsPathTraversal(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	for _, name := range []string{"", "../x", "a/b", `a\b`, ".trash", ".."} {
+		if _, err := jcs.TrashRecording(name); err == nil {
+			t.Errorf("TrashRecording(%q) accepted", name)
+		}
+		if _, err := jcs.TrashBackingtrack(name); err == nil {
+			t.Errorf("TrashBackingtrack(%q) accepted", name)
+		}
+	}
+	if _, err := jcs.TrashRecording("missing"); err == nil {
+		t.Error("TrashRecording of a missing song accepted")
+	}
+}
+
+func TestTrashBackingtrack(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.BackingtracksDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "Blues backing.mp3")
+	path, err := jcs.TrashBackingtrack("Blues backing.mp3")
+	if err != nil || path != filepath.Join(dir, ".trash", "Blues backing.mp3") {
+		t.Fatalf("TrashBackingtrack = %q, %v", path, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Blues backing.mp3")); !os.IsNotExist(err) {
+		t.Error("backing track still in the library")
 	}
 }

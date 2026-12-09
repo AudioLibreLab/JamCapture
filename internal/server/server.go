@@ -298,6 +298,8 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/sources", s.handleSources)
 	mux.HandleFunc("/api/files", s.handleFiles)
 	mux.HandleFunc("/api/recordings", s.handleRecordings)
+	mux.HandleFunc("/api/recordings/delete", s.handleDeleteRecording)
+	mux.HandleFunc("/api/backingtracks/trash", s.handleTrashBackingtrack)
 	mux.HandleFunc("/api/files/stream/", s.handleFileStream)
 	mux.HandleFunc("/api/files/download/", s.handleFileDownload)
 	mux.HandleFunc("/api/files/delete/", s.handleFileDelete)
