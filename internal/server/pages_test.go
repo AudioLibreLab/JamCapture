@@ -59,6 +59,7 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"remix-opens-panel",       // one slider per MKV track
 		"remix-render",            // render posts the volumes, the new mix plays
 		"remix-needs-mkv",         // no remix without the MKV
+		"manage-link-scrolls",     // "manage ›" on the Record page lands on Backing tracks
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {

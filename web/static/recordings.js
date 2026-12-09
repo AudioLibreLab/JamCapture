@@ -399,8 +399,13 @@
             }
         });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
-        load();
-        loadBacking();
+        Promise.all([load(), loadBacking()]).then(() => {
+            // "manage ›" on the Record page links to #backing; the browser jumped
+            // there before the lists were in, and the recordings pushed it down.
+            if (window.location.hash === '#backing') {
+                $('backing').scrollIntoView();
+            }
+        });
     }
 
     init();
