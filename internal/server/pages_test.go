@@ -222,3 +222,62 @@ func TestRecordPageBehaviour(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsPageServed(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleConfigPage(rec, httptest.NewRequest(http.MethodGet, "/config", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	for _, want := range []string{"/static/settings.js", "/static/jc.css", `href="/config" class="on"`,
+		"docs/configuration.md#profiles", `target="_blank"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Settings page lacks %q", want)
+		}
+	}
+	for _, banned := range []string{"pico", "htmx", "cdn.", "unpkg"} {
+		if strings.Contains(strings.ToLower(body), banned) {
+			t.Errorf("Settings page still uses %q", banned)
+		}
+	}
+}
+
+func TestSettingsScriptServed(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleStaticAsset(rec, httptest.NewRequest(http.MethodGet, "/static/settings.js", nil))
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("settings.js: status %d, type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+// Settings page behaviour, run in node with a fake page and server
+// (testdata/settings_harness.js).
+func TestSettingsPageBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"profiles-listed",         // active first with ✓, channels shown
+		"activate-profile",        // posts the profile, ✓ moves
+		"activate-refused",        // 409 during a session: error shown, ✓ stays
+		"profile-error",           // a broken profile does not break the page
+		"toggle-backing-source",   // on/off per app, playing mark
+		"save-audio-player",       // general settings
+		"add-source",              // a JACK app proposed as instrument
+		"add-source-none-playing", // nothing to add: hint, Add disabled
+		"details-toggle",          // a click on a profile name shows or hides its channels
+		"escapes-names",           // quotes and < in names
+	} {
+		out, err := exec.Command(node, "testdata/settings_harness.js", "../../web/static/settings.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}

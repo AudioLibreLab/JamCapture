@@ -402,6 +402,7 @@ var staticAssetTypes = map[string]string{
 	"jc.css":        "text/css; charset=utf-8",
 	"theme.js":      "text/javascript; charset=utf-8",
 	"record.js":     "text/javascript; charset=utf-8",
+	"settings.js":   "text/javascript; charset=utf-8",
 	"recordings.js": "text/javascript; charset=utf-8",
 }
 
