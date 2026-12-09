@@ -148,3 +148,31 @@ func TestTrashBackingtrack(t *testing.T) {
 		t.Error("backing track still in the library")
 	}
 }
+
+// Trashed files stay 30 days, counted from when they were trashed (not
+// from when they were recorded), then go at the next delete.
+func TestTrashKeepsFilesThirtyDays(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.Output.Directory
+	trash := filepath.Join(dir, ".trash")
+	os.MkdirAll(trash, 0755)
+	age := func(name string, days int) {
+		mod := time.Now().AddDate(0, 0, -days)
+		os.Chtimes(filepath.Join(trash, name), mod, mod)
+	}
+	writeFile(t, trash, "Old.flac")
+	age("Old.flac", 31)
+	writeFile(t, trash, "Recent.flac")
+	age("Recent.flac", 29)
+
+	writeFile(t, dir, "Ancient.flac") // recorded long ago, trashed now
+	mod := time.Now().AddDate(-1, 0, 0)
+	os.Chtimes(filepath.Join(dir, "Ancient.flac"), mod, mod)
+	if _, err := jcs.TrashRecording("Ancient"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(trashed(t, dir), ","); got != "Ancient.flac,Recent.flac" {
+		t.Errorf("trash holds %s, want Ancient and Recent only", got)
+	}
+}

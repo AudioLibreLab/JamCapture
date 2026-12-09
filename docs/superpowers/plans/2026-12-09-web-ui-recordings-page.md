@@ -52,7 +52,7 @@
 - Modify: `internal/service/recordings.go`, `internal/service/recordings_test.go`, `internal/server/server.go`, `internal/server/recordings_api_test.go`
 
 **Interfaces:**
-- Produces: `func moveToTrash(dir, file string) (string, error)` — moves `dir/file` to `dir/.trash/`, adding `-2`, `-3`… before the extension when the name is taken, returns the trashed path; `func (s *JamCaptureService) TrashRecording(name string) ([]string, error)` — trashes `name.*` (mkv and mixed, and for a song every `name-takeNN.*`), returns the trashed paths; `func (s *JamCaptureService) TrashBackingtrack(name string) (string, error)`. Routes `POST /api/recordings/delete` `{"name"}` → `{"success", "files": [...]}`, `POST /api/backingtracks/trash` `{"name"}`. Nothing is purged automatically (the user empties `.trash` by hand).
+- Produces: `func moveToTrash(dir, file string) (string, error)` — moves `dir/file` to `dir/.trash/`, adding `-2`, `-3`… before the extension when the name is taken, returns the trashed path; `func (s *JamCaptureService) TrashRecording(name string) ([]string, error)` — trashes `name.*` (mkv and mixed, and for a song every `name-takeNN.*`), returns the trashed paths; `func (s *JamCaptureService) TrashBackingtrack(name string) (string, error)`. Routes `POST /api/recordings/delete` `{"name"}` → `{"success", "files": [...]}`, `POST /api/backingtracks/trash` `{"name"}`. Files trashed more than 30 days ago are removed at each delete (the trash date is the file's mtime, set on delete).
 
 - [ ] **Step 1: Failing tests** `TestTrashRecordingMovesSongAndTakes` (song with 2 takes: all files land in `.trash`, content unchanged, the list no longer shows it), `TestTrashKeepsOlderTrashedFile` (same name trashed twice: both kept, second gets `-2`), `TestTrashRejectsPathTraversal` (`../x`, `a/b`, `.trash`), `TestTrashBackingtrack`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (`os.Rename`; validate names with the existing `validateSafeFilename`). **Step 4: Run** `go test -race ./internal/...` → PASS.
@@ -107,4 +107,5 @@
 ## Decisions
 
 - 2026-12-09 20:33, user: trash with no undo, for recordings and backing tracks.
+- 2026-12-09 20:39, user: trashed files are removed 30 days after the delete (purged at the next delete); no restore button, the user guide explains how to restore by hand.
 - `/mix` page: kept until PR 3 (removes old pages), only unlinked from the new pages.

@@ -77,6 +77,26 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 
 Profiles and channels are described in [configuration.md](configuration.md).
 
+### Deleted recordings: the trash
+
+**delete** moves a song (its mix, its multitrack MKV and its takes), a single take or a
+backing track to a `.trash` folder next to it, with no question asked:
+`~/Audio/JamCapture/Recordings/.trash/` for recordings, `.trash/` inside the backing tracks
+folder for backing tracks. Files stay there 30 days after they were deleted, then go at the
+next delete. A file deleted twice under the same name keeps both versions (`Blues.flac`,
+`Blues-2.flac`).
+
+There is no restore button. To get a recording back, move its files out of the trash
+folder, for example:
+
+```bash
+cd ~/Audio/JamCapture/Recordings
+mv .trash/Blues.mkv .trash/Blues.flac .
+```
+
+It shows up again on the Recordings page at the next reload. Rename a `-2` copy back
+(`Blues-2.flac` → `Blues.flac`) if you restore it.
+
 ## Configuration tab
 
 - **Backing sources**: the apps recorded on the backing track, ticked by default; `●` =

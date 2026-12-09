@@ -112,9 +112,28 @@ func (s *JamCaptureService) ListRecordings() ([]Recording, error) {
 	return GroupRecordings(files), nil
 }
 
-// trashDir is the folder, next to the files, where deleted ones go. Nothing
-// is purged automatically: the user empties it by hand.
+// trashDir is the folder, next to the files, where deleted ones go. They
+// stay trashRetention, counted from when they were trashed.
 const trashDir = ".trash"
+
+const trashRetention = 30 * 24 * time.Hour
+
+// purgeTrash removes the files trashed more than trashRetention ago.
+func purgeTrash(trash string) {
+	entries, err := os.ReadDir(trash)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || e.IsDir() || time.Since(info.ModTime()) < trashRetention {
+			continue
+		}
+		if err := os.Remove(filepath.Join(trash, e.Name())); err == nil {
+			slog.Info("Removed from trash after 30 days", "file", e.Name())
+		}
+	}
+}
 
 // checkTrashName refuses names that could reach outside their directory.
 func checkTrashName(name string) error {
@@ -131,6 +150,7 @@ func moveToTrash(dir, file string) (string, error) {
 	if err := os.MkdirAll(trash, 0755); err != nil {
 		return "", err
 	}
+	purgeTrash(trash)
 	ext := filepath.Ext(file)
 	base := strings.TrimSuffix(file, ext)
 	dest := filepath.Join(trash, file)
@@ -142,6 +162,11 @@ func moveToTrash(dir, file string) (string, error) {
 	}
 	if err := os.Rename(filepath.Join(dir, file), dest); err != nil {
 		return "", err
+	}
+	// The retention counts from now, not from the recording date.
+	now := time.Now()
+	if err := os.Chtimes(dest, now, now); err != nil {
+		slog.Warn("Cannot date the trashed file", "file", dest, "error", err)
 	}
 	return dest, nil
 }
