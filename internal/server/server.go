@@ -398,10 +398,11 @@ func readWebPage(name string) ([]byte, error) {
 // staticAssetTypes lists the shared assets served under /static/ with their
 // content type; pages are served by their own routes.
 var staticAssetTypes = map[string]string{
-	"theme.css": "text/css; charset=utf-8",
-	"jc.css":    "text/css; charset=utf-8",
-	"theme.js":  "text/javascript; charset=utf-8",
-	"record.js": "text/javascript; charset=utf-8",
+	"theme.css":     "text/css; charset=utf-8",
+	"jc.css":        "text/css; charset=utf-8",
+	"theme.js":      "text/javascript; charset=utf-8",
+	"record.js":     "text/javascript; charset=utf-8",
+	"recordings.js": "text/javascript; charset=utf-8",
 }
 
 // handleStaticAsset serves the shared CSS and JavaScript of the web UI.
@@ -427,8 +428,8 @@ func (s *Server) handleStaticAsset(w http.ResponseWriter, r *http.Request) {
 	w.Write(content)
 }
 
-// handleRecordingsPage serves the recordings page: the takes, the player and
-// the mix controls (the former main page).
+// handleRecordingsPage serves the Recordings page: every song and its takes
+// (play, download, delete to the trash).
 func (s *Server) handleRecordingsPage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
