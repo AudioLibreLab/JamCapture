@@ -1,10 +1,14 @@
 package service
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -106,4 +110,87 @@ func ids(sources []config.BackingSource) string {
 		out = append(out, s.ID)
 	}
 	return strings.Join(out, ",")
+}
+
+// slowStartRecorder blocks in StartReady until released, then reports READY:
+// a REC whose start is still in progress.
+type slowStartRecorder struct {
+	fakeRecorder
+	entered, release chan struct{}
+	mu               sync.Mutex
+	status           audio.Status
+	cleaned          bool
+}
+
+func (r *slowStartRecorder) StartReady(string) error {
+	close(r.entered)
+	<-r.release
+	r.mu.Lock()
+	r.status = audio.StatusReady
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *slowStartRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.status == "" {
+		return audio.StatusStandby, nil
+	}
+	return r.status, nil
+}
+
+func (r *slowStartRecorder) Cleanup() error {
+	r.mu.Lock()
+	r.cleaned = true
+	r.mu.Unlock()
+	return nil
+}
+
+// A configuration change arriving while REC is starting must be refused, not
+// applied: its profile reload would replace and clean up the new session's
+// recorder.
+func TestConfigChangeDuringRecStartRefused(t *testing.T) {
+	svc, _ := sourcesService(t, nil)
+	rec := &slowStartRecorder{entered: make(chan struct{}), release: make(chan struct{})}
+	svc.recorder = rec
+
+	started := make(chan error, 1)
+	go func() { _, err := svc.StartReady("song"); started <- err }()
+	<-rec.entered
+
+	var changed atomic.Bool
+	result := make(chan error, 1)
+	go func() {
+		result <- svc.writeConfig(func() error { changed.Store(true); return nil })
+	}()
+	time.Sleep(50 * time.Millisecond) // let the change race the REC start
+	close(rec.release)
+
+	if err := <-started; err != nil {
+		t.Fatalf("StartReady: %v", err)
+	}
+	if err := <-result; !errors.Is(err, ErrSessionActive) {
+		t.Fatalf("writeConfig = %v, want ErrSessionActive", err)
+	}
+	if changed.Load() {
+		t.Fatal("the configuration was changed during the REC start")
+	}
+	if rec.cleaned {
+		t.Fatal("the session's recorder was cleaned up")
+	}
+}
+
+// Loading a profile while a session is active is refused: it would replace
+// and clean up the recorder of the running session.
+func TestLoadProfileDuringSessionRefused(t *testing.T) {
+	svc, _ := sourcesService(t, nil)
+	rec := &slowStartRecorder{status: audio.StatusRecording}
+	svc.recorder = rec
+	if err := svc.LoadProfile("test"); !errors.Is(err, ErrSessionActive) {
+		t.Fatalf("LoadProfile = %v, want ErrSessionActive", err)
+	}
+	if rec.cleaned || svc.getRecorder() != rec {
+		t.Fatal("the running session's recorder was replaced")
+	}
 }

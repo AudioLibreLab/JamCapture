@@ -127,11 +127,13 @@ func (s *JamCaptureService) AddSource(name, role, match, profile string) error {
 // writeConfig runs a configuration change outside a session, then reloads
 // the current profile so the next recording uses it.
 func (s *JamCaptureService) writeConfig(change func() error) error {
-	if status, _ := s.getRecorder().GetStatus(); status == audio.StatusReady || status == audio.StatusRecording {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.sessionActive() {
 		return ErrSessionActive
 	}
 	if err := change(); err != nil {
 		return err
 	}
-	return s.LoadProfile(s.GetConfig().Profile)
+	return s.loadProfile(s.GetConfig().Profile)
 }

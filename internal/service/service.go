@@ -179,6 +179,9 @@ type JamCaptureService struct {
 
 	// Configuration management
 	configMutex sync.RWMutex
+	// lifecycleMu makes a session start and a configuration change (write or
+	// profile load) exclusive: a change never lands while a REC is starting
+	lifecycleMu sync.Mutex
 
 	// Backing track management
 	backingtrackMutex sync.RWMutex
@@ -287,6 +290,8 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 
 	effectiveName := s.uniqueSongName(songName)
 
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	if err := s.getRecorder().StartReady(effectiveName); err != nil {
 		slog.Error("Service.StartReady failed", "error", err)
 		s.setLastError(fmt.Sprintf("Failed to start recording: %v", err))
@@ -521,8 +526,26 @@ func (s *JamCaptureService) RunPipeline(songName string, steps string) error {
 	return nil
 }
 
-// LoadProfile loads a new configuration profile
+// LoadProfile loads a new configuration profile. It is refused while a
+// session is active: it would replace and clean up the session's recorder.
 func (s *JamCaptureService) LoadProfile(profile string) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.sessionActive() {
+		return ErrSessionActive
+	}
+	return s.loadProfile(profile)
+}
+
+// sessionActive reports whether a session is READY or RECORDING.
+func (s *JamCaptureService) sessionActive() bool {
+	status, _ := s.getRecorder().GetStatus()
+	return status == audio.StatusReady || status == audio.StatusRecording
+}
+
+// loadProfile replaces the configuration and the recorder; the caller holds
+// lifecycleMu and has checked that no session is active.
+func (s *JamCaptureService) loadProfile(profile string) error {
 	newCfg, err := config.LoadWithProfile(s.configFile, profile)
 	if err != nil {
 		return fmt.Errorf("failed to load profile '%s': %w", profile, err)
