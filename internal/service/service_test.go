@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -261,5 +262,29 @@ func TestUniqueSongNameAvoidsOverwritingExistingTakes(t *testing.T) {
 	// The chosen name must survive the validation applied by StartReady.
 	if errMsg := validateFileName("MySong_20260729_005950_take4"); errMsg != "" {
 		t.Errorf("generated name rejected by validateFileName: %s", errMsg)
+	}
+}
+
+func TestDefaultSongNameIsJam(t *testing.T) {
+	if got := GenerateDefaultSongName(); got != "Jam" {
+		t.Errorf("GenerateDefaultSongName() = %q, want %q", got, "Jam")
+	}
+}
+
+// The default name shows as "Jam"; the file gets the date and time so two
+// takes never share it. A typed name is used as typed.
+func TestStartReadyDatesTheDefaultNameOnly(t *testing.T) {
+	jcs, _, _ := newSessionServiceRec(t)
+	song, err := jcs.StartReady(GenerateDefaultSongName())
+	if err != nil {
+		t.Fatalf("StartReady: %v", err)
+	}
+	if !regexp.MustCompile(`^Jam_\d{8}_\d{6}$`).MatchString(song) {
+		t.Errorf("default name recorded as %q, want Jam_YYYYMMDD_HHMMSS", song)
+	}
+
+	jcs, _, _ = newSessionServiceRec(t)
+	if song, err = jcs.StartReady("Blues"); err != nil || song != "Blues" {
+		t.Errorf("StartReady(Blues) = %q, %v; want Blues", song, err)
 	}
 }

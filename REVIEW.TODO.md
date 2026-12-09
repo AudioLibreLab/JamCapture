@@ -32,6 +32,12 @@ Ordered by leverage, highest first.
       → dozens of subprocesses/sec. Mutualize: one `pw-dump` / `pw-link -io`
       per tick, parsed once and shared.
 
+- [ ] Instruments matched by app (`resolveInstruments`, `backing.go`) are still linked by
+      port name: two streams with the same name (Chrome opens several) could swap.
+      Backing links use port object ids since PR #11; do the same here.
+- [x] `/sources` scans (pw-link per source) on every poll of every open page. Fixed:
+      3 s cache at rest (`channelStatusTTL`); test `TestChannelStatusCachedAtRest`.
+
 ## P2 — Audio reliability / observability
 - [ ] Xruns are detected but never surfaced (`pipewire_recorder.go:464` logs
       only). Add to `RecordingSession` + web status.

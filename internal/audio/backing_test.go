@@ -295,3 +295,49 @@ func TestBackingLinkedWhileInstrumentsStillRetrying(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// Chrome plays through one stream while a second one, with the same name,
+// goes idle. Unlinking the idle one must not cut the one that plays: links
+// go by port id, never by the shared port name.
+func TestBackingSameNameStreamsLinkedByPortID(t *testing.T) {
+	r, links := backingRecorder(t, allBuiltins())
+	playing := chromeNode(220, "Google Chrome", true)
+	playing.PortIDs = []string{"226", "212"}
+	other := chromeNode(245, "Google Chrome", true)
+	other.PortIDs = []string{"250", "251"}
+	r.linkBacking([]OutputNode{playing, other})
+	assertCalls(t, links.take(),
+		"connect 226 -> jamcapture_rec:input_3",
+		"connect 212 -> jamcapture_rec:input_4",
+		"connect 250 -> jamcapture_rec:input_3",
+		"connect 251 -> jamcapture_rec:input_4")
+
+	other.Running = false
+	r.linkBacking([]OutputNode{playing, other})
+	assertCalls(t, links.take(),
+		"disconnect 250 -> jamcapture_rec:input_3",
+		"disconnect 251 -> jamcapture_rec:input_4")
+}
+
+// /sources is polled every 2 s by each open page: at rest, a scan younger
+// than channelStatusTTL is served from the cache instead of shelling out.
+func TestChannelStatusCachedAtRest(t *testing.T) {
+	cfg := &config.Config{Channels: []config.Channel{
+		{Name: "carla", Type: "software", Match: []string{"node:^Carla$"}, Role: "instrument"},
+	}}
+	r := NewPipeWireRecorder(cfg, nil)
+	scans := 0
+	r.listNodes = func() ([]OutputNode, error) { scans++; return nil, nil }
+	r.GetChannelStatus()
+	r.GetChannelStatus()
+	if scans != 1 {
+		t.Fatalf("%d scans for two calls in a row, want 1 (cached)", scans)
+	}
+	r.channelStatusMu.Lock()
+	r.channelStatusCacheTime = time.Now().Add(-channelStatusTTL - time.Second)
+	r.channelStatusMu.Unlock()
+	r.GetChannelStatus()
+	if scans != 2 {
+		t.Fatalf("%d scans after the cache expired, want 2", scans)
+	}
+}

@@ -26,7 +26,7 @@ Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on
 1. Run `jamcapture serve`. On first run it detects your audio interface and writes
    `~/.config/jamcapture.yaml`.
 2. Open the URL it prints (e.g. `http://localhost:8080`).
-3. Name your song, press **REC** (or `Space`), play along with your backing track in the
+3. On the **Record** page, name your song (or keep *Jam*), press **REC** (or `Space`), play along with your backing track in the
    browser, Spotify, VLC… and press **STOP**.
 
 Your interface inputs (guitar, mic) each get a track, and whatever known app plays goes to
@@ -37,9 +37,9 @@ Recordings and their mixes land in `~/Audio/JamCapture/Recordings/`.
 
 ## Auto takes
 
-Playing several songs in a row? Turn on **Auto takes** (right of REC): at STOP, the
+Playing several songs in a row? Turn on **Auto takes**: at STOP, the
 recording is split into one file per song on the backing track's silences, and each
-take is mixed. The **Latest recordings** tab lists them all.
+take is mixed. *Latest takes* on the Record page lists them all.
 From the command line: `jamcapture record --auto-takes my-session`.
 
 ## Learn more

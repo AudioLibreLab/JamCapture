@@ -22,9 +22,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// GenerateDefaultSongName returns a unique song name based on the current time.
+// defaultSongName is the name suggested when the musician types none.
+const defaultSongName = "Jam"
+
+// GenerateDefaultSongName returns the suggested song name. StartReady adds
+// the date and time to it, so the file name stays unique.
 func GenerateDefaultSongName() string {
-	return "MySong_" + time.Now().Format("20060102_150405")
+	return defaultSongName
 }
 
 // Service represents the core JamCapture service interface
@@ -107,6 +111,9 @@ type RecordingSession struct {
 	ChannelNames []string  `json:"channel_names"`
 	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
 	WaitingFor   []string  `json:"waiting_for"`  // instruments not ready yet (READY)
+	// Signal tells, per channel name, whether sound came in during the last
+	// second (RECORDING only; absent when the signal lights are off)
+	Signal map[string]bool `json:"signal,omitempty"`
 }
 
 // SongInfo contains file path information for a song
@@ -288,6 +295,9 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 		return "", err
 	}
 
+	if songName == defaultSongName {
+		songName += "_" + time.Now().Format("20060102_150405")
+	}
 	effectiveName := s.uniqueSongName(songName)
 
 	s.lifecycleMu.Lock()
@@ -449,6 +459,7 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 			ChannelNames: session.ChannelNames,
 			BackingApps:  session.BackingApps,
 			WaitingFor:   session.WaitingFor,
+			Signal:       session.Signal,
 		}
 	}
 

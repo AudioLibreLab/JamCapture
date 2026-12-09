@@ -109,7 +109,7 @@ func (r *PipeWireRecorder) linkBacking(nodes []OutputNode) {
 			if n.Running {
 				delete(b.idle, n.ID)
 				if _, ok := b.linked[n.ID]; !ok && len(n.Ports) > 0 && r.connectBackingNode(n) {
-					b.linked[n.ID] = linkedNode{app: src.id, ports: n.Ports}
+					b.linked[n.ID] = linkedNode{app: src.id, ports: linkPorts(n)}
 				}
 				if _, ok := b.linked[n.ID]; ok && !appSeen[src.id] {
 					appSeen[src.id] = true
@@ -143,6 +143,16 @@ func (r *PipeWireRecorder) linkBacking(nodes []OutputNode) {
 	r.mutex.Unlock()
 }
 
+// linkPorts returns the ports to link n by: their object ids when known,
+// since apps like Chrome open several streams under one name and a link by
+// name could reach, or cut, another stream than n.
+func linkPorts(n OutputNode) []string {
+	if len(n.PortIDs) == len(n.Ports) {
+		return n.PortIDs
+	}
+	return n.Ports
+}
+
 // backingDestinations pairs a node's ports with the backing inputs:
 // a mono node feeds both sides.
 func (b *backingState) destinations(ports []string) [][2]string {
@@ -161,7 +171,7 @@ func (b *backingState) destinations(ports []string) [][2]string {
 // tick tries again (links that already exist are kept as they are).
 func (r *PipeWireRecorder) connectBackingNode(n OutputNode) bool {
 	ok := true
-	for _, d := range r.backing.destinations(n.Ports) {
+	for _, d := range r.backing.destinations(linkPorts(n)) {
 		if err := r.links.Connect(d[0], d[1]); err != nil {
 			slog.Warn("Backing link failed, retrying next tick", "source", d[0], "dest", d[1], "error", err)
 			ok = false

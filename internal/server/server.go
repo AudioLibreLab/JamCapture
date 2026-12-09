@@ -282,6 +282,7 @@ func (s *Server) Start() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/config", s.handleConfigPage)
+	mux.HandleFunc("/recordings", s.handleRecordingsPage)
 	mux.HandleFunc("/static/", s.handleStaticAsset)
 	mux.HandleFunc("/mix", s.handleMixPage)
 	mux.HandleFunc("/ready", s.handleStartReady)
@@ -395,7 +396,9 @@ func readWebPage(name string) ([]byte, error) {
 // content type; pages are served by their own routes.
 var staticAssetTypes = map[string]string{
 	"theme.css": "text/css; charset=utf-8",
+	"jc.css":    "text/css; charset=utf-8",
 	"theme.js":  "text/javascript; charset=utf-8",
+	"record.js": "text/javascript; charset=utf-8",
 }
 
 // handleStaticAsset serves the shared CSS and JavaScript of the web UI.
@@ -417,6 +420,23 @@ func (s *Server) handleStaticAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(content)
+}
+
+// handleRecordingsPage serves the recordings page: the takes, the player and
+// the mix controls (the former main page).
+func (s *Server) handleRecordingsPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	content, err := readWebPage("static/recordings.html")
+	if err != nil {
+		http.Error(w, "Recordings page not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(content)
 }

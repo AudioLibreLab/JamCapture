@@ -29,6 +29,10 @@ type PipeWireRecorder struct {
 	links     linker                       // pw-link (tests inject)
 	// connectInstruments links the instruments (linkInstruments; tests inject)
 	connectInstruments func([]portLink)
+	// levelsDir holds the per-channel level files of the signal lights ("" when
+	// off) and meter reads them (nil when off); both guarded by mutex
+	levelsDir string
+	meter     *levelMeter
 
 	// channels are the session's channels: the profile's, with instruments
 	// recognised live resolved to their ports (guarded by mutex)
@@ -192,10 +196,24 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 		return
 	}
 
-	r.linkSession(enabledChannels, stop)
+	r.linkAndMeter(enabledChannels, stop)
 
 	// Wait for recording to be stopped
 	<-stop
+}
+
+// linkAndMeter reads the signal lights' levels until stop is closed, then
+// links the session's ports. The levels come first: an instrument whose links
+// retry for seconds must not keep the lights of the others grey.
+func (r *PipeWireRecorder) linkAndMeter(enabledChannels []config.Channel, stop <-chan struct{}) {
+	r.mutex.RLock()
+	meter := r.meter
+	r.mutex.RUnlock()
+	if meter != nil {
+		go pollLevels(meter, stop)
+	}
+
+	r.linkSession(enabledChannels, stop)
 }
 
 // linkSession starts the live backing linking, then links the instruments.
@@ -246,7 +264,9 @@ func (r *PipeWireRecorder) Stop() error {
 	}
 
 	// Stop FFmpeg process
-	if err := r.stopFFmpeg(); err != nil {
+	err := r.stopFFmpeg()
+	r.removeLevelsDir()
+	if err != nil {
 		r.status = StatusError
 		return fmt.Errorf("failed to stop FFmpeg: %w", err)
 	}
@@ -301,10 +321,17 @@ func (r *PipeWireRecorder) GetStatus() (Status, *SessionInfo) {
 			BackingApps:  append([]string(nil), r.session.BackingApps...),
 			WaitingFor:   append([]string(nil), r.session.WaitingFor...),
 		}
+		if r.status == StatusRecording && r.meter != nil {
+			sessionCopy.Signal = r.meter.signal(time.Now())
+		}
 	}
 
 	return r.status, sessionCopy
 }
+
+// channelStatusTTL is how long a channel scan answers at rest. Each open
+// page polls /sources every 2 s, and a scan runs pw-link per source.
+const channelStatusTTL = 3 * time.Second
 
 // GetChannelStatus returns the availability status of configured channels
 func (r *PipeWireRecorder) GetChannelStatus() map[string]string {
@@ -313,14 +340,13 @@ func (r *PipeWireRecorder) GetChannelStatus() map[string]string {
 	r.mutex.RUnlock()
 
 	// While recording, return the cached status rather than re-scanning
-	// (which would shell out to pw-link mid-recording).
-	if recording {
-		r.channelStatusMu.RLock()
-		cache := r.channelStatusCache
-		r.channelStatusMu.RUnlock()
-		if cache != nil {
-			return cache
-		}
+	// (which would shell out to pw-link mid-recording); at rest, a recent one.
+	r.channelStatusMu.RLock()
+	cache := r.channelStatusCache
+	fresh := time.Since(r.channelStatusCacheTime) < channelStatusTTL
+	r.channelStatusMu.RUnlock()
+	if cache != nil && (recording || fresh) {
+		return cache
 	}
 
 	return r.scanChannelStatus()
@@ -399,8 +425,19 @@ func (r *PipeWireRecorder) Cleanup() error {
 		r.ffmpegCmd = nil
 	}
 
+	r.removeLevelsDir()
+
 	slog.Debug("PipeWire recorder cleaned up")
 	return nil
+}
+
+// removeLevelsDir deletes the signal lights' level files once FFmpeg is gone.
+func (r *PipeWireRecorder) removeLevelsDir() {
+	if r.levelsDir != "" {
+		os.RemoveAll(r.levelsDir)
+		r.levelsDir = ""
+	}
+	r.meter = nil
 }
 
 // buildAndStartFFmpeg constructs and starts the FFmpeg command for PipeWire recording.
@@ -424,39 +461,16 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 	)
 	slog.Debug("Pinning PipeWire quantum for FFmpeg", "quantum", quantum)
 
-	// Compute per-channel source counts and global offsets
-	totalInputs := 0
-	offsets := make([]int, len(channels))
-	srcCounts := make([]int, len(channels))
-	for i, ch := range channels {
-		count := channelInputs(ch)
-		offsets[i] = totalInputs
-		srcCounts[i] = count
-		totalInputs += count
+	args, levelsDir := r.recordingArgs(channels, outputFile)
+	r.levelsDir = levelsDir
+	r.meter = nil
+	if levelsDir != "" {
+		names := make([]string, len(channels))
+		for i, ch := range channels {
+			names[i] = ch.Name
+		}
+		r.meter = newLevelMeter(levelsDir, names)
 	}
-
-	args := []string{"pw-jack", "ffmpeg"}
-
-	// Single JACK client with all inputs combined
-	args = append(args,
-		"-f", "jack",
-		"-channels", strconv.Itoa(totalInputs),
-		"-i", "jamcapture_rec",
-	)
-	args = append(args, "-ar", strconv.Itoa(r.cfg.Audio.SampleRate))
-
-	// filter_complex: split N-channel input into individual streams, merge stereo pairs
-	filterParts, mapLabels := buildFilterComplex(channels, offsets, srcCounts, totalInputs)
-	if len(filterParts) > 0 {
-		args = append(args, "-filter_complex", strings.Join(filterParts, ";"))
-	}
-
-	for i, channel := range channels {
-		args = append(args, "-map", mapLabels[i])
-		args = append(args, fmt.Sprintf("-metadata:s:a:%d", i), "title="+channel.Name)
-	}
-
-	args = append(args, "-c:a", r.cfg.Output.Format, "-y", outputFile)
 
 	slog.Info("Starting PipeWire FFmpeg", "command", strings.Join(args, " "))
 
@@ -481,6 +495,61 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 	go r.readOutput(stderr, &r.stderrBuf, "stderr")
 
 	return nil
+}
+
+// recordingArgs builds the FFmpeg command line of a recording: one JACK client
+// with every input, one MKV track per channel and, when FFmpeg accepts it, the
+// metering branch of the signal lights. levelsDir is "" without metering.
+func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile string) (args []string, levelsDir string) {
+	// Compute per-channel source counts and global offsets
+	totalInputs := 0
+	offsets := make([]int, len(channels))
+	srcCounts := make([]int, len(channels))
+	for i, ch := range channels {
+		count := channelInputs(ch)
+		offsets[i] = totalInputs
+		srcCounts[i] = count
+		totalInputs += count
+	}
+
+	args = []string{"pw-jack", "ffmpeg"}
+
+	// Single JACK client with all inputs combined
+	args = append(args,
+		"-f", "jack",
+		"-channels", strconv.Itoa(totalInputs),
+		"-i", "jamcapture_rec",
+	)
+	args = append(args, "-ar", strconv.Itoa(r.cfg.Audio.SampleRate))
+
+	// filter_complex: split N-channel input into individual streams, merge stereo pairs
+	filterParts, mapLabels := buildFilterComplex(channels, offsets, srcCounts, totalInputs)
+
+	// Signal lights: a metering branch per channel, only if FFmpeg runs it
+	if dir, err := os.MkdirTemp("", "jamcapture-levels-"); err != nil {
+		slog.Warn("Signal lights off: no levels directory", "error", err)
+	} else {
+		meterParts, recLabels := meterFilters(mapLabels, dir, r.cfg.Audio.SampleRate)
+		withMeter := append(append([]string(nil), filterParts...), meterParts...)
+		if err := checkGraph(totalInputs, r.cfg.Audio.SampleRate, strings.Join(withMeter, ";"), recLabels); err != nil {
+			slog.Warn("Signal lights off: FFmpeg refused the metering branch, recording without it", "error", err)
+			os.RemoveAll(dir)
+		} else {
+			filterParts, mapLabels, levelsDir = withMeter, recLabels, dir
+		}
+	}
+
+	if len(filterParts) > 0 {
+		args = append(args, "-filter_complex", strings.Join(filterParts, ";"))
+	}
+
+	for i, channel := range channels {
+		args = append(args, "-map", mapLabels[i])
+		args = append(args, fmt.Sprintf("-metadata:s:a:%d", i), "title="+channel.Name)
+	}
+
+	args = append(args, "-c:a", r.cfg.Output.Format, "-y", outputFile)
+	return args, levelsDir
 }
 
 // buildFilterComplex generates the -filter_complex string and per-channel map labels
