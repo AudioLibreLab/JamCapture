@@ -528,17 +528,24 @@
             });
         }
 
+        // The box is disabled until the server answers, so a second click can't
+        // undo a newer choice; any failure puts it back to its previous state.
         function toggleBackingSource(id, box) {
-            const body = new URLSearchParams({ id: id, enabled: box.checked ? 'true' : 'false' });
+            const wanted = box.checked;
+            const body = new URLSearchParams({ id: id, enabled: wanted ? 'true' : 'false' });
+            box.disabled = true;
             fetch('/api/backing-sources/toggle', { method: 'POST', body: body })
                 .then(response => response.json())
                 .then(data => {
                     if (!data.success) {
-                        box.checked = !box.checked;
                         throw new Error(data.error || 'Change refused');
                     }
                 })
-                .catch(error => showError(error.message));
+                .catch(error => {
+                    box.checked = !wanted;
+                    showError(error.message);
+                })
+                .finally(() => { box.disabled = false; });
         }
 
         function loadPlayingSources() {
