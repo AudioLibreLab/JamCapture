@@ -272,6 +272,8 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"details-toggle",          // a click on a profile name shows or hides its channels
 		"escapes-names",           // quotes and < in names
 		"sources-error",           // a failed list shows the error, not "No backing source"
+		"toggle-sends-box-state",  // a quick untick + re-tick saves what the box shows
+		"source-labels",           // unverified / custom labels, running mark
 	} {
 		out, err := exec.Command(node, "testdata/settings_harness.js", "../../web/static/settings.js", scenario).CombinedOutput()
 		if err != nil {
@@ -314,5 +316,18 @@ func TestThemeCSSGone(t *testing.T) {
 	s.handleStaticAsset(rec, httptest.NewRequest(http.MethodGet, "/static/theme.css", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("/static/theme.css: status %d, want 404", rec.Code)
+	}
+}
+
+// Error text is red and a disabled button looks disabled.
+func TestStylesheetErrorAndDisabledStyles(t *testing.T) {
+	css, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{".row.err", ".row button.primary:disabled"} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("jc.css lacks %s", rule)
+		}
 	}
 }

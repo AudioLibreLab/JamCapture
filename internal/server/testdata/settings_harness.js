@@ -31,8 +31,9 @@ const document = {
 };
 
 // A click on an element carrying data-<key>=<value>, or on #<id>.
-function clickData(key, value) {
-    const el = { dataset: { [key]: value } };
+function clickData(key, value, extra) {
+    const el = extra || {}; // the clicked element itself, so the page's changes stay visible
+    el.dataset = { [key]: value };
     document.on_click({ target: { closest: sel => (sel === `[data-${key}]` ? el : null) }, preventDefault() {} });
 }
 function clickId(id) {
@@ -46,10 +47,11 @@ let profiles = ['2i2', 'xr18'];
 let selectAnswer = null; // set to refuse /config/select
 const brokenProfiles = new Set();
 let sources = [
-    { id: 'chrome', name: 'Chrome', enabled: true, playing: true },
-    { id: 'firefox', name: 'Firefox', enabled: true, playing: false },
+    { id: 'chrome', name: 'Chrome', enabled: true, playing: true, verified: true },
+    { id: 'firefox', name: 'Firefox', enabled: true, playing: false, verified: false },
+    { id: 'carla2', name: 'MyApp', enabled: true, playing: false, custom: true },
 ];
-let playing = [{ name: 'Carla', suggested_match: 'Carla', jack: true }];
+let playing = [{ name: 'Carla', suggested_match: 'Carla', jack: true, running: true }];
 function details(name) {
     if (brokenProfiles.has(name)) return { success: false, error: 'bad yaml' };
     return { config: { channels: [{ name: 'guitar', role: 'instrument', type: 'hardware', sources: ['in_FL'], volume: 1, delay: 0 }],
@@ -128,7 +130,7 @@ const html = id => $(id).innerHTML;
         if (!h.includes('bad yaml')) fail('profile error not shown: ' + h);
         if (!h.includes('guitar')) fail('other profile not rendered: ' + h);
     } else if (scenario === 'toggle-backing-source') {
-        clickData('source', 'firefox');
+        clickData('source', 'firefox', { checked: false });
         await flush();
         if (!posts.includes('/api/backing-sources/toggle id=firefox&enabled=false')) fail('toggle not posted: ' + posts);
         if (/data-source="firefox"[^>]*checked/.test(html('sources'))) fail('firefox still ticked: ' + html('sources'));
@@ -162,6 +164,19 @@ const html = id => $(id).innerHTML;
     } else if (scenario === 'sources-error') {
         if (!$('note').textContent.includes('cannot read the config')) fail('error not shown: ' + $('note').textContent);
         if (html('sources').includes('No backing source')) fail('a failed list looks empty: ' + html('sources'));
+    } else if (scenario === 'toggle-sends-box-state') {
+        // Untick then re-tick before the list reloads: the box says what to save.
+        const box = { checked: true, disabled: false };
+        clickData('source', 'firefox', box);
+        if (!box.disabled) fail('box clickable while its change is saved');
+        await flush();
+        if (!posts.includes('/api/backing-sources/toggle id=firefox&enabled=true')) fail('saved the cached state, not the box: ' + posts);
+    } else if (scenario === 'source-labels') {
+        const h = html('sources');
+        if (!/Firefox[^]*unverified/.test(h)) fail('unverified label missing: ' + h);
+        if (/Chrome[^<]*<[^]*unverified[^]*Firefox/.test(h)) fail('verified app labelled unverified: ' + h);
+        if (!/MyApp[^]*custom/.test(h)) fail('custom label missing: ' + h);
+        if (!html('source-pick').includes('● Carla')) fail('running mark missing: ' + html('source-pick'));
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

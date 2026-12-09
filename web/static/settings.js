@@ -138,18 +138,26 @@
             ? `<div class="row sub err">${escapeHtml(failed)}</div>`
             : sources.length
             ? sources.map(s => `<div class="row sub"><label><input type="checkbox" data-source="${escapeHtml(s.id)}"` +
-                `${s.enabled ? ' checked' : ''}> ${escapeHtml(s.name)}</label>` +
+                `${s.enabled ? ' checked' : ''}> ${escapeHtml(s.name)}${sourceLabel(s)}</label>` +
                 `${s.playing ? '<span class="ok">playing</span>' : ''}</div>`).join('')
             : '<div class="row sub">No backing source</div>';
     }
 
-    async function toggleSource(id) {
-        const source = sources.find(s => s.id === id);
-        if (!source) {
-            return;
+    function sourceLabel(s) {
+        if (s.custom) {
+            return ' <span class="date">custom</span>';
         }
-        await postForm('/api/backing-sources/toggle', { id, enabled: source.enabled ? 'false' : 'true' });
+        return s.verified ? ''
+            : ' <span class="date" title="Not yet checked on a real stream: JamCapture still tries to recognise this app">unverified</span>';
+    }
+
+    // Saves what the box shows (the browser has already flipped it); the box
+    // stays disabled until the server answers, so quick clicks cannot cross.
+    async function toggleSource(id, box) {
+        box.disabled = true;
+        await postForm('/api/backing-sources/toggle', { id, enabled: box.checked ? 'true' : 'false' });
         await loadSources();
+        box.disabled = false;
     }
 
     // ===== add a source =====
@@ -162,7 +170,7 @@
             playing = [];
         }
         $('source-pick').innerHTML = playing.length
-            ? playing.map((p, i) => `<option value="${i}">${escapeHtml(p.name)}` +
+            ? playing.map((p, i) => `<option value="${i}">${p.running ? '● ' : ''}${escapeHtml(p.name)}` +
                 `${p.known_as ? ' (already: ' + escapeHtml(p.known_as) + ')' : ''}</option>`).join('')
             : '<option value="">No app playing: start it, then refresh</option>';
         $('source-pick').value = playing.length ? '0' : '';
@@ -247,7 +255,7 @@
         }
         const source = target.closest('[data-source]');
         if (source) {
-            toggleSource(source.dataset.source);
+            toggleSource(source.dataset.source, source);
             return;
         }
         if (target.closest('#save-player')) {
