@@ -108,11 +108,10 @@ func (r *PipeWireRecorder) linkBacking(nodes []OutputNode) {
 			present[n.ID] = true
 			if n.Running {
 				delete(b.idle, n.ID)
-				if _, ok := b.linked[n.ID]; !ok && len(n.Ports) > 0 {
+				if _, ok := b.linked[n.ID]; !ok && len(n.Ports) > 0 && r.connectBackingNode(n) {
 					b.linked[n.ID] = linkedNode{app: src.id, ports: n.Ports}
-					r.connectBackingNode(n)
 				}
-				if !appSeen[src.id] {
+				if _, ok := b.linked[n.ID]; ok && !appSeen[src.id] {
 					appSeen[src.id] = true
 					apps = append(apps, src.id)
 				}
@@ -157,13 +156,21 @@ func (b *backingState) destinations(ports []string) [][2]string {
 	return [][2]string{{ports[0], b.left}, {ports[1], b.right}}
 }
 
-func (r *PipeWireRecorder) connectBackingNode(n OutputNode) {
+// connectBackingNode links every port of n and reports whether all links
+// succeeded. A node with a failed link is not marked linked, so the next
+// tick tries again (links that already exist are kept as they are).
+func (r *PipeWireRecorder) connectBackingNode(n OutputNode) bool {
+	ok := true
 	for _, d := range r.backing.destinations(n.Ports) {
 		if err := r.links.Connect(d[0], d[1]); err != nil {
-			slog.Warn("Backing link failed", "source", d[0], "dest", d[1], "error", err)
+			slog.Warn("Backing link failed, retrying next tick", "source", d[0], "dest", d[1], "error", err)
+			ok = false
 		}
 	}
-	slog.Info("Backing source linked", "node", n.Name)
+	if ok {
+		slog.Info("Backing source linked", "node", n.Name)
+	}
+	return ok
 }
 
 func (r *PipeWireRecorder) disconnectBackingNode(name string, ports []string) {

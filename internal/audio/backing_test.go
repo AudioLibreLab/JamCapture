@@ -13,12 +13,17 @@ import (
 type fakeLinker struct {
 	mu    sync.Mutex
 	calls []string
+	fails int // number of next Connect calls that fail, like a transient pw-link error
 }
 
 func (f *fakeLinker) Connect(src, dst string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "connect "+src+" -> "+dst)
+	if f.fails > 0 {
+		f.fails--
+		return fmt.Errorf("pw-link failed")
+	}
 	return nil
 }
 
@@ -244,4 +249,23 @@ func TestBackingWorkerConcurrentNoRace(t *testing.T) {
 	close(stop2)
 	<-done
 	<-done
+}
+
+func TestBackingFailedLinkRetriedNextTick(t *testing.T) {
+	r, links := backingRecorder(t, allBuiltins())
+	links.fails = 1
+	r.linkBacking([]OutputNode{chromeNode(216, "Google Chrome", true)})
+	links.take()
+	if got := backingApps(r); got != "" {
+		t.Fatalf("BackingApps = %q after a failed link, want none", got)
+	}
+
+	// Next tick: the failed link is tried again
+	r.linkBacking([]OutputNode{chromeNode(216, "Google Chrome", true)})
+	assertCalls(t, links.take(),
+		"connect Google Chrome:output_FL -> jamcapture_rec:input_3",
+		"connect Google Chrome:output_FR -> jamcapture_rec:input_4")
+	if got := backingApps(r); got != "chrome" {
+		t.Fatalf("BackingApps = %q, want chrome", got)
+	}
 }
