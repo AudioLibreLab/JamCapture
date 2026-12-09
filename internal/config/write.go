@@ -4,14 +4,22 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
+
+// writeMu serializes the writers of the configuration file in this process:
+// each one reads, changes and writes the whole file, so two at once would
+// lose a change or read the other's half-written file.
+var writeMu sync.Mutex
 
 // updateRoot reads file, applies change to its RootConfig and writes it back.
 // The result is validated before it is written, so a change never leaves an
 // unreadable configuration behind.
 func updateRoot(file string, change func(*RootConfig) error) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	root, err := ValidateConfigurationFormat(file)
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package config
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -80,5 +81,39 @@ func TestAddInstrumentChannelToProfile(t *testing.T) {
 	other.ID = "carla2"
 	if err := AddInstrumentChannel(path, other, "nope"); err == nil || !strings.Contains(err.Error(), "profile 'nope' not found") {
 		t.Fatalf("err = %v, want profile not found", err)
+	}
+}
+
+// Concurrent changes (quick clicks on several checkboxes) must all be kept:
+// each one reads, changes and writes the file without losing the others.
+func TestConcurrentConfigWritesAllKept(t *testing.T) {
+	path := writeConfig(t, v2Base)
+	apps := []string{"spotify", "vlc", "firefox", "brave", "edge", "opera", "rhythmbox", "chromium"}
+	var wg sync.WaitGroup
+	errs := make(chan error, len(apps)+1)
+	for _, app := range apps {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- SetBackingSourceEnabled(path, app, false)
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		errs <- UpdateGlobalAudioPlayer(path, "vlc")
+	}()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent write failed: %v", err)
+		}
+	}
+	got := enabledIDs(t, path)
+	for _, app := range apps {
+		if strings.Contains(","+got+",", ","+app+",") {
+			t.Fatalf("%s still enabled, a concurrent change was lost: %s", app, got)
+		}
 	}
 }

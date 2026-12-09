@@ -261,6 +261,8 @@ func (c *Config) BackingtracksDir() string {
 
 // UpdateActiveConfig updates the active_config field in the config file
 func UpdateActiveConfig(configFile, newActiveConfig string) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	if configFile == "" {
 		return fmt.Errorf("no config file specified")
 	}
@@ -287,6 +289,8 @@ func UpdateActiveConfig(configFile, newActiveConfig string) error {
 
 // UpdateGlobalAudioPlayer writes the globals.audio_player field to the config file.
 func UpdateGlobalAudioPlayer(configFile, player string) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	if configFile == "" {
 		return fmt.Errorf("no config file specified")
 	}
