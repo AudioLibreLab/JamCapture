@@ -72,17 +72,38 @@
         renderProfiles();
     }
 
-    function channelLine(c) {
-        let from = '';
+    // "alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX0"
+    // -> "BEHRINGER XR18 · AUX0". Other names are kept as they are.
+    function shortPort(port) {
+        const m = /^alsa_(?:input|output)\.(?:usb-)?([^:]+):(?:capture_|playback_)?(.+)$/.exec(port);
+        if (!m) {
+            return port;
+        }
+        const words = [];
+        for (const word of m[1].split('_')) {
+            if (!word || /^(usb|production)$/i.test(word) || /[-.]/.test(word)) {
+                break;
+            }
+            words.push(word);
+        }
+        return (words.length ? words.join(' ') + ' · ' : '') + m[2];
+    }
+
+    function channelRow(c) {
+        let from;
+        let full = '';
         if (c.role === 'backing') {
             from = 'backing sources';
         } else if (Array.isArray(c.match) && c.match.length) {
-            from = 'recognised live: ' + c.match.join(', ');
-        } else if (Array.isArray(c.sources)) {
-            from = c.sources.join(', ');
+            from = 'app: ' + c.match.join(', ');
+        } else {
+            const ports = Array.isArray(c.sources) ? c.sources : [];
+            from = ports.map(shortPort).join(' + ');
+            full = ports.join('\n');
         }
-        return `<b>${escapeHtml(c.name)}</b> · ${escapeHtml(c.role || c.type)} · ${escapeHtml(from)}` +
-            ` · volume ${escapeHtml(c.volume)} · delay ${escapeHtml(c.delay)} ms`;
+        return `<span class="chan-name">${escapeHtml(c.name)}</span>` +
+            `<span class="chan-from"${full ? ` title="${escapeHtml(full)}"` : ''}>${escapeHtml(from)}</span>` +
+            `<span class="chan-v">×${escapeHtml(c.volume)}${c.delay ? ' · ' + escapeHtml(c.delay) + ' ms' : ''}</span>`;
     }
 
     function profileHtml(p) {
@@ -95,8 +116,8 @@
             detail = `<div class="row sub detail-row err">${escapeHtml(p.error)}</div>`;
         } else if (openProfile === p.name) {
             const cfg = p.config;
-            detail = `<div class="row sub detail-row">${(cfg.channels || []).map(channelLine).join('<br>')}` +
-                `<br>${escapeHtml(cfg.format)} · ${escapeHtml(cfg.sample_rate)} Hz · into ${escapeHtml(cfg.output_dir)}</div>`;
+            detail = `<div class="row sub detail-row"><div class="chans">${(cfg.channels || []).map(channelRow).join('')}</div>` +
+                `<div>${escapeHtml(cfg.format)} · ${escapeHtml(cfg.sample_rate)} Hz · into ${escapeHtml(cfg.output_dir)}</div></div>`;
         }
         const n = p.config ? (p.config.channels || []).length : 0;
         const count = p.config ? ` <span class="date">${n} channel${n === 1 ? '' : 's'}</span>` : '';

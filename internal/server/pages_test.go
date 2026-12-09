@@ -275,6 +275,7 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"add-source-none-playing", // nothing to add: hint, Add disabled
 		"add-source-refused",      // the refusal shows next to Add, not only at the top
 		"details-toggle",          // a click on a profile name shows or hides its channels
+		"channels-compact",        // short device names, no repeated defaults
 		"escapes-names",           // quotes and < in names
 		"sources-error",           // a failed list shows the error, not "No backing source"
 		"toggle-sends-box-state",  // a quick untick + re-tick saves what the box shows

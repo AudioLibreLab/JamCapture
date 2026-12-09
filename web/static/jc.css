@@ -107,3 +107,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .row .err, .row.err { color: var(--red); }
 .row.detail-row { display: block; color: var(--muted); font-size: 13px; }
 .row button.primary:disabled { opacity: .4; cursor: default; }
+.chans { display: grid; grid-template-columns: max-content 1fr max-content; gap: 2px 12px; margin-bottom: 6px; }
+.chans .chan-name { color: var(--text); font-weight: 600; }
+.chans .chan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chans .chan-v { text-align: right; }

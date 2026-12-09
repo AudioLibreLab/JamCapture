@@ -54,7 +54,12 @@ let sources = [
 let playing = [{ name: 'Carla', suggested_match: 'Carla', jack: true, running: true }];
 function details(name) {
     if (brokenProfiles.has(name)) return { success: false, error: 'bad yaml' };
-    return { config: { channels: [{ name: 'guitar', role: 'instrument', type: 'hardware', sources: ['in_FL'], volume: 1, delay: 0 }],
+    return { config: { channels: [{ name: 'guitar', role: 'instrument', type: 'hardware', sources: ['in_FL'], volume: 1, delay: 0 },
+        { name: 'ch1', role: 'instrument', type: 'hardware', volume: 4, delay: 0,
+          sources: ['alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX0'] },
+        { name: 'mic', role: 'instrument', type: 'hardware', volume: 3, delay: 20,
+          sources: ['alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.Direct__Direct__source:capture_FR'] },
+        { name: 'backingtrack', role: 'backing', type: 'software', volume: 0.8, delay: 0 }],
         output_dir: '/music', format: 'flac', sample_rate: 48000, auto_mix: true } };
 }
 function route(path, options) {
@@ -179,6 +184,16 @@ const html = id => $(id).innerHTML;
         await flush();
         if (!$('source-hint').textContent.includes('already exists')) fail('refusal not shown next to Add: ' + $('source-hint').textContent);
         if (!$('source-hint').classList.contains('err')) fail('refusal not marked as an error');
+    } else if (scenario === 'channels-compact') {
+        // One short line per channel: device and port, the full name only as a tooltip.
+        const h = html('profiles');
+        if (!h.includes('BEHRINGER XR18 · AUX0')) fail('XR18 input not shortened: ' + h);
+        if (!h.includes('Focusrite Scarlett 2i2 · FR')) fail('2i2 input not shortened: ' + h);
+        const visible = h.replace(/title="[^"]*"/g, '');
+        if (visible.includes('alsa_input')) fail('raw PipeWire name shown: ' + visible);
+        if (!h.includes('title="alsa_input.usb-BEHRINGER')) fail('full name not kept as a tooltip');
+        if (visible.includes('instrument') || /delay 0\b/.test(visible)) fail('default role or delay repeated: ' + visible);
+        if (!visible.includes('×4') || !visible.includes('20 ms')) fail('volume or delay missing: ' + visible);
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);
