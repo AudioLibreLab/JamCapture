@@ -385,20 +385,20 @@
 
         <!-- Global Settings -->
         <section id="global-settings-section" style="margin-bottom:2rem; border:1px solid var(--pico-border-color); border-radius:var(--pico-border-radius); padding:1.25rem; background:var(--pico-card-background-color);">
-            <h3 style="margin-top:0;">🌐 Paramètres globaux</h3>
+            <h3 style="margin-top:0;">🌐 Global settings</h3>
             <div class="form-grid">
                 <label>
-                    Lecteur audio
+                    Audio player
                     <div style="display:flex;gap:0.5rem;align-items:center;">
-                        <input type="text" id="audio-player-input" placeholder="ex: audacity, vlc, xdg-open" style="margin:0;flex:1;">
-                        <button onclick="saveAudioPlayer()" style="white-space:nowrap;">💾 Enregistrer</button>
+                        <input type="text" id="audio-player-input" placeholder="e.g. audacity, vlc, xdg-open" style="margin:0;flex:1;">
+                        <button onclick="saveAudioPlayer()" style="white-space:nowrap;">💾 Save</button>
                     </div>
                     <small id="audio-player-hint" style="color:var(--pico-muted-color);"></small>
                 </label>
                 <div>
-                    <strong>Dossier enregistrements :</strong>
+                    <strong>Recordings folder:</strong>
                     <div id="recordings-dir" style="font-family:monospace;font-size:0.9rem;word-break:break-all;margin-top:0.25rem;"></div>
-                    <strong style="margin-top:0.75rem;display:block;">Dossier backing tracks :</strong>
+                    <strong style="margin-top:0.75rem;display:block;">Backing tracks folder:</strong>
                     <div id="backingtracks-dir" style="font-family:monospace;font-size:0.9rem;word-break:break-all;margin-top:0.25rem;"></div>
                 </div>
             </div>
@@ -514,9 +514,15 @@
                 box.checked = source.enabled;
                 box.addEventListener('change', () => toggleBackingSource(source.id, box));
                 label.append(box, ' ', source.playing ? '● ' : '', source.name);
-                const note = document.createElement('small');
+                // A span, not <small>: Pico shows "input + small" as a block helper line
+                const note = document.createElement('span');
                 note.style.color = 'var(--pico-muted-color)';
-                note.textContent = source.custom ? '  custom' : (source.verified ? '' : '  unverified');
+                note.style.fontSize = '0.875em';
+                note.style.marginLeft = '0.5em';
+                note.textContent = source.custom ? 'custom' : (source.verified ? '' : 'unverified');
+                if (!source.custom && !source.verified) {
+                    note.title = 'Not yet checked on a real stream: JamCapture still tries to recognise this app';
+                }
                 label.append(note);
                 list.append(label);
             });
@@ -607,7 +613,7 @@
                     if (!data.success) return;
                     document.getElementById('audio-player-input').value = data.audio_player || '';
                     document.getElementById('audio-player-hint').textContent =
-                        data.audio_player ? `Détecté : ${data.audio_player}` : 'Aucun lecteur détecté automatiquement';
+                        data.audio_player ? `Detected: ${data.audio_player}` : 'No player detected';
                     document.getElementById('recordings-dir').textContent = data.recordings_directory || '—';
                     document.getElementById('backingtracks-dir').textContent = data.backingtracks_directory || '—';
                 })
@@ -622,14 +628,14 @@
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
-                        showSuccess(`Lecteur audio enregistré : ${player || '(vide)'}`);
+                        showSuccess(`Audio player saved: ${player || '(none)'}`);
                         document.getElementById('audio-player-hint').textContent =
-                            player ? `Actuel : ${player}` : 'Aucun lecteur configuré';
+                            player ? `Current: ${player}` : 'No player set';
                     } else {
-                        showError('Erreur : ' + data.error);
+                        showError('Error: ' + data.error);
                     }
                 })
-                .catch(err => showError('Erreur réseau : ' + err.message));
+                .catch(err => showError('Network error: ' + err.message));
         }
 
         // Load all profiles
@@ -730,7 +736,16 @@
         // Render profile details
         function renderProfileDetails(config) {
             const channelsHtml = config.channels.map(channel => {
-                const sources = Array.isArray(channel.sources) ? channel.sources.join(', ') : (channel.sources || 'undefined');
+                let sources;
+                if (channel.role === 'backing') {
+                    sources = 'apps that play (see Backing sources)';
+                } else if (Array.isArray(channel.match) && channel.match.length > 0) {
+                    sources = 'recognised live: ' + channel.match.join(', ');
+                } else if (Array.isArray(channel.sources) && channel.sources.length > 0) {
+                    sources = channel.sources.join(', ');
+                } else {
+                    sources = 'no source';
+                }
 
                 return `
                 <div style="border: 1px solid var(--pico-border-color); border-radius: var(--pico-border-radius); padding: 0.75rem; margin: 0.5rem 0; background: var(--pico-card-background-color);">

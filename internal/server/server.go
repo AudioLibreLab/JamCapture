@@ -188,7 +188,37 @@ type ChannelInfo struct {
 	Type        string   `json:"type"`
 	Volume      float64  `json:"volume"`
 	Delay       int      `json:"delay"`
-	Inheritance string   `json:"inheritance"` // "inherited" or "profile-specific"
+	Match       []string `json:"match,omitempty"` // criteria of a software channel recognised live
+	Role        string   `json:"role"`            // "instrument" or "backing"
+	Inheritance string   `json:"inheritance"`     // "inherited" or "profile-specific"
+}
+
+// channelInfos describes cfg's channels for the UI.
+func channelInfos(cfg *config.Config) []ChannelInfo {
+	channels := make([]ChannelInfo, len(cfg.Channels))
+	for i, ch := range cfg.Channels {
+		inheritance := "profile-specific"
+		if cfg.Inheritance != nil {
+			if chInheritance, exists := cfg.Inheritance.Channels[ch.Name]; exists {
+				if chInheritance.Source == "inherited" {
+					inheritance = "inherited"
+				}
+			}
+		}
+
+		channels[i] = ChannelInfo{
+			Name:        ch.Name,
+			Sources:     ch.Sources,
+			AudioMode:   ch.AudioMode,
+			Type:        ch.Type,
+			Volume:      ch.Volume,
+			Delay:       ch.Delay,
+			Match:       ch.Match,
+			Role:        ch.Role,
+			Inheritance: inheritance,
+		}
+	}
+	return channels
 }
 
 // New creates a new web server instance
@@ -732,27 +762,7 @@ func (s *Server) setProfile(cfg *config.Config, profile string) {
 func (s *Server) getResolvedConfigInfo() *ResolvedConfigInfo {
 	cfg := s.currentConfig()
 	// Build channel info with inheritance information
-	channels := make([]ChannelInfo, len(cfg.Channels))
-	for i, ch := range cfg.Channels {
-		inheritance := "profile-specific"
-		if cfg.Inheritance != nil {
-			if chInheritance, exists := cfg.Inheritance.Channels[ch.Name]; exists {
-				if chInheritance.Source == "inherited" {
-					inheritance = "inherited"
-				}
-			}
-		}
-
-		channels[i] = ChannelInfo{
-			Name:        ch.Name,
-			Sources:     ch.Sources,
-			AudioMode:   ch.AudioMode,
-			Type:        ch.Type,
-			Volume:      ch.Volume,
-			Delay:       ch.Delay,
-			Inheritance: inheritance,
-		}
-	}
+	channels := channelInfos(cfg)
 
 	return &ResolvedConfigInfo{
 		ActiveProfile: "current", // Could be enhanced to track actual active profile
@@ -1123,27 +1133,7 @@ func (s *Server) handleProfileDetails(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Build channel info
-	channels := make([]ChannelInfo, len(cfg.Channels))
-	for i, ch := range cfg.Channels {
-		inheritance := "profile-specific"
-		if cfg.Inheritance != nil {
-			if chInheritance, exists := cfg.Inheritance.Channels[ch.Name]; exists {
-				if chInheritance.Source == "inherited" {
-					inheritance = "inherited"
-				}
-			}
-		}
-
-		channels[i] = ChannelInfo{
-			Name:        ch.Name,
-			Sources:     ch.Sources,
-			AudioMode:   ch.AudioMode,
-			Type:        ch.Type,
-			Volume:      ch.Volume,
-			Delay:       ch.Delay,
-			Inheritance: inheritance,
-		}
-	}
+	channels := channelInfos(cfg)
 
 	profileInfo := &ResolvedConfigInfo{
 		OutputDir:  cfg.Output.Directory,
