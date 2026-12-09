@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -171,11 +172,36 @@ func moveToTrash(dir, file string) (string, error) {
 	return dest, nil
 }
 
+// ErrSongInSession is returned when deleting the song being recorded, or
+// being split into takes after STOP.
+var ErrSongInSession = errors.New("this song is being recorded: stop the recording first")
+
+// songInSession reports whether name (a song or one of its takes) belongs to
+// the song of the active session, or of the session being stopped.
+func (s *JamCaptureService) songInSession(name string) bool {
+	song := name
+	if m := takeNameRe.FindStringSubmatch(name); m != nil {
+		song = m[1]
+	}
+	s.songMu.RLock()
+	current, stopping := s.currentSong, s.stoppingSong
+	s.songMu.RUnlock()
+	for _, n := range []string{name, song} {
+		if n == stopping || (n == current && s.sessionActive()) {
+			return true
+		}
+	}
+	return false
+}
+
 // TrashRecording moves a song (its mix, its MKV and every take split from
 // it) or a single take to the trash, and returns the trashed paths.
 func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 	if err := checkTrashName(name); err != nil {
 		return nil, err
+	}
+	if s.songInSession(name) {
+		return nil, ErrSongInSession
 	}
 	dir := s.GetConfig().Output.Directory
 	entries, err := os.ReadDir(dir)

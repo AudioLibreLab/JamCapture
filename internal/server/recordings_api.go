@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"github.com/audiolibrelab/jamcapture/internal/service"
 	"net/http"
 )
 
@@ -53,7 +55,11 @@ func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := s.service.TrashRecording(name)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		code := http.StatusBadRequest
+		if errors.Is(err, service.ErrSongInSession) {
+			code = http.StatusConflict
+		}
+		w.WriteHeader(code)
 		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: err.Error()})
 		return
 	}

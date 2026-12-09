@@ -208,6 +208,8 @@ type JamCaptureService struct {
 	// Current song name shared between server and systray
 	songMu      sync.RWMutex
 	currentSong string
+	// stoppingSong is the song StopSession is stopping and splitting.
+	stoppingSong string
 }
 
 // New creates a new JamCapture service instance
@@ -350,6 +352,14 @@ func (s *JamCaptureService) TakesMode() (bool, bool) {
 // StopSession implements Service.
 func (s *JamCaptureService) StopSession() (StopResult, error) {
 	res := StopResult{Song: s.CurrentSongName()}
+	s.songMu.Lock()
+	s.stoppingSong = res.Song
+	s.songMu.Unlock()
+	defer func() {
+		s.songMu.Lock()
+		s.stoppingSong = ""
+		s.songMu.Unlock()
+	}()
 	// Retire the session's mode before stopping: once the recorder is in
 	// STANDBY a new session may start and arm its own mode.
 	s.takesMu.Lock()
@@ -853,7 +863,8 @@ func (s *JamCaptureService) SetSelectedBackingtrack(name string) error {
 	return s.saveBackingtrackConfig(config)
 }
 
-// ConvertRecordingToBackingtrack moves a recording file to the backingtracks directory
+// ConvertRecordingToBackingtrack copies a recording file to the backingtracks
+// directory (the song keeps it) and selects it.
 func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string) error {
 	if err := validateSafeFilename(recordingName); err != nil {
 		return err
@@ -881,9 +892,8 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	// Destination path (keep original filename)
 	destPath := filepath.Join(backingDir, recordingName)
 
-	// Move the file
-	if err := os.Rename(srcPath, destPath); err != nil {
-		return fmt.Errorf("failed to move recording to backingtracks: %w", err)
+	if err := copyFile(srcPath, destPath); err != nil {
+		return fmt.Errorf("failed to copy recording to backingtracks: %w", err)
 	}
 
 	slog.Info("Converted recording to backing track", "recording", recordingName, "dest", destPath)
@@ -895,6 +905,29 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	}
 
 	return s.saveBackingtrackConfig(config)
+}
+
+// copyFile copies src to dst through a temp file, so a failed copy never
+// leaves a truncated backing track.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".copy-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := io.Copy(tmp, in); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
 }
 
 // Helper methods for backing track configuration

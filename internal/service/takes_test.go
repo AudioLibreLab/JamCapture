@@ -133,6 +133,7 @@ func TestUniqueSongNameSkipsNamesWithTakes(t *testing.T) {
 type fakeRecorder struct {
 	cancelErr, stopErr error
 	onStop             func()
+	status             audio.Status // "" means STANDBY
 }
 
 func (*fakeRecorder) StartReady(string) error { return nil }
@@ -149,7 +150,10 @@ func (f *fakeRecorder) Stop() error {
 	}
 	return nil
 }
-func (*fakeRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
+func (f *fakeRecorder) GetStatus() (audio.Status, *audio.SessionInfo) {
+	if f.status != "" {
+		return f.status, nil
+	}
 	return audio.StatusStandby, nil
 }
 func (*fakeRecorder) GetChannelStatus() map[string]string { return nil }

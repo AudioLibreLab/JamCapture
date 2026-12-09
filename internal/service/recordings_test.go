@@ -2,6 +2,8 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
+	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,5 +176,44 @@ func TestTrashKeepsFilesThirtyDays(t *testing.T) {
 	}
 	if got := strings.Join(trashed(t, dir), ","); got != "Ancient.flac,Recent.flac" {
 		t.Errorf("trash holds %s, want Ancient and Recent only", got)
+	}
+}
+
+// The song being recorded, or split into takes after STOP, cannot be
+// trashed: FFmpeg would keep writing into the trash and the split would fail.
+func TestTrashRefusesSongInSession(t *testing.T) {
+	jcs, cfg, rec := newSessionServiceRec(t)
+	dir := cfg.Output.Directory
+	song, err := jcs.StartReady("Blues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.status = audio.StatusRecording
+	for _, f := range []string{song + ".mkv", "Other.flac"} {
+		writeFile(t, dir, f)
+	}
+	for _, name := range []string{song, song + "-take01"} {
+		if _, err := jcs.TrashRecording(name); !errors.Is(err, ErrSongInSession) {
+			t.Errorf("TrashRecording(%q) while recording = %v, want ErrSongInSession", name, err)
+		}
+	}
+	if _, err := jcs.TrashRecording("Other"); err != nil {
+		t.Errorf("TrashRecording(Other) while recording Blues = %v, want nil", err)
+	}
+
+	// STOP: the recorder is back to STANDBY but the takes are not split yet.
+	var duringStop error
+	rec.onStop = func() {
+		rec.status = audio.StatusStandby
+		_, duringStop = jcs.TrashRecording(song)
+	}
+	if _, err := jcs.StopSession(); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(duringStop, ErrSongInSession) {
+		t.Errorf("TrashRecording during STOP = %v, want ErrSongInSession", duringStop)
+	}
+	if _, err := jcs.TrashRecording(song); err != nil {
+		t.Errorf("TrashRecording after the session = %v, want nil", err)
 	}
 }
