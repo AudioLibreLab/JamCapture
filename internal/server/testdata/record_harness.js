@@ -89,20 +89,26 @@ const routes = {
     '/api/backing-sources': () => ({ sources: [] }),
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
 };
-function fetch(url) {
+function fetch(url, options) {
     const path = url.split('?')[0];
     const route = routes[path];
     const body = route ? route() : {};
     const response = { json: () => Promise.resolve(body) };
     if (path === '/status') {
         statusCalls++;
-        if (holdStatus) return new Promise(resolve => held.push(() => resolve(response)));
+        if (holdStatus) {
+            return new Promise((resolve, reject) => {
+                held.push(() => resolve(response));
+                const signal = options && options.signal;
+                if (signal) signal.addEventListener('abort', () => reject(new Error('aborted')));
+            });
+        }
     }
     return Promise.resolve(response);
 }
 
 const context = {
-    document, fetch, console, URLSearchParams, JSON, Promise, Object, Array, String, Math, isFinite,
+    document, fetch, console, AbortController, URLSearchParams, JSON, Promise, Object, Array, String, Math, isFinite,
     Date: { now: () => now, parse: Date.parse },
     setTimeout: (f, ms) => setTimer(f, ms, false), clearTimeout: clearTimer,
     setInterval: (f, ms) => setTimer(f, ms, true), clearInterval: clearTimer,
@@ -154,6 +160,24 @@ async function pressRec() {
         held.splice(0).forEach(f => f());
         await advance(600);
         if (statusCalls - before < 2) fail('polling did not resume after the slow answer');
+    } else if (scenario === 'hung-status-recovers') {
+        // A request that never answers (laptop back from sleep) must not
+        // stop the polling for good.
+        holdStatus = true;
+        const before = statusCalls;
+        await advance(6000);
+        if (statusCalls - before < 2) fail('polling stuck behind a request that never answers');
+    } else if (scenario === 'rec-refresh-not-lost') {
+        // REC asks for a fresh status while an older poll is in flight: the
+        // older STANDBY answer must not be the last word.
+        holdStatus = true;
+        await advance(600);
+        await pressRec();
+        holdStatus = false;
+        held.splice(0).forEach(f => f());
+        await flush();
+        const song = document.getElementById('song').value;
+        if (song !== 'Blues') fail('song shows "' + song + '" after REC, want the session\'s "Blues"');
     } else {
         fail('unknown scenario ' + scenario);
     }

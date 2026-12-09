@@ -329,6 +329,10 @@ func (r *PipeWireRecorder) GetStatus() (Status, *SessionInfo) {
 	return r.status, sessionCopy
 }
 
+// channelStatusTTL is how long a channel scan answers at rest. Each open
+// page polls /sources every 2 s, and a scan runs pw-link per source.
+const channelStatusTTL = 3 * time.Second
+
 // GetChannelStatus returns the availability status of configured channels
 func (r *PipeWireRecorder) GetChannelStatus() map[string]string {
 	r.mutex.RLock()
@@ -336,14 +340,13 @@ func (r *PipeWireRecorder) GetChannelStatus() map[string]string {
 	r.mutex.RUnlock()
 
 	// While recording, return the cached status rather than re-scanning
-	// (which would shell out to pw-link mid-recording).
-	if recording {
-		r.channelStatusMu.RLock()
-		cache := r.channelStatusCache
-		r.channelStatusMu.RUnlock()
-		if cache != nil {
-			return cache
-		}
+	// (which would shell out to pw-link mid-recording); at rest, a recent one.
+	r.channelStatusMu.RLock()
+	cache := r.channelStatusCache
+	fresh := time.Since(r.channelStatusCacheTime) < channelStatusTTL
+	r.channelStatusMu.RUnlock()
+	if cache != nil && (recording || fresh) {
+		return cache
 	}
 
 	return r.scanChannelStatus()

@@ -318,3 +318,26 @@ func TestBackingSameNameStreamsLinkedByPortID(t *testing.T) {
 		"disconnect 250 -> jamcapture_rec:input_3",
 		"disconnect 251 -> jamcapture_rec:input_4")
 }
+
+// /sources is polled every 2 s by each open page: at rest, a scan younger
+// than channelStatusTTL is served from the cache instead of shelling out.
+func TestChannelStatusCachedAtRest(t *testing.T) {
+	cfg := &config.Config{Channels: []config.Channel{
+		{Name: "carla", Type: "software", Match: []string{"node:^Carla$"}, Role: "instrument"},
+	}}
+	r := NewPipeWireRecorder(cfg, nil)
+	scans := 0
+	r.listNodes = func() ([]OutputNode, error) { scans++; return nil, nil }
+	r.GetChannelStatus()
+	r.GetChannelStatus()
+	if scans != 1 {
+		t.Fatalf("%d scans for two calls in a row, want 1 (cached)", scans)
+	}
+	r.channelStatusMu.Lock()
+	r.channelStatusCacheTime = time.Now().Add(-channelStatusTTL - time.Second)
+	r.channelStatusMu.Unlock()
+	r.GetChannelStatus()
+	if scans != 2 {
+		t.Fatalf("%d scans after the cache expired, want 2", scans)
+	}
+}

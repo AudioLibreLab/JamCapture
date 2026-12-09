@@ -159,6 +159,8 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-restarts",     // a track that ended in READY plays again on RECORDING
 		"backing-locked",       // no backing change mid-take
 		"no-overlapping-polls", // a slow /status does not pile up requests
+		"hung-status-recovers", // a /status that never answers does not stop polling
+		"rec-refresh-not-lost", // the refresh asked by REC is not dropped
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()
 		if err != nil {

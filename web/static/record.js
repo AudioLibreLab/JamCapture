@@ -71,9 +71,19 @@
         return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
     }
 
+    const GET_TIMEOUT_MS = 3000;
+
+    // A request that never answers (laptop back from sleep, phone changing
+    // Wi-Fi) is given up after 3 s, so polling goes on.
     async function getJSON(url) {
-        const response = await fetch(url, { cache: 'no-store' });
-        return response.json();
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), GET_TIMEOUT_MS);
+        try {
+            const response = await fetch(url, { cache: 'no-store', signal: abort.signal });
+            return await response.json();
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     async function postForm(url, fields) {
@@ -111,9 +121,11 @@
     // ===== status =====
 
     let statusInFlight = false; // a slow answer must not pile up requests
+    let statusAgain = false;    // asked while in flight: poll again after it
 
     async function pollStatus() {
         if (statusInFlight) {
+            statusAgain = true;
             return;
         }
         statusInFlight = true;
@@ -155,6 +167,11 @@
             // Server restarting: keep the last state, try again next tick.
         } finally {
             statusInFlight = false;
+        }
+        if (statusAgain) {
+            // The answer just applied may predate REC/STOP: ask once more.
+            statusAgain = false;
+            await pollStatus();
         }
     }
 

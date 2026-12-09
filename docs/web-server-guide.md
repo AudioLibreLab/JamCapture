@@ -28,7 +28,7 @@ it to the same Wi-Fi and open the `local_url` address.
 The **Record** page (`/`) holds everything for a jam on one screen.
 
 1. **Pick a profile** (your audio interface, e.g. `2i2`, at the bottom of the page) and
-   **name your song**. Left as **Jam**, the file gets the date and time
+   **name your song**. Left as (or typed) **Jam**, the file gets the date and time
    (`Jam_20261209_195837`), so takes never overwrite each other.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
