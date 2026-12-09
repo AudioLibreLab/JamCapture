@@ -1,6 +1,6 @@
 # Simple configuration: profiles of instruments + a backing track, apps recognised live
 
-Status: proposed, 2026-12-09.
+Status: approved by the user, 2026-12-09.
 
 ## Why
 
@@ -142,14 +142,12 @@ the node matching each software channel, and uses its output ports. Until every 
 found, READY waits, as for any missing source today. Several matching nodes: blocked with a
 clear message, like today's duplicate ports.
 
-During RECORDING, matching continues in the connection monitor (it replaces today's
-name-based reconnection for software channels). Some apps drop and recreate their stream
-normally (Chrome after a pause, a playlist between videos), which is exactly the auto takes
-case, so a lost stream does not stop the recording: the track records silence, the status
-shows a visible warning ("Backing track lost: waiting for Chrome…") and logs it, and the
-next matching node is linked when it appears. Several matching nodes mid-take: keep the
-linked one while it exists, otherwise take the first. (Proposed to the user instead of an
-error, which would stop a multi-song session.)
+During RECORDING, a lost backing stream (its node disappears) **stops the recording** with
+the error "Backing stream lost" (decided by the user; known effect: apps that drop their
+stream on pause or between playlist items end the session). The stop is a normal STOP:
+what was recorded is kept, auto takes and the mix run as usual, and the error is shown in
+the web status, the systray notification and the CLI. A second matching node appearing
+mid-take is ignored (the linked one is kept).
 
 Fixed `sources:` stay legal for software channels (advanced use; the CI e2e tests use them
 on null sinks) — or the tests match their null sinks by node name: builder's call.
