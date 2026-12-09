@@ -59,6 +59,9 @@ function details(name) {
           sources: ['alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX0'] },
         { name: 'mic', role: 'instrument', type: 'hardware', volume: 3, delay: 20,
           sources: ['alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.Direct__Direct__source:capture_FR'] },
+        { name: 'main', role: 'instrument', type: 'hardware', volume: 4, delay: 0,
+          sources: ['alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX16',
+                    'alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX17'] },
         { name: 'backingtrack', role: 'backing', type: 'software', volume: 0.8, delay: 0 }],
         output_dir: '/music', format: 'flac', sample_rate: 48000, auto_mix: true } };
 }
@@ -193,7 +196,9 @@ const html = id => $(id).innerHTML;
         if (visible.includes('alsa_input')) fail('raw PipeWire name shown: ' + visible);
         if (!h.includes('title="alsa_input.usb-BEHRINGER')) fail('full name not kept as a tooltip');
         if (visible.includes('instrument') || /delay 0\b/.test(visible)) fail('default role or delay repeated: ' + visible);
-        if (!visible.includes('×4') || !visible.includes('20 ms')) fail('volume or delay missing: ' + visible);
+        if (!visible.includes('volume 4') || !visible.includes('delay 20 ms')) fail('volume or delay missing: ' + visible);
+        if (visible.includes('×')) fail('cryptic ×N volume: ' + visible);
+        if (!visible.includes('BEHRINGER XR18 · AUX16 + AUX17')) fail('device repeated for each port: ' + visible);
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

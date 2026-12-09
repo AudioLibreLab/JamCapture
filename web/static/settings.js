@@ -98,12 +98,20 @@
             from = 'app: ' + c.match.join(', ');
         } else {
             const ports = Array.isArray(c.sources) ? c.sources : [];
-            from = ports.map(shortPort).join(' + ');
+            // "XR18 · AUX16 + XR18 · AUX17" -> "XR18 · AUX16 + AUX17"
+            let device = null;
+            from = ports.map(shortPort).map(p => {
+                const at = p.lastIndexOf(' · ');
+                const dev = at < 0 ? '' : p.slice(0, at);
+                const same = dev && dev === device;
+                device = dev;
+                return same ? p.slice(at + 3) : p;
+            }).join(' + ');
             full = ports.join('\n');
         }
         return `<span class="chan-name">${escapeHtml(c.name)}</span>` +
             `<span class="chan-from"${full ? ` title="${escapeHtml(full)}"` : ''}>${escapeHtml(from)}</span>` +
-            `<span class="chan-v">×${escapeHtml(c.volume)}${c.delay ? ' · ' + escapeHtml(c.delay) + ' ms' : ''}</span>`;
+            `<span class="chan-v">volume ${escapeHtml(c.volume)}${c.delay ? ' · delay ' + escapeHtml(c.delay) + ' ms' : ''}</span>`;
     }
 
     function profileHtml(p) {
