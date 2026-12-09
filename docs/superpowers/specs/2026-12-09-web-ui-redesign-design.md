@@ -157,6 +157,8 @@ List of songs, newest first; a song with takes shows its takes under it. Per row
 download, remix (today's Mix page, opened in place or as a panel), delete. Delete is a small
 icon; it moves the file to a trash folder and shows "Deleted · Undo" for a few seconds (no
 confirmation dialog). Search and sort appear only past about 10 items; no pagination under 50.
+**Changed 2026-12-09 (user):** delete moves to a trash folder with **no undo**, for recordings
+and backing tracks alike.
 
 ### Wording
 
