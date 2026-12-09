@@ -27,8 +27,8 @@ type ChannelDefinition struct {
 type ChannelReference struct {
 	Ref    string   `mapstructure:"ref" yaml:"ref"`
 	Name   string   `mapstructure:"name,omitempty" yaml:"name,omitempty"`     // Optional name override
-	Volume *float64 `mapstructure:"volume,omitempty" yaml:"volume,omitempty"` // Surcharge autorisée
-	Delay  *int     `mapstructure:"delay,omitempty" yaml:"delay,omitempty"`   // Surcharge autorisée
+	Volume *float64 `mapstructure:"volume,omitempty" yaml:"volume,omitempty"` // Override allowed
+	Delay  *int     `mapstructure:"delay,omitempty" yaml:"delay,omitempty"`   // Override allowed
 }
 
 type GlobalsConfig struct {

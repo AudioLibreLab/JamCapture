@@ -167,7 +167,7 @@ func runInitHardware(dest string) error {
 	}
 
 	// Detection summary
-	fmt.Println("Sources détectées :")
+	fmt.Println("Detected sources:")
 	for _, dev := range devices {
 		n := 0
 		for _, ch := range dev.Template.Channels {
@@ -175,7 +175,7 @@ func runInitHardware(dest string) error {
 				n++
 			}
 		}
-		fmt.Printf("  Matériel : %s (%d canaux)\n", dev.Template.DisplayName, n)
+		fmt.Printf("  Hardware: %s (%d channels)\n", dev.Template.DisplayName, n)
 	}
 	// Group unknown ports by device name
 	unknownByDevice := make(map[string]int)
@@ -190,13 +190,13 @@ func runInitHardware(dest string) error {
 	for _, name := range unknownOrder {
 		count := unknownByDevice[name]
 		if name == "" {
-			fmt.Printf("  Matériel inconnu : %d port(s)\n", count)
+			fmt.Printf("  Unknown hardware: %d port(s)\n", count)
 		} else {
-			fmt.Printf("  Matériel : %s (%d port(s))\n", name, count)
+			fmt.Printf("  Hardware: %s (%d port(s))\n", name, count)
 		}
 	}
 	for _, sw := range running {
-		fmt.Printf("  Logiciel  : %s (%s)\n", sw.AppName, sw.AudioMode)
+		fmt.Printf("  Software: %s (%s)\n", sw.AppName, sw.AudioMode)
 	}
 	if len(devices) == 0 && len(namedPorts) == 0 && len(running) == 0 {
 		return fmt.Errorf("no audio sources detected — is PipeWire running and any device connected?")
@@ -213,8 +213,8 @@ func runInitHardware(dest string) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	fmt.Printf("\nProfils générés  : %s\n", strings.Join(names, ", "))
-	fmt.Printf("Config active    : %s\n", root.ActiveConfig)
+	fmt.Printf("\nGenerated profiles: %s\n", strings.Join(names, ", "))
+	fmt.Printf("Active profile:     %s\n", root.ActiveConfig)
 
 	data, err := yaml.Marshal(root)
 	if err != nil {
@@ -266,7 +266,7 @@ func runInitSoftware(dest string, noWait bool, timeout time.Duration, profileFil
 	if noWait {
 		detect()
 	} else {
-		fmt.Printf("Lancez votre musique (Chrome, Spotify…) — détection pendant %.0fs", timeout.Seconds())
+		fmt.Printf("Start your music (Chrome, Spotify…) — detecting for %.0fs", timeout.Seconds())
 		ticker := time.NewTicker(500 * time.Millisecond)
 		deadline := time.NewTimer(timeout)
 	loop:
@@ -285,14 +285,14 @@ func runInitSoftware(dest string, noWait bool, timeout time.Duration, profileFil
 	}
 
 	if len(accumulated) == 0 {
-		fmt.Println("Aucune source logicielle détectée.")
+		fmt.Println("No software source detected.")
 		return nil
 	}
 
 	var newSources []config.SoftwareSourceTemplate
 	for _, sw := range accumulated {
 		if existing[sw.ID] {
-			fmt.Printf("  Déjà présent : %s\n", sw.AppName)
+			fmt.Printf("  Already present: %s\n", sw.AppName)
 			continue
 		}
 		sources := []string{sw.PortFL}
@@ -309,7 +309,7 @@ func runInitSoftware(dest string, noWait bool, timeout time.Duration, profileFil
 			Delay:     sw.Delay,
 		})
 		newSources = append(newSources, sw)
-		fmt.Printf("  Ajouté : %s (%s)\n", sw.AppName, sw.AudioMode)
+		fmt.Printf("  Added: %s (%s)\n", sw.AppName, sw.AudioMode)
 	}
 
 	if len(newSources) > 0 {
@@ -326,7 +326,7 @@ func runInitSoftware(dest string, noWait bool, timeout time.Duration, profileFil
 	if err := os.WriteFile(dest, data, 0o644); err != nil {
 		return fmt.Errorf("cannot write config to %s: %w", dest, err)
 	}
-	fmt.Printf("\nConfiguration mise à jour : %s\n", dest)
+	fmt.Printf("\nConfiguration updated: %s\n", dest)
 	return nil
 }
 
@@ -336,7 +336,7 @@ func updateWithPlayerProfiles(root *config.RootConfig, newSources []config.Softw
 	if profileFilter != "" {
 		base, ok := root.Configs[profileFilter]
 		if !ok {
-			fmt.Printf("  Profil '%s' introuvable, aucun profil mis à jour.\n", profileFilter)
+			fmt.Printf("  Profile '%s' not found, no profile updated.\n", profileFilter)
 			return
 		}
 		prefix := strings.TrimSuffix(profileFilter, "_studio")
@@ -373,7 +373,7 @@ func updateOrCreatePlayerProfile(root *config.RootConfig, profileName string, ba
 			Output:   config.OutputConfig{Format: "flac"},
 		}
 	}
-	fmt.Printf("  Profil mis à jour : %s\n", profileName)
+	fmt.Printf("  Profile updated: %s\n", profileName)
 }
 
 // loadOrCreateRoot loads an existing config file, or returns a minimal skeleton if none exists.
