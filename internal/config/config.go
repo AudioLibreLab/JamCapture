@@ -824,6 +824,12 @@ func (c *Config) BuildMixFilterForFileWithGlobalVolume(analysis *MKVAnalysis, gl
 func (c *Config) getEnabledChannels() []Channel {
 	var enabled []Channel
 	for _, ch := range c.Channels {
+		// Live-matched channels (backing track, software instruments) have no
+		// fixed sources but are always recorded
+		if ch.Role == "backing" || len(ch.Match) > 0 {
+			enabled = append(enabled, ch)
+			continue
+		}
 		// Channel is enabled if it has at least one non-empty, non-disabled source
 		if len(ch.Sources) > 0 {
 			hasValidSource := false

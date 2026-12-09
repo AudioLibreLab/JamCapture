@@ -4,6 +4,7 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -411,5 +412,24 @@ configs:
 	expectedDir := "/global/recordings"
 	if cfg.Output.Directory != expectedDir {
 		t.Errorf("Expected directory '%s' from globals, got '%s'", expectedDir, cfg.Output.Directory)
+	}
+}
+
+func TestMixFilterIncludesLiveMatchedChannels(t *testing.T) {
+	cfg := &Config{Channels: []Channel{
+		{Name: "guitar", Sources: []string{"hw:capture_FR"}, Volume: 4, AudioMode: "mono"},
+		{Name: "carla", Match: []string{"jack:^Carla$"}, Volume: 1, AudioMode: "stereo"},
+		{Name: BackingTrackName, Role: "backing", Volume: 1, AudioMode: "stereo"},
+	}}
+	analysis := &MKVAnalysis{Tracks: []TrackInfo{
+		{Index: 0, Title: "guitar", Channels: 1},
+		{Index: 1, Title: "carla", Channels: 2},
+		{Index: 2, Title: BackingTrackName, Channels: 2},
+	}}
+	filter, _ := cfg.BuildMixFilterForFile(analysis)
+	for _, want := range []string{"[0:1]", "[0:2]", "amix=inputs=3"} {
+		if !strings.Contains(filter, want) {
+			t.Errorf("mix filter misses %q: %s", want, filter)
+		}
 	}
 }
