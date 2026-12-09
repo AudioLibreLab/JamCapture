@@ -27,6 +27,8 @@ type PipeWireRecorder struct {
 	pipewire  *PipeWire
 	listNodes func() ([]OutputNode, error) // playing output nodes (tests inject)
 	links     linker                       // pw-link (tests inject)
+	// connectInstruments links the instruments (linkInstruments; tests inject)
+	connectInstruments func([]portLink)
 
 	// channels are the session's channels: the profile's, with instruments
 	// recognised live resolved to their ports (guarded by mutex)
@@ -71,7 +73,7 @@ func NewPipeWireRecorder(cfg *config.Config, logWriter io.Writer) *PipeWireRecor
 	}
 
 	pw := NewPipeWire()
-	return &PipeWireRecorder{
+	r := &PipeWireRecorder{
 		cfg:       cfg,
 		logWriter: logWriter,
 		pipewire:  pw,
@@ -79,6 +81,8 @@ func NewPipeWireRecorder(cfg *config.Config, logWriter io.Writer) *PipeWireRecor
 		links:     pwLinker{pw},
 		status:    StatusStandby,
 	}
+	r.connectInstruments = r.linkInstruments
+	return r
 }
 
 // StartReady transitions from STANDBY to READY state
@@ -188,17 +192,16 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 		return
 	}
 
-	// Instruments: fixed ports, linked once and watched by connectionMonitor
-	connections := r.buildConnectionMap(enabledChannels)
-	for _, c := range connections {
-		if err := r.pipewire.ConnectPortsWithRetry(c.source, c.dest); err != nil {
-			slog.Error("Failed to connect source", "source", c.source, "dest", c.dest, "error", err)
-		} else {
-			slog.Info("Connected source", "source", c.source, "dest", c.dest)
-		}
-	}
-	go r.connectionMonitor(connections)
+	r.linkSession(enabledChannels, stop)
 
+	// Wait for recording to be stopped
+	<-stop
+}
+
+// linkSession starts the live backing linking, then links the instruments.
+// The backing goes first: an instrument whose links fail retries for
+// seconds, and the backing track must not wait for it.
+func (r *PipeWireRecorder) linkSession(enabledChannels []config.Channel, stop <-chan struct{}) {
 	// Backing track: whatever known app plays, linked live
 	for _, ch := range enabledChannels {
 		if ch.Role == "backing" {
@@ -207,8 +210,20 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 		}
 	}
 
-	// Wait for recording to be stopped
-	<-stop
+	r.connectInstruments(r.buildConnectionMap(enabledChannels))
+}
+
+// linkInstruments links the instruments' fixed ports once, with retries,
+// then watches them with connectionMonitor.
+func (r *PipeWireRecorder) linkInstruments(connections []portLink) {
+	for _, c := range connections {
+		if err := r.pipewire.ConnectPortsWithRetry(c.source, c.dest); err != nil {
+			slog.Error("Failed to connect source", "source", c.source, "dest", c.dest, "error", err)
+		} else {
+			slog.Info("Connected source", "source", c.source, "dest", c.dest)
+		}
+	}
+	go r.connectionMonitor(connections)
 }
 
 // Stop ends the current recording session

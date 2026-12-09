@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
@@ -267,5 +268,30 @@ func TestBackingFailedLinkRetriedNextTick(t *testing.T) {
 		"connect Google Chrome:output_FR -> jamcapture_rec:input_4")
 	if got := backingApps(r); got != "chrome" {
 		t.Fatalf("BackingApps = %q, want chrome", got)
+	}
+}
+
+// An instrument whose links keep failing retries for seconds: the backing
+// track must be linked meanwhile, not after (the browser starts its backing
+// track about two seconds after RECORDING).
+func TestBackingLinkedWhileInstrumentsStillRetrying(t *testing.T) {
+	r, links := backingRecorder(t, allBuiltins())
+	r.listNodes = func() ([]OutputNode, error) {
+		return []OutputNode{chromeNode(216, "Google Chrome", true)}, nil
+	}
+	release := make(chan struct{})
+	r.connectInstruments = func([]portLink) { <-release }
+	stop := make(chan struct{})
+	defer close(stop)
+	defer close(release)
+
+	go r.linkSession(r.sessionChannels(), stop)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for backingApps(r) != "chrome" {
+		if time.Now().After(deadline) {
+			t.Fatalf("backing not linked while instruments retry; calls: %v", links.take())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
