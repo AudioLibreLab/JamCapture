@@ -101,14 +101,17 @@ mv .trash/Blues.mkv .trash/Blues.flac .
 It shows up again on the Recordings page at the next reload. Rename a `-2` copy back
 (`Blues-2.flac` → `Blues.flac`) if you restore it.
 
-## Configuration tab
+## Settings page
 
-- **Backing sources**: the apps recorded on the backing track, ticked by default; `●` =
-  playing now, *unverified* = an entry not yet checked on a real system. Untick an app to
-  never record it. When the browser you use is unticked, the Backingtracks tab warns you.
+- **Profiles**: the active one first (✓); click a name to see its channels, *activate* to
+  switch. Profiles are edited in `~/.config/jamcapture.yaml` (see
+  [Configuration](configuration.md#profiles)).
+- **Backing sources**: the apps recorded on the backing track, ticked by default; *playing*
+  = playing now. Untick an app to never record it.
 - **Add a source**: start the app, pick it in the list, then choose **Backing** (recorded on
   the backing track) or **Instrument** (its own track, e.g. Carla; *Add to the current
   profile* is ticked by default).
+- **General**: the audio player used by `jamcapture play`, and the folders.
 - Changes are refused while a session is READY or RECORDING.
 
 The same from the command line: `jamcapture config sources` and `jamcapture config

@@ -83,7 +83,7 @@ A `match` entry recognises an app by one of:
 | `flatpak:` | a Flatpak app id, exactly | `flatpak:com.spotify.Client` |
 
 `jamcapture config sources` lists the apps (`●` = playing now); `config sources disable
-<id>` and `enable <id>` tick and untick them. The web Configuration tab does the same.
+<id>` and `enable <id>` tick and untick them. The web Settings page does the same.
 
 **Any enabled app that makes a sound is recorded**, including the JamCapture page itself
 if you replay a take in the browser while recording. Untick the browser if you don't
@@ -104,7 +104,7 @@ configs:
     backing: {off: true}
 ```
 
-The volume can also be changed at mix time, per track, in the Mix page.
+The volume can also be changed at mix time, per track, with *remix* on the Recordings page.
 
 ## Software instruments (Carla…)
 

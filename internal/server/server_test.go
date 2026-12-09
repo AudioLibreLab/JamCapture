@@ -139,8 +139,7 @@ func TestHandleBackingtrackStreamNewRejectsPathTraversal(t *testing.T) {
 func TestHandleStaticAssetServesThemeFiles(t *testing.T) {
 	s := newTestServer(t)
 	for path, ctype := range map[string]string{
-		"/static/theme.css": "text/css; charset=utf-8",
-		"/static/theme.js":  "text/javascript; charset=utf-8",
+		"/static/theme.js": "text/javascript; charset=utf-8",
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rr := httptest.NewRecorder()

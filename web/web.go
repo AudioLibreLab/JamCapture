@@ -5,7 +5,7 @@ package web
 
 import "embed"
 
-// Static holds the pages and shared assets (theme.css, theme.js) under static/.
+// Static holds the pages and shared assets (jc.css, theme.js, page scripts) under static/.
 //
 //go:embed static/*.html static/*.css static/*.js
 var Static embed.FS

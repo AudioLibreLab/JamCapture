@@ -281,3 +281,37 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		}
 	}
 }
+
+// Old bookmarks of the Mix page land on the Recordings page, where remix lives.
+func TestMixRedirectsToRecordings(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mix", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/recordings" {
+		t.Fatalf("/mix: status %d, Location %q; want 301 to /recordings", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestNoPageUsesACDN(t *testing.T) {
+	s := newTestServer(t)
+	mux := s.routes()
+	for _, page := range []string{"/", "/recordings", "/config"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, page, nil))
+		body := strings.ToLower(rec.Body.String())
+		for _, banned := range []string{"cdn.", "unpkg", "pico", "htmx"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s still uses %q", page, banned)
+			}
+		}
+	}
+}
+
+func TestThemeCSSGone(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleStaticAsset(rec, httptest.NewRequest(http.MethodGet, "/static/theme.css", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("/static/theme.css: status %d, want 404", rec.Code)
+	}
+}
