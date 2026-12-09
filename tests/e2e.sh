@@ -7,7 +7,8 @@
 # speakers. jc_backing and jc_backing2 stand for backing apps (custom backing
 # sources); every built-in app is disabled, so a browser playing on the
 # machine is never recorded.
-# Covers: plain record + auto-mix, waiting for a missing software instrument,
+# Covers: plain record + auto-mix, the recordings list and delete to trash,
+# waiting for a missing software instrument,
 # song name validation, auto takes (fixed, two apps, random sessions), the CLI.
 #
 # Needs: a running PipeWire, pw-cli, pw-link, pw-play, pw-jack, ffmpeg, ffprobe,
@@ -227,6 +228,19 @@ if [ "$tracks" = "guitar,backingtrack" ] && [ -f "$OUT/plain.flac" ]; then
     echo "✅ plain recording: tracks [$tracks], mixed"
 else
     fail "plain recording: tracks [$tracks], mixed file present: $([ -f "$OUT/plain.flac" ] && echo yes || echo no)"
+fi
+
+# The Recordings page lists the song, and delete moves its files to .trash
+if curl -s --max-time 10 "localhost:$PORT/api/recordings" | grep -q '"name":"plain"'; then
+    echo "✅ /api/recordings lists plain"
+else
+    fail "/api/recordings does not list plain"
+fi
+curl -s --max-time 10 -X POST -d '{"name":"plain"}' "localhost:$PORT/api/recordings/delete" > /dev/null
+if [ -f "$OUT/.trash/plain.mkv" ] && [ -f "$OUT/.trash/plain.flac" ] && [ ! -e "$OUT/plain.mkv" ]; then
+    echo "✅ delete moved plain to .trash"
+else
+    fail "delete: plain files not moved to $OUT/.trash ($(ls -A "$OUT/.trash" 2>/dev/null | paste -sd,))"
 fi
 
 # Invalid song name is rejected

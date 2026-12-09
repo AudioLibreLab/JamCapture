@@ -69,11 +69,15 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 
 - **Record** page, *Latest takes*: the last session's mix, or every take of an auto takes
   session.
-- **Recordings** page (`/recordings`), *All recordings*: search, sort, play, download or delete your recordings.
-- **Backing tracks**: upload audio files and play them along while you record.
-- **🎛️ Mix** page: mix a recording again with other settings.
-- **Audio Sources Status** and **Configuration Details** (bottom of the page): which
-  sources are present, and the resolved settings of the active profile.
+- **Recordings** page (`/recordings`): every song, newest first, with its takes under it.
+  Per row: ▶ play, **download**, **remix**, **use as backing** (copies the mix to the
+  backing tracks) and **delete**. Search and sort show up past 10 songs.
+- **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
+  **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
+  not offered for a take whose MKV was removed.
+- **Backing tracks** (bottom of the Recordings page, or *manage ›* on the Record page): play
+  a track, click its name to have REC start it (✓), delete it, or play a file from this
+  computer.
 
 Profiles and channels are described in [configuration.md](configuration.md).
 
