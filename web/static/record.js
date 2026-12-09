@@ -347,6 +347,9 @@
         if (!data.success) {
             throw new Error(data.error || 'Could not stop');
         }
+        // The status turns STANDBY before the mix is written; /stop answers
+        // after it, so this is when the new takes can be listed.
+        loadLatest();
         const problems = [data.takes_error, data.mix_error].filter(Boolean);
         if (problems.length) {
             showError(problems.join(' · '));
