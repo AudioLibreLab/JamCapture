@@ -25,13 +25,13 @@ it to the same Wi-Fi and open the `local_url` address.
 
 ## Record
 
-1. **Pick a profile** (your audio setup: `2i2_studio` records the interface inputs,
-   `2i2_chrome` also the backing track playing in Chrome; such a profile appears after
-   `jamcapture config initsoftware` was run while the backing track was playing) and
-   **name your song**.
-2. Press **REC** (or `Space`). JamCapture checks the audio sources: if one is missing
-   (backing track app not playing yet), it waits in **READY** and starts recording as soon
-   as it appears. Press the button again in READY to cancel.
+1. **Pick a profile** (your audio interface, e.g. `2i2`) and **name your song**.
+2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
+   (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
+   recording as soon as it appears. Press the button again in READY to cancel.
+   The backing track never makes it wait: every known app that plays (browser, Spotify,
+   VLC…) is linked to the `backing` track as soon as it sounds, and the session panel
+   shows it ("Backing: ● chrome").
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
 
@@ -45,7 +45,8 @@ For several songs in one session: turn on **Auto takes** (right of REC) before p
 At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 `<song>-take02.mkv`…, and each take is mixed.
 
-- Songs are found on the backing track (channels of type `software`): a take starts 2 s
+- Songs are found on the `backing` track only (a software instrument such as Carla is
+  not taken for music between songs): a take starts 2 s
   before the music (the count-in is kept) and ends 5 s after it. A pause under 5 s doesn't
   split a song; a sound under 10 s is ignored.
 - The full recording is deleted once the takes are written, unless **Keep full recording**
@@ -65,6 +66,19 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   sources are present, and the resolved settings of the active profile.
 
 Profiles and channels are described in [configuration.md](configuration.md).
+
+## Configuration tab
+
+- **Backing sources**: the apps recorded on the backing track, ticked by default; `●` =
+  playing now, *unverified* = an entry not yet checked on a real system. Untick an app to
+  never record it. When the browser you use is unticked, the Backingtracks tab warns you.
+- **Add a source**: start the app, pick it in the list, then choose **Backing** (recorded on
+  the backing track) or **Instrument** (its own track, e.g. Carla; *Add to the current
+  profile* is ticked by default).
+- Changes are refused while a session is READY or RECORDING.
+
+The same from the command line: `jamcapture config sources` and `jamcapture config
+add-source` (see [Configuration](configuration.md)).
 
 ## REST API Reference
 
@@ -116,6 +130,16 @@ curl -X POST http://localhost:8080/config/select \
   -d "profile=guitar-solo"
 ```
 
+**Backing Sources**
+```bash
+curl http://localhost:8080/api/backing-sources            # every app, enabled, playing
+curl -X POST http://localhost:8080/api/backing-sources/toggle -d "id=spotify&enabled=false"
+curl http://localhost:8080/api/sources/playing            # apps with audio now
+curl -X POST http://localhost:8080/api/sources/add \
+  -d "name=Carla&role=instrument&match=jack:^Carla\$&add_to_profile=true"
+```
+Writes answer `409` while a session is READY or RECORDING.
+
 **Audio Source Status**
 ```bash
 curl http://localhost:8080/sources
@@ -131,7 +155,9 @@ curl http://localhost:8080/sources
     "start_time": "2026-02-23T10:00:00Z",
     "output_file": "/path/to/output.mkv",
     "channel_count": 4,
-    "channel_names": ["guitar", "mic", "monitor_left", "monitor_right"]
+    "channel_names": ["guitar:[…]", "mic:[…]", "backing:[]"],
+    "backing_apps": ["chrome"],
+    "waiting_for": []
   },
   "resolved_config": {
     "active_profile": "studio",

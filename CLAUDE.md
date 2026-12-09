@@ -20,15 +20,15 @@ Read only what the task needs.
 | `main.go`, `cmd/` | Cobra CLI: `record`, `mix`, `play`, `run`, `serve`, `config`, `sources`, `info` |
 | `internal/service/` | Service layer shared by CLI and web server (record, mix, play, profiles) |
 | `internal/server/` | HTTP server, REST endpoints, web UI handlers |
-| `internal/audio/` | PipeWire/JACK backend: FFmpeg recorder, `pw-link` port management, source detection |
-| `internal/config/` | YAML config, profiles and channel definitions, hardware/software registries, generation |
+| `internal/audio/` | PipeWire/JACK backend: FFmpeg recorder, `pw-link` port management, playing app detection (`nodes.go`), live backing track linking (`backing.go`) |
+| `internal/config/` | YAML config (format version 2), profiles and channel definitions, built-in backing sources, hardware registry, generation, config writers |
 | `internal/mix/`, `internal/play/` | FFmpeg mixing and playback |
 | `internal/systray/` | Tray icon (excluded with `-tags nosystray`, used for release builds) |
 | `web/static/` | Embedded web UI (HTML/JS) |
 | `tests/` | End-to-end shell tests (need real PipeWire and audio sources) |
 
 Layering rule: recording, mixing and playback from `cmd/` and `internal/server/` go through
-`internal/service/`. Only the detection commands (`cmd/config.go`, `cmd/sources.go`) call
+`internal/service/`. Only the detection commands (`cmd/config.go`, `cmd/config_sources.go`, `cmd/sources.go`) call
 `internal/audio/` directly.
 
 ## Commands

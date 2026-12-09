@@ -3,21 +3,24 @@
 JamCapture reads `~/.config/jamcapture.yaml`. `jamcapture serve` writes it on first run;
 this page explains how it is built, how to customize it, and how to check PipeWire.
 
-## Auto-generated config
+## How it works
 
-Config is built in two steps:
+- A **profile** describes your hardware: which interface inputs to record (guitar, mic…),
+  with their volume and delay. `jamcapture serve` (or `jamcapture config init`) writes one
+  profile per known audio interface on first run, named after it (`2i2`, `xr18`…), or a
+  `default` profile with the inputs it found.
+- The **backing track** needs no setup: every known app that plays (Chrome, Firefox,
+  Brave, Edge, Opera, Chromium, VLC, Spotify, Rhythmbox, FluidSynth/JJazzLab) is recorded
+  on one stereo track named `backing`. If several play, they are summed. If one stops and
+  starts again (next song, new browser tab), it is linked again within half a second; the
+  recording goes on meanwhile.
+- **Auto takes** split on that `backing` track only.
 
-1. **`jamcapture config inithardware`** — detects connected hardware interfaces using
-   `pw-dump`, writes `~/.config/jamcapture.yaml` with a `_studio` profile per device (and an
-   identical `_hardware` one, to customize freely).
-2. **`jamcapture config initsoftware`** — detects running software sources (Chrome,
-   Spotify…) and merges them non-destructively: for each `_studio` profile and each app, it
-   adds a profile named after the app, e.g. `2i2_chrome` = the 2i2 inputs + Chrome.
-
-After step 1 on a system with a **Scarlett 2i2**:
+Generated on a system with a **Scarlett 2i2** (port names shortened):
 
 ```yaml
-active_config: 2i2_studio
+version: 2
+active_config: 2i2
 audio:
   backend: pipewire
   sample_rate: 48000
@@ -32,17 +35,15 @@ definitions:
       audioMode: mono
       type: hardware
       volume: 4.0
-      sources:
-        - alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.analog-stereo:capture_FR
+      sources: ["alsa_input.usb-Focusrite_Scarlett_2i2_USB_…:capture_FR"]
     - id: 2i2_mic
       name: mic
       audioMode: mono
       type: hardware
       volume: 3.0
-      sources:
-        - alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.analog-stereo:capture_FL
+      sources: ["alsa_input.usb-Focusrite_Scarlett_2i2_USB_…:capture_FL"]
 configs:
-  2i2_studio:
+  2i2:
     auto_mix: true
     channels:
       - ref: 2i2_guitar
@@ -52,48 +53,84 @@ configs:
 supported_audio_extensions: [flac, wav, mp3]
 ```
 
-After step 2 with **Chrome playing**, `initsoftware` merges Chrome and adds a
-`2i2_chrome` profile:
+A config without `version: 2` is refused: run `jamcapture config init` to write a new one
+(the old file is backed up next to it).
+
+## Backing sources
+
+The built-in list is on by default. To leave an app out, or add one it doesn't know:
+
+```yaml
+backing_sources:
+  disabled: [spotify]          # never record Spotify ("*" = every built-in app)
+  custom:
+    - id: audacious
+      name: Audacious
+      match: ["binary:audacious"]
+```
+
+A `match` entry recognises an app by one of:
+
+| Kind | Matches | Example |
+|---|---|---|
+| `binary:` | the process name, exactly (case ignored) | `binary:chrome` |
+| `jack:` | a JACK client's name, regular expression | `jack:^Carla$` |
+| `node:` | any PipeWire stream name, regular expression | `node:^Google Chrome` |
+| `flatpak:` | a Flatpak app id, exactly | `flatpak:com.spotify.Client` |
+
+`jamcapture config sources` lists the apps (`●` = playing now); `config sources disable
+<id>` and `enable <id>` tick and untick them. The web Configuration tab does the same.
+
+**Any enabled app that makes a sound is recorded**, including the JamCapture page itself
+if you replay a take in the browser while recording. Untick the browser if you don't
+want that, or play your backing track from another app.
+
+## Per-profile backing settings
+
+The backing track's volume (0.8) and delay (0 ms) can be changed per profile, e.g. to
+compensate Bluetooth headphones, or the track left out:
+
+```yaml
+configs:
+  2i2_bluetooth:
+    channels: [{ref: 2i2_guitar}, {ref: 2i2_mic}]
+    backing: {delay: 200}
+  guitar_only:
+    channels: [{ref: 2i2_guitar}]
+    backing: {off: true}
+```
+
+The volume can also be changed at mix time, per track, in the Mix page.
+
+## Software instruments (Carla…)
+
+An app that plays *your* instrument (Carla running your guitar effects) gets its own track
+instead of going to the backing track. It is recognised live with `match` instead of fixed
+ports, and the recording waits in READY until it is there ("Waiting for carla…"):
 
 ```yaml
 definitions:
   channels:
-    # … hardware channels above …
-    - id: chrome_stereo
-      name: chrome
-      audioMode: stereo
+    - id: carla
       type: software
-      volume: 0.8
-      sources:
-        - Google Chrome:output_FL
-        - Google Chrome:output_FR
+      match: ["jack:^Carla$"]
+      volume: 1.0
 configs:
-  2i2_studio:        # hardware only — clean recording
-    …
-  2i2_chrome:        # hardware + Chrome — record the backing track too
-    auto_mix: true
-    channels:
-      - ref: 2i2_guitar
-      - ref: 2i2_mic
-      - ref: chrome_stereo
-    output:
-      format: flac
+  2i2:
+    channels: [{ref: 2i2_mic}, {ref: carla}]
 ```
 
-To regenerate or inspect it:
+## Commands
 
 ```bash
-# Step 1 — detect hardware (sound cards, audio interfaces)
-jamcapture config inithardware
-
-# Step 2 — detect software sources (start Chrome/Spotify first, then run)
-jamcapture config initsoftware
-jamcapture config initsoftware --timeout 20s      # longer detection window
-jamcapture config initsoftware --no-wait          # detect only what's playing right now
-jamcapture config initsoftware --profile 2i2_studio  # add app profiles for this device only
-
-jamcapture sources       # list currently available audio sources
-jamcapture config show   # display the resolved active configuration
+jamcapture config init          # detect the interfaces, write a new config (backs up the old one)
+jamcapture config sources       # list the backing apps, ● = playing now
+jamcapture config sources disable spotify
+jamcapture config add-source    # pick an app playing now, as backing or instrument
+jamcapture config add-source --match 'jack:^Carla$' --role instrument [--profile 2i2]
+jamcapture config add-source --match binary:audacious --name Audacious --role backing
+jamcapture sources              # list the audio ports PipeWire has now
+jamcapture config show          # display the resolved active configuration
 ```
 
 ## Customizing the config
@@ -114,14 +151,13 @@ See `examples/pipewire.yaml` for a multi-profile configuration example.
 
 ## Profiles
 
-JamCapture supports multiple recording profiles managed through the web interface:
+- **Channel definitions** (`definitions.channels`): reusable inputs, referenced by id.
+- **References** (`configs.<profile>.channels`): `ref` plus optional `name`, `volume`,
+  `delay` overrides, so one definition serves several profiles.
+- **Globals**: shared directories and audio player.
 
-- **Channel Definitions**: Reusable audio source configurations
-- **Profile Inheritance**: Override specific settings per recording setup
-- **Global Settings**: Shared audio backend and directories
-- **Volume/Delay Overrides**: Customize per profile without duplicating definitions
-
-Profiles are automatically loaded and can be switched in the web interface dropdown.
+Profiles are switched in the web interface dropdown, or with `--profile` on the command
+line.
 
 ## Files
 
