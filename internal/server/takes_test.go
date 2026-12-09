@@ -232,3 +232,18 @@ func TestLatestRecordingSingleFile(t *testing.T) {
 		t.Fatalf("files = %s, want solo.flac", got)
 	}
 }
+
+// A deleted recording sits in .trash with a fresh date: it is not the latest.
+func TestLatestRecordingSkipsTrash(t *testing.T) {
+	s := newTestServer(t)
+	dir := s.cfg.Output.Directory
+	writeAged(t, dir, "solo.flac", time.Hour)
+	if err := os.MkdirAll(filepath.Join(dir, ".trash"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeAged(t, filepath.Join(dir, ".trash"), "gone.flac", time.Minute)
+
+	if got := strings.Join(latestFiles(t, s), ","); got != "solo.flac" {
+		t.Fatalf("files = %s, want solo.flac", got)
+	}
+}
