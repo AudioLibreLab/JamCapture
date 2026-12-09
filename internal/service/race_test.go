@@ -13,7 +13,7 @@ func writeProfileConfig(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "jamcapture.yaml")
-	content := "active_config: test\n" +
+	content := "version: 2\nactive_config: test\n" +
 		"configs:\n" +
 		"    test:\n" +
 		"        output:\n" +

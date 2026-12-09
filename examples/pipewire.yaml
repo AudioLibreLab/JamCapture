@@ -1,14 +1,35 @@
-active_config: xr18_studio
+# Example JamCapture configuration (format version 2).
+# The backing track is automatic: every known app that plays (Chrome, Firefox,
+# VLC, Spotify, Rhythmbox, FluidSynth/JJazzLab…) feeds a "backing" track.
+# Port names below are examples: run `jamcapture sources` to see yours.
+version: 2
+active_config: 2i2
 audio:
     backend: pipewire
     sample_rate: 48000
+backing_sources:
+    disabled: [spotify]               # never record Spotify
 configs:
-    carla:
+    2i2:
+        auto_mix: true
+        channels:
+            - ref: 2i2_guitar
+            - ref: 2i2_microphone
+        output:
+            format: flac
+    2i2_bluetooth:                    # listening on Bluetooth headphones
+        auto_mix: true
+        channels:
+            - ref: 2i2_guitar
+            - ref: 2i2_microphone
+        backing: {delay: 200}         # compensates the headphones' latency
+        output:
+            format: flac
+    carla:                            # the guitar through Carla's effects
         auto_mix: true
         channels:
             - ref: carla
               volume: 1.5
-            - ref: chrome_stereo
         output:
             format: flac
     guitar_only:
@@ -16,106 +37,50 @@ configs:
         channels:
             - ref: 2i2_guitar
               volume: 5
+        backing: {off: true}          # no backing track
         output:
             format: wav
-    scarlett_studio:
-        auto_mix: true
-        channels:
-            - ref: 2i2_guitar
-            - ref: 2i2_microphone
-            - ref: chrome_stereo
-              volume: 0.6
-        output:
-            format: flac
-    xr18_only:
+    xr18:
         auto_mix: true
         channels:
             - name: ch1
               ref: xr18_1
             - name: ch2
               ref: xr18_2
-            - name: ch3
-              ref: xr18_3
-            - name: ch9
-              ref: xr18_9
-        output:
-            format: flac
-    xr18_studio:
-        auto_mix: true
-        channels:
-            - name: ch1
-              ref: xr18_1
-            - name: ch2
-              ref: xr18_2
-            - name: ch3
-              ref: xr18_3
-            - name: ch9
-              ref: xr18_9
-            - ref: chrome_stereo
         output:
             format: flac
 definitions:
     channels:
-        - audiomode: mono
-          delay: 0
-          id: 2i2_guitar
+        - id: 2i2_guitar
           name: guitar
-          sources:
-            - alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.analog-stereo:capture_FR
           type: hardware
+          audiomode: mono
+          sources:
+            - alsa_input.usb-Focusrite_Scarlett_2i2_USB_SERIAL-00.analog-stereo:capture_FR
           volume: 4
-        - audiomode: mono
-          delay: 0
-          id: 2i2_microphone
+        - id: 2i2_microphone
           name: microphone
-          sources:
-            - alsa_input.usb-Focusrite_Scarlett_2i2_USB_Y814JK8264026F-00.analog-stereo:capture_FL
           type: hardware
+          audiomode: mono
+          sources:
+            - alsa_input.usb-Focusrite_Scarlett_2i2_USB_SERIAL-00.analog-stereo:capture_FL
           volume: 3
-        - audiomode: mono
-          delay: 0
-          id: xr18_1
-          sources:
-            - alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX0
+        - id: xr18_1
           type: hardware
-          volume: 4
-        - audiomode: mono
-          delay: 0
-          id: xr18_2
+          audiomode: mono
           sources:
-            - alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX1
+            - alsa_input.usb-BEHRINGER_XR18_SERIAL-00.pro-input-0:capture_AUX0
+          volume: 4
+        - id: xr18_2
           type: hardware
-          volume: 4
-        - audiomode: mono
-          delay: 0
-          id: xr18_3
+          audiomode: mono
           sources:
-            - alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX2
-          type: hardware
+            - alsa_input.usb-BEHRINGER_XR18_SERIAL-00.pro-input-0:capture_AUX1
           volume: 4
-        - audiomode: mono
-          delay: 0
-          id: xr18_9
-          sources:
-            - alsa_input.usb-BEHRINGER_XR18_production_03-00.pro-input-0:capture_AUX8
-          type: hardware
-          volume: 4
-        - audiomode: stereo
-          delay: 0
-          id: chrome_stereo
-          name: chrome
-          sources:
-            - Google Chrome:output_FL
-            - Google Chrome:output_FR
+        - id: carla
           type: software
-          volume: 0.8
-        - audiomode: mono
-          delay: 0
-          id: carla
-          sources:
-            - Carla-Patchbay:audio-out1
-          type: hardware
-          volume: 4
+          match: ["jack:^Carla$"]     # recognised live, whatever its ports
+          volume: 1
 globals:
     audio_player: vlc
     output:

@@ -17,7 +17,8 @@ type DefinitionsConfig struct {
 type ChannelDefinition struct {
 	ID        string   `mapstructure:"id" yaml:"id"`
 	Name      string   `mapstructure:"name,omitempty" yaml:"name,omitempty"`
-	Sources   []string `mapstructure:"sources" yaml:"sources"`
+	Sources   []string `mapstructure:"sources,omitempty" yaml:"sources,omitempty"`
+	Match     []string `mapstructure:"match,omitempty" yaml:"match,omitempty"` // software only: recognised live instead of fixed ports
 	AudioMode string   `mapstructure:"audioMode" yaml:"audioMode"`
 	Type      string   `mapstructure:"type" yaml:"type"`
 	Volume    float64  `mapstructure:"volume" yaml:"volume"`
@@ -42,6 +43,8 @@ type GlobalOutputConfig struct {
 }
 
 type RootConfig struct {
+	Version                  int                       `mapstructure:"version" yaml:"version"`
+	BackingSources           *BackingSourcesConfig     `mapstructure:"backing_sources,omitempty" yaml:"backing_sources,omitempty"`
 	ActiveConfig             string                    `mapstructure:"active_config" yaml:"active_config"`
 	Globals                  *GlobalsConfig            `mapstructure:"globals,omitempty" yaml:"globals,omitempty"`
 	Audio                    *AudioConfig              `mapstructure:"audio,omitempty" yaml:"audio,omitempty"`
@@ -57,6 +60,9 @@ type Config struct {
 	AutoMix     bool         `mapstructure:"auto_mix" yaml:"auto_mix"`
 	AudioPlayer string       `mapstructure:"-" yaml:"-"` // populated from globals at load time
 
+	// BackingSources are the apps that feed the backing track (enabled ones only)
+	BackingSources []BackingSource `mapstructure:"-" yaml:"-"`
+
 	// Internal field to track inheritance information for info command
 	Inheritance *InheritanceInfo `mapstructure:"-" yaml:"-"`
 }
@@ -66,6 +72,7 @@ type ConfigProfile struct {
 	Channels []ChannelReference `mapstructure:"channels" yaml:"channels"`
 	Output   OutputConfig       `mapstructure:"output" yaml:"output"`
 	AutoMix  bool               `mapstructure:"auto_mix" yaml:"auto_mix"`
+	Backing  *BackingSettings   `mapstructure:"backing,omitempty" yaml:"backing,omitempty"`
 
 	// Internal field to track inheritance information for info command
 	Inheritance *InheritanceInfo `mapstructure:"-" yaml:"-"`
@@ -101,9 +108,11 @@ type Channel struct {
 	Name      string   `mapstructure:"name" yaml:"name"`
 	Sources   []string `mapstructure:"sources" yaml:"sources"`     // Ordered list: mono=[source], stereo=[left,right]
 	AudioMode string   `mapstructure:"audioMode" yaml:"audioMode"` // "mono" (default), "stereo"
-	Type      string   `mapstructure:"type" yaml:"type"`           // "input", "monitor"
+	Type      string   `mapstructure:"type" yaml:"type"`           // "hardware", "software"
 	Volume    float64  `mapstructure:"volume" yaml:"volume"`
 	Delay     int      `mapstructure:"delay" yaml:"delay"`
+	Match     []string `mapstructure:"-" yaml:"-"` // software sources recognised live (see Criterion)
+	Role      string   `mapstructure:"-" yaml:"-"` // "instrument" or "backing"
 }
 
 type OutputConfig struct {
@@ -224,6 +233,17 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 
+	// The backing track: fed live by every enabled backing app
+	if backing, ok := backingChannel(selectedProfile.Backing); ok {
+		for _, ch := range selectedConfig.Channels {
+			if ch.Name == BackingTrackName {
+				return nil, fmt.Errorf("profile '%s': channel name %q is reserved for the backing track", configName, BackingTrackName)
+			}
+		}
+		selectedConfig.Channels = append(selectedConfig.Channels, backing)
+	}
+	selectedConfig.BackingSources = rootConfig.EnabledBackingSources()
+
 	return selectedConfig, nil
 }
 
@@ -332,10 +352,15 @@ func convertProfileToConfig(profile *ConfigProfile, definitions *DefinitionsConf
 		channel := Channel{
 			Name:      channelName,
 			Sources:   definition.Sources,
+			Match:     definition.Match,
 			AudioMode: definition.AudioMode,
 			Type:      definition.Type,
 			Volume:    definition.Volume,
 			Delay:     definition.Delay,
+			Role:      "instrument",
+		}
+		if channel.AudioMode == "" && len(channel.Match) > 0 {
+			channel.AudioMode = "stereo"
 		}
 
 		// Track inheritance for this channel
@@ -601,6 +626,11 @@ func validateAudioSources(config *Config) error {
 			return fmt.Errorf("channel[%d] '%s' audioMode must be 'mono' or 'stereo', got: %s", i, channel.Name, channel.AudioMode)
 		}
 
+		// Sources of a matched channel are resolved live, while recording
+		if len(channel.Match) > 0 {
+			continue
+		}
+
 		// Set default audioMode if not specified
 		if config.Channels[i].AudioMode == "" {
 			config.Channels[i].AudioMode = "mono"
@@ -820,8 +850,8 @@ func (c *Config) GetChannelVolume(channelName string) float64 {
 	switch channelName {
 	case "guitar":
 		return 4.0
-	case "monitor":
-		return 0.8
+	case BackingTrackName:
+		return defaultBackingVolume
 	default:
 		return 1.0
 	}
@@ -858,6 +888,21 @@ func ValidateConfigurationFormat(configFile string) (*RootConfig, error) {
 	var rootConfig RootConfig
 	if err := v.Unmarshal(&rootConfig); err != nil {
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
+	}
+
+	if rootConfig.Version != ConfigVersion {
+		return nil, fmt.Errorf("config format is out of date (version %d, want %d): run 'jamcapture config init' (it backs up your file)",
+			rootConfig.Version, ConfigVersion)
+	}
+	if rootConfig.BackingSources != nil {
+		for i, c := range rootConfig.BackingSources.Custom {
+			if c.ID == "" || len(c.Match) == 0 {
+				return nil, fmt.Errorf("backing_sources.custom[%d]: 'id' and 'match' are required", i)
+			}
+			if _, err := ParseCriteria(c.Match); err != nil {
+				return nil, fmt.Errorf("backing_sources.custom[%d]: %w", i, err)
+			}
+		}
 	}
 
 	// Validate definitions section
@@ -908,15 +953,41 @@ func validateDefinitions(definitions *DefinitionsConfig) error {
 
 // validateChannelDefinition validates a single channel definition
 func validateChannelDefinition(def ChannelDefinition, prefix string) error {
-	if len(def.Sources) == 0 {
-		return fmt.Errorf("%s: 'sources' is required and cannot be empty", prefix)
-	}
-
 	if def.Type == "" {
 		return fmt.Errorf("%s: 'type' is required", prefix)
 	}
 	if def.Type != "hardware" && def.Type != "software" {
 		return fmt.Errorf("%s: 'type' must be 'hardware' or 'software', got: %s", prefix, def.Type)
+	}
+
+	// A software channel may be recognised live (match) instead of fixed ports
+	if len(def.Match) > 0 {
+		if def.Type != "software" {
+			return fmt.Errorf("%s: 'match' is only for software channels", prefix)
+		}
+		if len(def.Sources) > 0 {
+			return fmt.Errorf("%s: use 'sources' or 'match', not both", prefix)
+		}
+		if _, err := ParseCriteria(def.Match); err != nil {
+			return fmt.Errorf("%s: %w", prefix, err)
+		}
+		if def.AudioMode != "" && def.AudioMode != "mono" && def.AudioMode != "stereo" {
+			return fmt.Errorf("%s: 'audioMode' must be 'mono' or 'stereo', got: %s", prefix, def.AudioMode)
+		}
+		if def.Volume <= 0 {
+			return fmt.Errorf("%s: 'volume' must be > 0, got: %.2f", prefix, def.Volume)
+		}
+		if def.Delay < 0 {
+			return fmt.Errorf("%s: 'delay' must be >= 0, got: %d", prefix, def.Delay)
+		}
+		return nil
+	}
+
+	if len(def.Sources) == 0 {
+		if def.Type == "software" {
+			return fmt.Errorf("%s: 'sources' or 'match' is required", prefix)
+		}
+		return fmt.Errorf("%s: 'sources' is required and cannot be empty", prefix)
 	}
 
 	if def.AudioMode != "" && def.AudioMode != "mono" && def.AudioMode != "stereo" {

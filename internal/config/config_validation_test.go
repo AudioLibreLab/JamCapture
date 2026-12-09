@@ -9,6 +9,7 @@ import (
 func TestValidateConfigurationFormat_ValidConfig(t *testing.T) {
 	// Create temporary config file with valid definitions format
 	validConfig := `
+version: 2
 active_config: test
 
 definitions:
@@ -97,6 +98,7 @@ supported_audio_extensions:
 
 func TestValidateConfigurationFormat_MissingDefinitions(t *testing.T) {
 	invalidConfig := `
+version: 2
 active_config: test
 
 configs:
@@ -120,6 +122,7 @@ configs:
 
 func TestValidateConfigurationFormat_EmptyDefinitions(t *testing.T) {
 	invalidConfig := `
+version: 2
 active_config: test
 
 definitions:
@@ -146,6 +149,7 @@ configs:
 
 func TestValidateConfigurationFormat_InvalidReference(t *testing.T) {
 	invalidConfig := `
+version: 2
 active_config: test
 
 definitions:
@@ -180,6 +184,7 @@ configs:
 
 func TestValidateConfigurationFormat_DuplicateDefinitionIDs(t *testing.T) {
 	invalidConfig := `
+version: 2
 active_config: test
 
 definitions:
@@ -332,6 +337,7 @@ definitions:
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fullConfig := `
+version: 2
 active_config: test
 ` + tt.config + `
 configs:
@@ -392,6 +398,7 @@ func TestValidateConfigurationFormat_InvalidChannelReference(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fullConfig := `
+version: 2
 active_config: test
 
 definitions:

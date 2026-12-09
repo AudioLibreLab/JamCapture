@@ -240,10 +240,10 @@ func TestMergeConfigs_ChannelOverride(t *testing.T) {
 		t.Errorf("Expected guitar source to be inherited as 'base:capture', got %v", result.Channels[0].Sources)
 	}
 
-	// Monitor should not be present (not in profile)
-	monitorVol := result.GetChannelVolume("monitor")
-	if monitorVol != 0.8 { // Should get default
-		t.Errorf("Expected monitor to get default volume 0.8, got %.1f", monitorVol)
+	// The backing track gets its default volume when not in the channels
+	backingVol := result.GetChannelVolume(BackingTrackName)
+	if backingVol != 0.8 {
+		t.Errorf("Expected backing to get default volume 0.8, got %.1f", backingVol)
 	}
 }
 
@@ -309,6 +309,7 @@ func containsSubstring(s, substr string) bool {
 func TestGlobalsRecordingsDirectory(t *testing.T) {
 	// Create a temporary config file with globals section
 	configContent := `
+version: 2
 active_config: test
 globals:
     output:
@@ -365,6 +366,7 @@ configs:
 func TestGlobalsRecordingsDirectoryWithoutProfileDirectory(t *testing.T) {
 	// Create a temporary config file with globals section but no profile directory
 	configContent := `
+version: 2
 active_config: test
 globals:
     output:
