@@ -75,6 +75,9 @@ let state = { status: 'STANDBY', session: null };
 let statusCalls = 0;
 let holdStatus = false;
 const held = [];
+let holdStop = false;        // /stop answers once the mix is written
+const heldStop = [];
+let latestFile = '';
 const routes = {
     '/status': () => ({ status: state.status, session: state.session, suggested_song: 'Jam',
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
@@ -84,7 +87,7 @@ const routes = {
     '/stop': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/cancel': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/api/takes-mode': () => ({ auto_takes: false, keep_full: false }),
-    '/api/latest-recording': () => ({ success: false }),
+    '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
     '/config/active': () => ({ active_profile: 'p' }),
     '/api/backing-sources': () => ({ sources: [] }),
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
@@ -94,6 +97,9 @@ function fetch(url, options) {
     const route = routes[path];
     const body = route ? route() : {};
     const response = { json: () => Promise.resolve(body) };
+    if (path === '/stop' && holdStop) {
+        return new Promise(resolve => heldStop.push(() => resolve(response)));
+    }
     if (path === '/status') {
         statusCalls++;
         if (holdStatus) {
@@ -178,6 +184,21 @@ async function pressRec() {
         await flush();
         const song = document.getElementById('song').value;
         if (song !== 'Blues') fail('song shows "' + song + '" after REC, want the session\'s "Blues"');
+    } else if (scenario === 'latest-after-stop') {
+        // STOP: the recorder is STANDBY at once, but /stop answers only once
+        // the mix is written. Latest takes must show the new mix.
+        latestFile = 'Old.flac';
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(5000);
+        holdStop = true;
+        await pressRec();
+        await advance(1200);
+        latestFile = 'Blues.flac';
+        heldStop.splice(0).forEach(f => f());
+        await flush();
+        const list = document.getElementById('latest-list').innerHTML;
+        if (!list.includes('Blues')) fail('latest takes not refreshed after STOP: ' + list);
     } else {
         fail('unknown scenario ' + scenario);
     }
