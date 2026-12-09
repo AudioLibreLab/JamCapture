@@ -69,6 +69,10 @@ backing_sources:
       match: ["binary:audacious"]
 ```
 
+Built-in ids, for `disabled`: `chrome`, `chromium`, `firefox`, `brave`, `edge`, `opera`, `vlc`,
+`spotify`, `rhythmbox`, `fluidsynth` (JJazzLab). `jamcapture config sources` lists them with
+their state.
+
 A `match` entry recognises an app by one of:
 
 | Kind | Matches | Example |
