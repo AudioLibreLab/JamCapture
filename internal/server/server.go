@@ -2012,7 +2012,10 @@ func findLatestRecording(outputDir string) (string, error) {
 		}
 
 		if info.IsDir() {
-			return nil // Skip directories
+			if path != outputDir {
+				return filepath.SkipDir // recordings sit at the top; .trash holds deleted ones
+			}
+			return nil
 		}
 
 		ext := strings.ToLower(filepath.Ext(path))
