@@ -21,6 +21,8 @@ type SessionInfo struct {
 	OutputFile   string    `json:"output_file"`
 	ChannelCount int       `json:"channel_count"`
 	ChannelNames []string  `json:"channel_names"`
+	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
+	WaitingFor   []string  `json:"waiting_for"`  // instruments not found yet (READY)
 }
 
 // Recorder defines the interface that all audio recorders must implement
