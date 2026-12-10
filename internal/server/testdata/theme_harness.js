@@ -22,7 +22,8 @@ const document = {
     querySelector: sel => (sel === '.nav-header' ? header : null),
     createElement: () => {
         const listeners = {};
-        return { textContent: '', title: '', setAttribute() {},
+        const own = {};
+        return { textContent: '', innerHTML: '', title: '', attrs: own, setAttribute: (k, v) => { own[k] = v; },
             addEventListener: (n, f) => { listeners[n] = f; }, click: () => listeners.click() };
     },
     addEventListener() {},
@@ -38,15 +39,29 @@ const styleButton = buttons.find(b => b.className === 'style-toggle');
 if (!styleButton) fail('no style switch in the nav');
 if (!buttons.find(b => b.className === 'theme-toggle')) fail('theme switch lost');
 
+// The switch shows only an icon (the nav must fit a phone); the name is in the
+// tooltip and the accessible label.
+const icons = new Set();
+function checkButton(name) {
+    if (!/^<svg[\s\S]*<\/svg>$/.test(styleButton.innerHTML.trim())) fail(name + ': button is not an SVG icon: ' + styleButton.innerHTML);
+    if (/<text/.test(styleButton.innerHTML) || styleButton.textContent) fail(name + ': button shows text');
+    if (!styleButton.title.includes(name)) fail('tooltip does not say ' + name + ': ' + styleButton.title);
+    if (!(styleButton.attrs['aria-label'] || '').includes(name)) fail('label does not say ' + name);
+    icons.add(styleButton.innerHTML);
+}
+
 if (scenario === 'style-default') {
     if (attrs['data-style'] !== undefined) fail('classic should set no data-style, got ' + attrs['data-style']);
-    if (!/classic/i.test(styleButton.textContent)) fail('button does not say Classic: ' + styleButton.textContent);
+    checkButton('Classic');
 } else if (scenario === 'style-cycles') {
+    checkButton('Classic');
     styleButton.click();
     if (attrs['data-style'] !== 'jazzy' || store['jamcapture-style'] !== 'jazzy') fail('first click: ' + attrs['data-style']);
-    if (!/jazzy/i.test(styleButton.textContent)) fail('button does not say Jazzy: ' + styleButton.textContent);
+    checkButton('Jazzy');
     styleButton.click();
     if (attrs['data-style'] !== 'funky') fail('second click: ' + attrs['data-style']);
+    checkButton('Funky');
+    if (icons.size !== 3) fail('the three styles should have different icons');
     styleButton.click();
     if (attrs['data-style'] !== undefined || store['jamcapture-style'] !== 'classic') fail('third click should come back to classic');
 } else if (scenario === 'style-saved') {

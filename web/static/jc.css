@@ -4,6 +4,7 @@
 :root {
     --bg: #fafafa; --card: #fff; --line: #e5e5ea; --text: #1d1d1f; --muted: #6e6e73; --faint: #c7c7cc;
     --red: #ff3b30; --green: #34c759; --blue: #007aff; --orange: #ff9500;
+    --on-accent: #fff;
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
 }
 :root[data-theme="dark"] {
@@ -19,32 +20,32 @@
    font, in light and dark. Red (REC) and green (sound) never change. */
 :root[data-style="jazzy"] {
     --bg: #f5efe3; --card: #fffaf0; --line: #e6dcc8; --text: #2b2118; --muted: #7a6a55; --faint: #cdbfa6;
-    --blue: #9a6b1f;
+    --blue: #9a6b1f; --on-accent: #ffffff;
     --font: Georgia, "Palatino Linotype", "Book Antiqua", serif;
 }
 :root[data-style="jazzy"][data-theme="dark"] {
     --bg: #12141c; --card: #1d2130; --line: #2e3448; --text: #efe6d2; --muted: #a59a85; --faint: #454b60;
-    --blue: #d9ac52;
+    --blue: #d9ac52; --on-accent: #12141c;
 }
 @media (prefers-color-scheme: dark) {
     :root[data-style="jazzy"]:not([data-theme]) {
         --bg: #12141c; --card: #1d2130; --line: #2e3448; --text: #efe6d2; --muted: #a59a85; --faint: #454b60;
-        --blue: #d9ac52;
+        --blue: #d9ac52; --on-accent: #12141c;
     }
 }
 :root[data-style="funky"] {
     --bg: #fff3e0; --card: #ffffff; --line: #ffd3a1; --text: #2a1036; --muted: #7a4f86; --faint: #e7c6ef;
-    --blue: #8a2be2;
+    --blue: #8a2be2; --on-accent: #ffffff;
     --font: "Trebuchet MS", "Arial Rounded MT Bold", "Comic Neue", system-ui, sans-serif;
 }
 :root[data-style="funky"][data-theme="dark"] {
     --bg: #1b0f26; --card: #2b1840; --line: #45285f; --text: #fbeaff; --muted: #c79fd6; --faint: #5a3a74;
-    --blue: #ff9a2e;
+    --blue: #ff9a2e; --on-accent: #1b0f26;
 }
 @media (prefers-color-scheme: dark) {
     :root[data-style="funky"]:not([data-theme]) {
         --bg: #1b0f26; --card: #2b1840; --line: #45285f; --text: #fbeaff; --muted: #c79fd6; --faint: #5a3a74;
-        --blue: #ff9a2e;
+        --blue: #ff9a2e; --on-accent: #1b0f26;
     }
 }
 
@@ -60,6 +61,14 @@ a { color: var(--blue); }
 .nav a { color: var(--muted); text-decoration: none; margin-left: 18px; }
 .nav a.on { color: var(--text); font-weight: 600; }
 .nav button { background: none; border: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); margin-left: 14px; padding: 0; }
+.nav button svg { display: block; }
+@media (max-width: 460px) {
+    /* Phone: the name on its own row, or the switches leave the screen. */
+    .nav { flex-wrap: wrap; row-gap: 8px; }
+    .nav .brand { flex-basis: 100%; }
+    .nav a { margin: 0 16px 0 0; }
+    .nav .style-toggle { margin-left: auto; }
+}
 
 /* Song title */
 .label { margin-top: 26px; font-size: 12px; color: var(--muted); }
@@ -131,7 +140,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 
 /* Remix panel */
 .row input[type="range"] { flex: 1; max-width: 60%; accent-color: var(--blue); }
-.row button.primary { font: inherit; color: #fff; background: var(--blue); border: none; border-radius: 8px;
+.row button.primary { font: inherit; color: var(--on-accent); background: var(--blue); border: none; border-radius: 8px;
                       padding: 6px 14px; cursor: pointer; }
 
 /* Settings page */

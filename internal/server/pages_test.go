@@ -1,11 +1,13 @@
 package server
 
 import (
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -387,4 +389,64 @@ func TestStylesInStylesheet(t *testing.T) {
 	if !strings.Contains(css, "font-family: var(--font)") && !strings.Contains(css, "var(--font)") {
 		t.Error("body font is not a token (--font)")
 	}
+}
+
+// Text on an accent button stays readable in every music style: white on the
+// light gold and orange of the dark variants was not (contrast 2.1).
+func TestStylesAccentButtonContrast(t *testing.T) {
+	data, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(data)
+	if !regexp.MustCompile(`button\.primary \{[^}]*color: var\(--on-accent\)`).MatchString(css) {
+		t.Error("primary button text does not use --on-accent")
+	}
+	token := func(block, name string) string {
+		m := regexp.MustCompile(name + `: (#[0-9a-f]{6});`).FindStringSubmatch(block)
+		if m == nil {
+			return ""
+		}
+		return m[1]
+	}
+	for _, style := range []string{"jazzy", "funky"} {
+		for _, suffix := range []string{`"] {`, `"][data-theme="dark"] {`, `"]:not([data-theme]) {`} {
+			sel := `:root[data-style="` + style + suffix
+			i := strings.Index(css, sel)
+			if i < 0 {
+				t.Errorf("jc.css lacks %s", sel)
+				continue
+			}
+			block := css[i : i+strings.Index(css[i:], "}")]
+			accent, text := token(block, "--blue"), token(block, "--on-accent")
+			if accent == "" || text == "" {
+				t.Errorf("%s lacks --blue or --on-accent", sel)
+				continue
+			}
+			if c := contrast(t, accent, text); c < 4.5 {
+				t.Errorf("%s button contrast is %.1f, want at least 4.5", sel, c)
+			}
+		}
+	}
+}
+
+// contrast is the WCAG contrast ratio of two #rrggbb colours.
+func contrast(t *testing.T, a, b string) float64 {
+	t.Helper()
+	luminance := func(hex string) float64 {
+		n, err := strconv.ParseUint(hex[1:], 16, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		channel := func(v uint64) float64 {
+			c := float64(v&0xff) / 255
+			if c <= 0.03928 {
+				return c / 12.92
+			}
+			return math.Pow((c+0.055)/1.055, 2.4)
+		}
+		return 0.2126*channel(n>>16) + 0.7152*channel(n>>8) + 0.0722*channel(n)
+	}
+	la, lb := luminance(a), luminance(b)
+	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
 }
