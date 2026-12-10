@@ -81,3 +81,49 @@ func (s *Server) handleTrashBackingtrack(w http.ResponseWriter, r *http.Request)
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "files": []string{path}})
 }
+
+// handleRenameRecording renames a song, with its takes.
+func (s *Server) handleRenameRecording(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Method not allowed"})
+		return
+	}
+	var req struct {
+		Name    string `json:"name"`
+		NewName string `json:"new_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Invalid request body"})
+		return
+	}
+	if err := s.service.RenameRecording(req.Name, req.NewName); err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, service.ErrSongInSession) || errors.Is(err, service.ErrSongMixing) {
+			code = http.StatusConflict
+		}
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: err.Error()})
+		return
+	}
+	json.NewEncoder(w).Encode(GenericResponse{Success: true})
+}
+
+// handleSongName saves the name typed on the Record page (empty: the
+// default again) and answers the name now suggested.
+func (s *Server) handleSongName(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Method not allowed"})
+		return
+	}
+	if err := s.service.SetSongName(r.FormValue("name")); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Cannot save the song name: " + err.Error()})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "song_name": s.service.SuggestedSongName()})
+}

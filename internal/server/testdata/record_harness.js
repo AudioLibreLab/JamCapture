@@ -49,7 +49,7 @@ function makeEl(id, tag) {
         dispatch: n => (listeners[n] || []).forEach(f => f({ target: el })),
         querySelectorAll: () => [],
         closest(sel) { return sel === '#' + id ? el : null; },
-        focus() {}, blur() {},
+        focus() {}, blur() {}, select() {},
     };
     return el;
 }
@@ -78,10 +78,19 @@ const held = [];
 let holdStop = false;        // /stop answers once the mix is written
 const heldStop = [];
 let latestFile = '';
+let suggested = 'Jam';
+const posts = [];
 const routes = {
-    '/status': () => ({ status: state.status, session: state.session, suggested_song: 'Jam',
+    '/status': () => ({ status: state.status, session: state.session, suggested_song: suggested,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
     '/api/backingtracks': () => ({ backingtracks: [{ name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true }] }),
+    '/api/recordings/rename': body => {
+        const req = JSON.parse(body);
+        if (req.new_name === 'Used') return { success: false, error: 'already used' };
+        latestFile = latestFile.replace(req.name, req.new_name);
+        return { success: true };
+    },
+    '/api/song-name': body => { suggested = body.get('name') || 'Jam'; return { success: true, song_name: suggested }; },
     '/config/lock': () => ({ success: true }),
     '/ready': () => { state = { status: 'READY', session: { song_name: 'Blues' } }; return { success: true, song: 'Blues' }; },
     '/stop': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
@@ -95,7 +104,8 @@ const routes = {
 function fetch(url, options) {
     const path = url.split('?')[0];
     const route = routes[path];
-    const body = route ? route() : {};
+    if (options && options.method === 'POST') posts.push(path + '?' + options.body);
+    const body = route ? route(options && options.body) : {};
     const response = { json: () => Promise.resolve(body) };
     if (path === '/stop' && holdStop) {
         return new Promise(resolve => heldStop.push(() => resolve(response)));
@@ -113,6 +123,10 @@ function fetch(url, options) {
     return Promise.resolve(response);
 }
 
+// The progress line (progress.js): the row it is shown under.
+let progressRow = null;
+const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: () => row });
+
 const context = {
     document, fetch, console, AbortController, URLSearchParams, JSON, Promise, Object, Array, String, Math, isFinite,
     Date: { now: () => now, parse: Date.parse },
@@ -120,6 +134,7 @@ const context = {
     setInterval: (f, ms) => setTimer(f, ms, true), clearInterval: clearTimer,
     localStorage: { getItem: () => null, setItem: () => {} },
     Audio: function () { return makeEl('probe', 'AUDIO'); },
+    JCProgress: () => ({ show: row => { progressRow = row; } }),
 };
 context.window = context;
 
@@ -199,6 +214,87 @@ async function pressRec() {
         await flush();
         const list = document.getElementById('latest-list').innerHTML;
         if (!list.includes('Blues')) fail('latest takes not refreshed after STOP: ' + list);
+    } else if (scenario === 'song-name-saved') {
+        // Leaving the field saves the name; it stays after STOP.
+        const song = document.getElementById('song');
+        song.value = 'My Song ';
+        song.dispatch('input');
+        song.dispatch('change');
+        await flush();
+        if (!posts.includes('/api/song-name?name=My+Song')) fail('name not saved: ' + posts);
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'My Song_20261210_112200' } };
+        await advance(600);
+        await pressRec();
+        await advance(1200);
+        if (song.value !== 'My Song') fail('song is "' + song.value + '" after STOP, want My Song');
+        // Emptied: back to the default.
+        song.value = '';
+        song.dispatch('input');
+        song.dispatch('change');
+        await advance(600);
+        if (song.value !== 'Jam') fail('emptied song is "' + song.value + '", want Jam');
+        // Invalid: not sent.
+        const before = posts.length;
+        song.value = 'a/b';
+        song.dispatch('input');
+        song.dispatch('change');
+        await flush();
+        if (posts.length !== before) fail('invalid name sent: ' + posts[posts.length - 1]);
+    } else if (scenario === 'progress-line') {
+        // A latest take and the backing track can have the same file name:
+        // the line goes under the one that plays.
+        const backing = playButton({ file: 'Blues.mp3', url: '/bt/Blues.mp3' }, 'backing row');
+        const take = playButton({ file: 'Blues.mp3', url: '/api/recording/Blues.mp3' }, 'take row');
+        document.querySelectorAll = sel => (sel === '[data-file]' ? [backing, take] : []);
+        const press = btn => document.on_click({ target: { closest: sel => (sel === '[data-url]' ? btn : null) }, preventDefault() {} });
+        press(take);
+        ['play'].forEach(n => player.dispatch(n));
+        if (progressRow !== 'take row') fail('line under ' + progressRow + ', want the take');
+        if (take.textContent !== '❚❚' || backing.textContent !== '▶') fail('wrong button shows pause');
+        press(backing);
+        player.dispatch('play');
+        if (progressRow !== 'backing row' || player.src !== '/bt/Blues.mp3') fail('line under ' + progressRow + ', playing ' + player.src);
+    } else if (scenario === 'rename-latest') {
+        // Click the name of a take: the field holds its song's name, Enter
+        // renames the song, a refusal keeps the field open.
+        latestFile = 'Old-take01.flac';
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Old' } };
+        await advance(600);
+        await pressRec();
+        await flush();
+        const html = () => document.getElementById('latest-list').innerHTML;
+        if (!/<a [^>]*data-rename="Old-take01"[^>]*>Old-take01<\/a>/.test(html())) fail('name not clickable: ' + html());
+        const el = { dataset: { rename: 'Old-take01' } };
+        document.on_click({ target: { closest: sel => (sel === '[data-rename]' ? el : null) }, preventDefault() {} });
+        if (!/id="rename-input"[^>]*value="Old"/.test(html())) fail('no field with the song name: ' + html());
+        const input = document.getElementById('rename-input');
+        const enter = async value => {
+            input.value = value;
+            document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+            await flush();
+        };
+        await enter('Used');
+        if (!/id="rename-input"[^>]*value="Used"/.test(html())) fail('field closed after a refusal: ' + html());
+        if (!document.getElementById('detail').textContent.includes('already used')) fail('refusal not shown');
+        await enter('New');
+        if (!posts.includes('/api/recordings/rename?{"name":"Old","new_name":"New"}')) fail('posted ' + posts);
+        if (html().includes('rename-input') || !html().includes('>New-take01<')) fail('list not refreshed: ' + html());
+    } else if (scenario === 'rec-dates-the-name') {
+        // The backing track names the take, with a date, and the musician's
+        // own name is back after STOP.
+        suggested = 'My Song';
+        await advance(600);
+        await pressRec();
+        const ready = posts.find(p => p.startsWith('/ready')) || '';
+        if (!ready.includes('song=Blues&') || !ready.includes('dated=true')) fail('REC posted ' + ready);
+        state = { status: 'RECORDING', session: { song_name: 'Blues_20261210_112200' } };
+        await advance(600);
+        if (document.getElementById('song').value !== 'Blues') fail('song shows ' + document.getElementById('song').value);
+        await pressRec();
+        await advance(1200);
+        if (document.getElementById('song').value !== 'My Song') fail('name after STOP: ' + document.getElementById('song').value);
     } else {
         fail('unknown scenario ' + scenario);
     }

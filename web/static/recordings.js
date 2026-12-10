@@ -1,5 +1,5 @@
 // JamCapture Recordings page: every song, newest first, with the takes
-// split from it. Play, download, delete (to the trash folder, no undo).
+// split from it. Play, download, rename, delete (to the trash folder, no undo).
 (function () {
     'use strict';
 
@@ -8,6 +8,7 @@
 
     const $ = id => document.getElementById(id);
     const player = $('player');
+    const progress = window.JCProgress(player);
 
     let recordings = [];
     let backingTracks = [];
@@ -15,6 +16,7 @@
     const TRACK_VOLUME = 1.0;   // default per track, as the old Mix page
     const GLOBAL_VOLUME = 1.5;
     let playing = null; // file played by the page player
+    let renaming = null; // { name, value } while a song is being renamed
     let noteTimer = null;
 
     function escapeHtml(text) {
@@ -91,7 +93,15 @@
         const remixLink = r.mkv
             ? `<a data-remix="${escapeHtml(r.mkv)}" title="Mix the tracks again">remix</a>`
             : '';
-        return `<div class="row${sub ? ' sub' : ''}"><span>${play}<span>${escapeHtml(label)}</span>` +
+        if (!sub && renaming && renaming.name === r.name) {
+            return '<div class="row"><input class="field rename" id="rename-input" maxlength="100" autocomplete="off" ' +
+                `spellcheck="false" aria-label="New name" value="${escapeHtml(renaming.value)}">` +
+                '<span class="acts"><a data-rename-save="1">save</a><a data-rename-cancel="1">cancel</a></span></div>';
+        }
+        // A take keeps its number and follows its song.
+        const name = sub ? `<span>${escapeHtml(label)}</span>`
+            : `<a class="name" data-rename="${escapeHtml(r.name)}" title="Rename the song and its takes">${escapeHtml(label)}</a>`;
+        return `<div class="row${sub ? ' sub' : ''}"><span>${play}${name}` +
             (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + '</span>' +
             `<span class="acts">${download}${remixLink}${convert}` +
             `<a class="del" data-delete="${escapeHtml(r.name)}" title="Move to the trash">delete</a></span></div>`;
@@ -108,17 +118,28 @@
     }
 
     function renderPlayButtons() {
+        // A new mix plays from its own address; its row is the song's.
+        const file = playing && playing.replace(/^mix:/, '');
+        let row = playing && playing.startsWith('local:') ? $('local-file').closest('.row') : null;
         document.querySelectorAll('[data-play]').forEach(btn => {
-            const on = btn.dataset.play === playing && !player.paused;
+            const current = btn.dataset.play === file;
+            if (current) {
+                row = btn.closest('.row');
+            }
+            const on = current && !player.paused;
             btn.textContent = on ? '❚❚' : '▶';
             btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
         });
+        progress.show(row);
     }
 
     // ===== actions =====
 
     // Plays a recording (by file name) or, with url, any other source.
     function togglePlay(file, url) {
+        if (playing === 'mix:' + file) {
+            file = playing; // the song's row drives its new mix
+        }
         if (playing === file && !player.paused) {
             player.pause();
         } else {
@@ -174,6 +195,57 @@
         }
     }
 
+    function openRename(name) {
+        renaming = { name, value: name };
+        render();
+        const input = $('rename-input');
+        input.focus();
+        input.select();
+    }
+
+    function closeRename() {
+        renaming = null;
+        render();
+    }
+
+    async function saveRename() {
+        const { name } = renaming;
+        const newName = $('rename-input').value.trim();
+        renaming.value = newName;
+        if (newName === name) {
+            closeRename();
+            return;
+        }
+        const files = filesOf(name);
+        const data = await postJSON('/api/recordings/rename', { name, new_name: newName });
+        if (!data) {
+            render(); // the note says why; the field stays open
+            return;
+        }
+        // The player and the remix panel work on the old file names.
+        if (playing && files.includes(playing)) {
+            stopPlayer();
+        }
+        if (remix && files.includes(remix.file)) {
+            closeRemix();
+        }
+        renaming = null;
+        await load();
+    }
+
+    function onKey(event) {
+        if (!renaming || !event.target || event.target.id !== 'rename-input') {
+            return;
+        }
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            saveRename();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeRename();
+        }
+    }
+
     // ===== remix (the former Mix page) =====
 
     async function openRemix(file) {
@@ -224,6 +296,10 @@
 
     function onInput(event) {
         const el = event.target;
+        if (renaming && el && el.id === 'rename-input') {
+            renaming.value = el.value; // kept when the list is drawn again
+            return;
+        }
         if (!remix || !el || !el.dataset) {
             return;
         }
@@ -252,6 +328,7 @@
         });
         if (data) {
             showNote('Mix saved: ' + data.output_file);
+            playing = null; // mixed again: load the new file, do not pause
             togglePlay('mix:' + data.output_file, data.stream_url + '?t=' + Date.now());
             await load();
         }
@@ -380,6 +457,20 @@
             convertRecording(convert.dataset.convert);
             return;
         }
+        const rename = target.closest('[data-rename]');
+        if (rename) {
+            event.preventDefault();
+            openRename(rename.dataset.rename);
+            return;
+        }
+        if (target.closest('[data-rename-save]')) {
+            saveRename();
+            return;
+        }
+        if (target.closest('[data-rename-cancel]')) {
+            closeRename();
+            return;
+        }
         const del = target.closest('[data-delete]');
         if (del) {
             event.preventDefault();
@@ -390,6 +481,7 @@
     function init() {
         document.addEventListener('click', onClick);
         document.addEventListener('input', onInput);
+        document.addEventListener('keydown', onKey);
         $('search').addEventListener('input', render);
         $('sort').addEventListener('change', render);
         $('local-file').addEventListener('change', e => {

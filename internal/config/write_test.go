@@ -148,3 +148,30 @@ func TestEnableBuiltinUnderWildcardRefused(t *testing.T) {
 		t.Fatalf("disable under wildcard: %v", err)
 	}
 }
+
+func TestSetSongName(t *testing.T) {
+	path := writeConfig(t, v2Base)
+	for _, name := range []string{"Blues in A", ""} {
+		if err := SetSongName(path, name); err != nil {
+			t.Fatal(err)
+		}
+		root, err := ValidateConfigurationFormat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if root.SongName != name {
+			t.Errorf("song_name = %q, want %q", root.SongName, name)
+		}
+	}
+	// The other writers keep it.
+	if err := SetSongName(path, "Blues"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetBackingSourceEnabled(path, "spotify", false); err != nil {
+		t.Fatal(err)
+	}
+	root, err := ValidateConfigurationFormat(path)
+	if err != nil || root.SongName != "Blues" {
+		t.Errorf("song_name after another change = %q, %v; want Blues", root.SongName, err)
+	}
+}

@@ -134,3 +134,11 @@ func AddInstrumentChannel(file string, def ChannelDefinition, profile string) er
 		return nil
 	})
 }
+
+// SetSongName saves the song name suggested on the Record page ("" for none).
+func SetSongName(file, name string) error {
+	return updateRoot(file, func(root *RootConfig) error {
+		root.SongName = name
+		return nil
+	})
+}

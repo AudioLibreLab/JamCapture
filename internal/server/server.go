@@ -298,6 +298,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/files", s.handleFiles)
 	mux.HandleFunc("/api/recordings", s.handleRecordings)
 	mux.HandleFunc("/api/recordings/delete", s.handleDeleteRecording)
+	mux.HandleFunc("/api/recordings/rename", s.handleRenameRecording)
+	mux.HandleFunc("/api/song-name", s.handleSongName)
 	mux.HandleFunc("/api/backingtracks/trash", s.handleTrashBackingtrack)
 	mux.HandleFunc("/api/files/stream/", s.handleFileStream)
 	mux.HandleFunc("/api/files/download/", s.handleFileDownload)
@@ -406,6 +408,7 @@ var staticAssetTypes = map[string]string{
 	"jc.css":        "text/css; charset=utf-8",
 	"theme.js":      "text/javascript; charset=utf-8",
 	"record.js":     "text/javascript; charset=utf-8",
+	"progress.js":   "text/javascript; charset=utf-8",
 	"settings.js":   "text/javascript; charset=utf-8",
 	"recordings.js": "text/javascript; charset=utf-8",
 }
@@ -500,6 +503,10 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 	if songName == "" {
 		s.sendErrorResponse(w, http.StatusBadRequest, "Song name is required", "operation", "start_ready")
 		return
+	}
+	// The web page dates every take; other callers get the exact name.
+	if r.FormValue("dated") == "true" {
+		songName = service.DatedSongName(songName, time.Now())
 	}
 
 	// Reload config if profile is specified and different
@@ -683,7 +690,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Session:       session,
 		Config:        resolvedConfig,
 		ActiveProfile: s.currentProfile(),
-		SuggestedSong: s.service.CurrentSongName(),
+		SuggestedSong: s.service.SuggestedSongName(),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1915,7 +1922,8 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if file exists
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+	info, err := os.Stat(filePath)
+	if err != nil {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
 	}
@@ -1940,10 +1948,12 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/octet-stream"
 	}
 
-	// Set headers for audio streaming
+	// Set headers for audio streaming. The browser asks again each time: after
+	// a rename or a remix the same URL is other audio.
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Cache-Control", "public, max-age=31536000")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
 
 	// Serve the file
 	http.ServeFile(w, r, filePath)

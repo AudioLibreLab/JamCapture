@@ -236,6 +236,14 @@ if curl -s --max-time 10 "localhost:$PORT/api/recordings" | grep -q '"name":"pla
 else
     fail "/api/recordings does not list plain"
 fi
+# Rename moves the mix and the MKV together; renamed back for the delete below
+rename() { curl -s --max-time 10 -X POST -d "{\"name\":\"$1\",\"new_name\":\"$2\"}" "localhost:$PORT/api/recordings/rename"; }
+if rename plain renamed | grep -q '"success":true' && [ -f "$OUT/renamed.mkv" ] && [ -f "$OUT/renamed.flac" ] &&
+    [ ! -e "$OUT/plain.mkv" ] && rename renamed plain | grep -q '"success":true'; then
+    echo "✅ rename moved the mix and the MKV"
+else
+    fail "rename: files are $(ls "$OUT" | paste -sd,)"
+fi
 curl -s --max-time 10 -X POST -d '{"name":"plain"}' "localhost:$PORT/api/recordings/delete" > /dev/null
 if [ -f "$OUT/.trash/plain.mkv" ] && [ -f "$OUT/.trash/plain.flac" ] && [ ! -e "$OUT/plain.mkv" ]; then
     echo "✅ delete moved plain to .trash"

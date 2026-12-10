@@ -87,3 +87,59 @@ func TestTrashBackingtrackEndpoint(t *testing.T) {
 		t.Errorf("Loop.mp3 not in the trash: %v", err)
 	}
 }
+
+func TestRenameRecordingEndpoint(t *testing.T) {
+	srv := newTestServer(t)
+	dir := srv.cfg.Output.Directory
+	for _, f := range []string{"Jam.flac", "Used.flac"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := postJSON(t, srv.handleRenameRecording, "/api/recordings/rename", `{"name":"Jam","new_name":"Used"}`)
+	if code != http.StatusBadRequest || out["success"] != false {
+		t.Errorf("rename to a used name = %d %v, want 400", code, out)
+	}
+	code, out = postJSON(t, srv.handleRenameRecording, "/api/recordings/rename", `{"name":"Jam","new_name":"Blues"}`)
+	if code != http.StatusOK || out["success"] != true {
+		t.Fatalf("rename = %d %v", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Blues.flac")); err != nil {
+		t.Error(err)
+	}
+}
+
+// A renamed or remixed file must not play from the browser's cache: the same
+// URL may now be another recording.
+func TestRecordingStreamRevalidated(t *testing.T) {
+	srv := newTestServer(t)
+	file := filepath.Join(srv.cfg.Output.Directory, "Jam.flac")
+	get := func(etag string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/recording/Jam.flac", nil)
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		w := httptest.NewRecorder()
+		srv.handleRecordingStream(w, req)
+		return w
+	}
+	write := func(content string, mod time.Time) {
+		if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(file, mod, mod)
+	}
+	write("one", time.Now())
+	w := get("")
+	etag := w.Header().Get("ETag")
+	if w.Header().Get("Cache-Control") != "no-cache" || etag == "" {
+		t.Fatalf("Cache-Control %q, ETag %q: want no-cache and an ETag", w.Header().Get("Cache-Control"), etag)
+	}
+	if w := get(etag); w.Code != http.StatusNotModified {
+		t.Errorf("same file = %d, want 304", w.Code)
+	}
+	write("two", time.Now().Add(-time.Hour)) // an older recording took the name
+	if w := get(etag); w.Code != http.StatusOK || w.Body.String() != "two" {
+		t.Errorf("other file = %d %q, want 200 two", w.Code, w.Body.String())
+	}
+}

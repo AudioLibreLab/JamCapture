@@ -28,8 +28,11 @@ it to the same Wi-Fi and open the `local_url` address.
 The **Record** page (`/`) holds everything for a jam on one screen.
 
 1. **Pick a profile** (your audio interface, e.g. `2i2`, at the bottom of the page) and
-   **name your song**. Left as (or typed) **Jam**, the file gets the date and time
-   (`Jam_20261209_195837`), so takes never overwrite each other.
+   **name your song** (`Jam` by default). The file gets the date and time after the name
+   (`Jam_20261209_195837`), so takes never overwrite each other. The name you type is saved
+   (`song_name` in the configuration file) and suggested again next time; empty the field to
+   go back to `Jam`. A take started with a backing track is named after the track
+   (`cours251_20261210_112200`), unless you have just typed a name.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
    recording as soon as it appears. Press the button again in READY to cancel.
@@ -72,6 +75,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - **Recordings** page (`/recordings`): every song, newest first, with its takes under it.
   Per row: ▶ play, **download**, **remix**, **use as backing** (copies the mix to the
   backing tracks and selects it for REC) and **delete**. Search and sort show up past 10 songs.
+- While a song plays, the line under it shows the time; drag it to move in the song.
+- **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the
+  multitrack MKV and the takes of the song are renamed together.
 - **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
   **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.
@@ -136,6 +142,16 @@ curl -X POST http://localhost:8080/ready \
 # auto_takes/keep_full also set the application mode, see /api/takes-mode
 curl -X POST http://localhost:8080/ready \
   -d "song=my-session" -d "auto_takes=true" -d "keep_full=false"
+
+# dated=true adds the date and time to the name, as the web page does
+curl -X POST http://localhost:8080/ready -d "song=blues" -d "dated=true"
+
+# Save the name suggested on the Record page (empty: back to Jam)
+curl -X POST http://localhost:8080/api/song-name -d "name=blues"
+
+# Rename a song: its mix, its MKV and its takes
+curl -X POST http://localhost:8080/api/recordings/rename \
+  -d '{"name":"cours251","new_name":"Blues in A"}'
 ```
 
 **Stop Recording**
