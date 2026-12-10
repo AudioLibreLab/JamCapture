@@ -109,17 +109,29 @@
 
     function render() {
         $('search-row').classList.toggle('hidden', recordings.length < SEARCH_FROM);
+        const field = document.activeElement && document.activeElement.id === 'rename-input'
+            ? document.activeElement : null;
         const list = sorted();
         $('list').innerHTML = list.length
             ? list.map(r => '<div class="group">' + rowHtml(r, r.name, false) +
                 (r.takes || []).map(t => rowHtml(t, takeLabel(t.name), true)).join('') + '</div>').join('')
             : '<div class="group"><div class="row sub">No recording yet</div></div>';
+        const input = field && renaming && $('rename-input');
+        if (input) { // typing a name: go on where it was
+            input.focus();
+            input.setSelectionRange(field.selectionStart, field.selectionEnd);
+        }
         renderPlayButtons();
     }
 
+    // The file that plays. A new mix plays from its own address, it is still
+    // its song's file.
+    function playingFile() {
+        return playing && playing.replace(/^mix:/, '');
+    }
+
     function renderPlayButtons() {
-        // A new mix plays from its own address; its row is the song's.
-        const file = playing && playing.replace(/^mix:/, '');
+        const file = playingFile();
         let row = playing && playing.startsWith('local:') ? $('local-file').closest('.row') : null;
         document.querySelectorAll('[data-play]').forEach(btn => {
             const current = btn.dataset.play === file;
@@ -174,7 +186,7 @@
 
     async function remove(name) {
         try {
-            if (playing && filesOf(name).includes(playing)) {
+            if (filesOf(name).includes(playingFile())) {
                 stopPlayer();
             }
             const response = await fetch('/api/recordings/delete', {
@@ -209,6 +221,9 @@
     }
 
     async function saveRename() {
+        if (renaming.saving) {
+            return; // Enter pressed twice
+        }
         const { name } = renaming;
         const newName = $('rename-input').value.trim();
         renaming.value = newName;
@@ -217,13 +232,17 @@
             return;
         }
         const files = filesOf(name);
+        renaming.saving = true;
         const data = await postJSON('/api/recordings/rename', { name, new_name: newName });
         if (!data) {
-            render(); // the note says why; the field stays open
+            if (renaming) { // not cancelled meanwhile; the note says why
+                renaming.saving = false;
+                $('rename-input').focus();
+            }
             return;
         }
         // The player and the remix panel work on the old file names.
-        if (playing && files.includes(playing)) {
+        if (files.includes(playingFile())) {
             stopPlayer();
         }
         if (remix && files.includes(remix.file)) {

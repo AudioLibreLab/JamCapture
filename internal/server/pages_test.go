@@ -64,8 +64,11 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"rename-song",             // in place; a refusal keeps the field open
 		"progress-line",           // under the song that plays, kept on pause
 		"rename-cancel",           // Escape
-		"rename-songs-only",       // takes follow their song
-		"manage-link-scrolls",     // "manage ›" on the Record page lands on Backing tracks
+		"rename-after-remix",      // the new mix stops too
+		"delete-after-remix",
+		"rename-keeps-focus",  // when the list is drawn again
+		"rename-songs-only",   // takes follow their song
+		"manage-link-scrolls", // "manage ›" on the Record page lands on Backing tracks
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {
@@ -222,6 +225,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"song-name-saved",      // the typed name is saved and comes back after STOP
 		"progress-line",        // under what plays, even with two files of the same name
 		"rename-latest",        // click a latest take's name to rename its song
+		"rename-during-stop",   // the refresh after the mix keeps the field
 		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()

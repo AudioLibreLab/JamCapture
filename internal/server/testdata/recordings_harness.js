@@ -13,7 +13,7 @@ const elements = {};
 function makeEl(id, tag) {
     const classes = new Set();
     const listeners = {};
-    return {
+    const el = {
         id, tagName: tag || 'DIV', dataset: {}, textContent: '', innerHTML: '', value: '', style: {},
         classList: {
             add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
@@ -23,8 +23,9 @@ function makeEl(id, tag) {
         addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
         fire: (n, e) => (listeners[n] || []).forEach(f => f(e)),
         querySelectorAll: () => [],
-        focus() {}, blur() {}, select() {}, closest: () => null,
+        focus() { document.activeElement = el; }, blur() {}, select() {}, setSelectionRange() {}, closest: () => null,
     };
+    return el;
 }
 const document = {
     hidden: false,
@@ -72,7 +73,9 @@ function fetch(url, options) {
     } else if (url === '/api/recordings/rename') {
         const req = JSON.parse(options.body);
         posts.push('rename ' + req.name + ' -> ' + req.new_name);
-        if (recordings.some(r => r.name === req.new_name)) {
+        if (!recordings.some(r => r.name === req.name)) {
+            body = { success: false, error: 'no recording named ' + req.name };
+        } else if (recordings.some(r => r.name === req.new_name)) {
             body = { success: false, error: 'name already used' };
         } else {
             recordings = recordings.map(r => (r.name === req.name ? song(req.new_name, 20) : r));
@@ -231,11 +234,12 @@ const list = () => document.getElementById('list').innerHTML;
         document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
         await flush();
         if (!document.getElementById('note').textContent.includes('already used')) fail('refusal not shown');
-        if (!/id="rename-input"[^>]*value="Old"/.test(list())) fail('field closed or typed name lost after a refusal: ' + list());
+        if (!list().includes('rename-input') || input.value !== 'Old') fail('field closed or typed name lost after a refusal: ' + list());
         input.value = ' Slow Blues ';
         document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} }); // again, before the answer
         await flush();
-        if (!posts.includes('rename Blues -> Slow Blues')) fail('rename posted ' + posts);
+        if (posts.filter(p => p === 'rename Blues -> Slow Blues').length !== 1) fail('rename posted ' + posts);
         if (list().includes('rename-input') || !list().includes('>Slow Blues<')) fail('list not refreshed: ' + list());
         if (!player.paused || player.src) fail('player still on the old file name: ' + player.src);
     } else if (scenario === 'progress-line') {
@@ -249,6 +253,33 @@ const list = () => document.getElementById('list').innerHTML;
         clickOn('delete', 'Blues');
         await flush();
         if (progressRow !== null) fail('line still there after the delete: ' + progressRow);
+    } else if (scenario === 'rename-after-remix' || scenario === 'delete-after-remix') {
+        // The new mix plays from its own address, it is still the song's.
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        clickOn('render', '1');
+        await flush();
+        if (player.paused) fail('new mix not playing');
+        if (scenario === 'delete-after-remix') {
+            clickOn('delete', 'Blues');
+        } else {
+            clickOn('rename', 'Blues');
+            const input = document.getElementById('rename-input');
+            input.value = 'Slow';
+            document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        }
+        await flush();
+        if (!player.paused || player.src) fail('player still on the old mix: ' + player.src);
+    } else if (scenario === 'rename-keeps-focus') {
+        // The list is drawn again (another song was deleted): keep typing.
+        clickOn('rename', 'Blues');
+        const el = document.getElementById('list');
+        let drawn = el.innerHTML;
+        Object.defineProperty(el, 'innerHTML', { get: () => drawn, set: v => { drawn = v; document.activeElement = null; } });
+        clickOn('delete', 'Old');
+        await flush();
+        if (list().includes('>Old<')) fail('list not drawn again');
+        if (!document.activeElement || document.activeElement.id !== 'rename-input') fail('field without focus');
     } else if (scenario === 'rename-cancel') {
         clickOn('rename', 'Blues');
         document.on_keydown({ key: 'Escape', target: document.getElementById('rename-input'), preventDefault() {} });

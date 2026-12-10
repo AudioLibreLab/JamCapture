@@ -31,7 +31,8 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    **name your song** (`Jam` by default). The file gets the date and time after the name
    (`Jam_20261209_195837`), so takes never overwrite each other. The name you type is saved
    (`song_name` in the configuration file) and suggested again next time; empty the field to
-   go back to `Jam`. A take started with a backing track is named after the track
+   go back to `Jam`. Names may hold letters, digits, spaces, `-` and `_`, and the files are
+   named exactly so. A take started with a backing track is named after the track
    (`cours251_20261210_112200`), unless you have just typed a name.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
@@ -77,7 +78,8 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   backing tracks and selects it for REC) and **delete**. Search and sort show up past 10 songs.
 - While a song plays, the line under it shows the time; drag it to move in the song.
 - **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the
-  multitrack MKV and the takes of the song are renamed together.
+  multitrack MKV and the takes of the song are renamed together. Not while the song is
+  being recorded or mixed.
 - **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
   **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.

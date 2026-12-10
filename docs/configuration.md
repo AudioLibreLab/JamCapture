@@ -163,6 +163,11 @@ See `examples/pipewire.yaml` for a multi-profile configuration example.
 Profiles are switched in the web interface dropdown, or with `--profile` on the command
 line.
 
+## Song name
+
+`song_name` is the name suggested for the next take, written by the **Record** page when you
+type one (none: `Jam`). Only this line of the file changes; your comments are kept.
+
 ## Files
 
 - **Recordings**: `~/Audio/JamCapture/Recordings/{song}.mkv` (multi-track)

@@ -17,7 +17,8 @@ recording with the wrong name cannot be fixed from the web UI.
    saves, Escape cancels; on an auto take the field holds its song's name). It
    renames the mix, the MKV and every take (`-takeNN`) together, or nothing. Refused: a name in
    use, a name ending in `-takeNN`, a song being recorded, split or mixed. Single takes have no
-   rename: their number ties them to their song.
+   rename: their number ties them to their song. Names keep their spaces, in the file names
+   too (they used to become `_`).
 
 4. While a song plays, a line under it shows the elapsed time, a bar to move in the song and the
    total time, on both pages.
@@ -25,6 +26,8 @@ recording with the wrong name cannot be fixed from the web UI.
 **Approaches.** Remembering the name in the browser (localStorage) was simpler but differs per
 device and is lost with the browser data; in server memory it is lost at restart. Chosen: the
 configuration file, which the web UI already writes.
+
+**Saving the name** changes only the `song_name` line, so hand-written comments are kept.
 
 **Also needed.** `/api/recording/` is cached one year by the browser: after a rename, a reused
 file name would play the old audio. The same cache kept

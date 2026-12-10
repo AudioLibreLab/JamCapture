@@ -49,14 +49,14 @@ function makeEl(id, tag) {
         dispatch: n => (listeners[n] || []).forEach(f => f({ target: el })),
         querySelectorAll: () => [],
         closest(sel) { return sel === '#' + id ? el : null; },
-        focus() {}, blur() {}, select() {},
+        focus() { document.activeElement = el; }, blur() { if (document.activeElement === el) document.activeElement = null; }, select() {},
     };
     return el;
 }
 const document = {
     hidden: false,
     activeElement: null,
-    getElementById: id => elements[id] || (elements[id] = makeEl(id, id === 'song' ? 'INPUT' : id === 'player' ? 'AUDIO' : 'DIV')),
+    getElementById: id => elements[id] || (elements[id] = makeEl(id, id === 'song' || id === 'rename-input' ? 'INPUT' : id === 'player' ? 'AUDIO' : 'DIV')),
     querySelectorAll: () => [],
     addEventListener: (n, f) => { document['on_' + n] = f; },
 };
@@ -146,6 +146,7 @@ async function pressRec() {
 }
 
 (async () => {
+    if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
     await advance(600);
@@ -276,11 +277,47 @@ async function pressRec() {
             await flush();
         };
         await enter('Used');
-        if (!/id="rename-input"[^>]*value="Used"/.test(html())) fail('field closed after a refusal: ' + html());
+        if (!html().includes('rename-input') || input.value !== 'Used') fail('field closed after a refusal: ' + html());
+        if (document.activeElement !== input) fail('field without focus after a refusal: Space would start a recording');
         if (!document.getElementById('detail').textContent.includes('already used')) fail('refusal not shown');
-        await enter('New');
+        enter('New');
+        await enter('New'); // a second Enter before the answer
+        if (posts.filter(p => p.includes('"new_name":"New"')).length !== 1) fail('renamed twice: ' + posts);
+        if (document.getElementById('detail').textContent.includes('no recording')) fail('error shown after a rename that worked');
         if (!posts.includes('/api/recordings/rename?{"name":"Old","new_name":"New"}')) fail('posted ' + posts);
         if (html().includes('rename-input') || !html().includes('>New-take01<')) fail('list not refreshed: ' + html());
+    } else if (scenario === 'rename-during-stop') {
+        // The list is loaded again once the mix is written: a name being
+        // typed then stays, with the focus, and Space does not press REC.
+        holdStop = true;
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'New' } };
+        await advance(600);
+        const html = () => document.getElementById('latest-list').innerHTML;
+        const el = { dataset: { rename: 'Old' } };
+        const list = document.getElementById('latest-list');
+        // As in a browser, drawing the list again removes the field.
+        let drawn = list.innerHTML;
+        Object.defineProperty(list, 'innerHTML', { get: () => drawn, set: v => {
+            drawn = v;
+            if (document.activeElement && document.activeElement.id === 'rename-input') document.activeElement = null;
+        } });
+        await pressRec(); // STOP, the mix is being written
+        document.on_click({ target: { closest: sel => (sel === '[data-rename]' ? el : null) }, preventDefault() {} });
+        const input = document.getElementById('rename-input');
+        input.value = 'Blues';
+        latestFile = 'New.flac';
+        heldStop.forEach(f => f());
+        await flush();
+        await advance(1200);
+        if (!html().includes('rename-input') || input.value !== 'Blues') fail('field closed by the refresh: ' + html());
+        const readies = posts.filter(p => p.startsWith('/ready')).length;
+        document.on_keydown({ key: ' ', code: 'Space', target: document.activeElement, preventDefault() {} });
+        await flush();
+        if (posts.filter(p => p.startsWith('/ready')).length !== readies) fail('Space started a recording');
+        document.on_keydown({ key: 'Escape', target: input, preventDefault() {} });
+        await flush();
+        if (!html().includes('>New<')) fail('new take not listed after the rename: ' + html());
     } else if (scenario === 'rec-dates-the-name') {
         // The backing track names the take, with a date, and the musician's
         // own name is back after STOP.

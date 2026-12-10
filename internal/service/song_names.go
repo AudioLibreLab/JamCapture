@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
+	"github.com/audiolibrelab/jamcapture/internal/util"
 )
 
 // songDateRe matches the date DatedSongName adds.
@@ -25,6 +26,7 @@ func DatedSongName(name string, at time.Time) string {
 	if strings.TrimSpace(name) == "" {
 		return name // refused by StartReady, a date must not hide it
 	}
+	name = strings.TrimSpace(name)
 	date := at.Format("_20060102_150405")
 	if len(name) > maxSongName-len(date) {
 		name = name[:maxSongName-len(date)]
@@ -63,14 +65,24 @@ func (s *JamCaptureService) SetSongName(name string) error {
 			return errors.New(msg)
 		}
 	}
-	s.songMu.Lock()
+	// Held across the write: the name suggested is always the one saved.
+	s.saveSongMu.Lock()
+	defer s.saveSongMu.Unlock()
+	s.songMu.RLock()
 	changed := s.savedSong != name
-	s.savedSong = name
-	s.songMu.Unlock()
-	if !changed || s.configFile == "" {
+	s.songMu.RUnlock()
+	if !changed {
 		return nil
 	}
-	return config.SetSongName(s.configFile, name)
+	if s.configFile != "" {
+		if err := config.SetSongName(s.configFile, name); err != nil {
+			return err
+		}
+	}
+	s.songMu.Lock()
+	s.savedSong = name
+	s.songMu.Unlock()
+	return nil
 }
 
 // ErrSongMixing is returned when renaming a song while it is being mixed:
@@ -88,7 +100,7 @@ func songOf(name string) string {
 // mixing marks a song (or the song of a take) as being mixed, until the
 // returned function is called.
 func (s *JamCaptureService) mixing(name string) func() {
-	song := songOf(name)
+	song := songOf(util.CleanFileName(name)) // the file the mixer opens
 	s.songMu.Lock()
 	defer s.songMu.Unlock()
 	if s.mixes == nil {

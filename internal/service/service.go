@@ -216,6 +216,8 @@ type JamCaptureService struct {
 	stoppingSong string
 	// savedSong is the name the musician typed last ("" for none).
 	savedSong string
+	// saveSongMu serializes SetSongName; taken before songMu.
+	saveSongMu sync.Mutex
 	// mixes counts the mixes running, per song.
 	mixes map[string]int
 }
@@ -309,13 +311,16 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 		return "", err
 	}
 
+	// The session has the name of its files, or they are not recognised as in use.
+	songName = util.CleanFileName(songName)
 	if songName == defaultSongName {
 		songName += "_" + time.Now().Format("20060102_150405")
 	}
-	effectiveName := s.uniqueSongName(songName)
 
+	// The name is chosen under the lock: a rename could take it meanwhile.
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	effectiveName := s.uniqueSongName(songName)
 	if err := s.getRecorder().StartReady(effectiveName); err != nil {
 		slog.Error("Service.StartReady failed", "error", err)
 		s.setLastError(fmt.Sprintf("Failed to start recording: %v", err))

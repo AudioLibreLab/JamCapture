@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/audio"
+	"github.com/audiolibrelab/jamcapture/internal/config"
 )
 
 func TestDatedSongName(t *testing.T) {
@@ -16,6 +18,7 @@ func TestDatedSongName(t *testing.T) {
 	for name, want := range map[string]string{
 		"cours251":               "cours251_20261210_112200",
 		"Jam_20261209_195837":    "Jam_20261210_112200", // never two dates
+		" My Song ":              "My Song_20261210_112200",
 		strings.Repeat("a", 100): strings.Repeat("a", 84) + "_20261210_112200",
 		" ":                      " ", // still refused by StartReady
 	} {
@@ -157,5 +160,144 @@ func TestRenameRefusesSongInUse(t *testing.T) {
 	done()
 	if err := jcs.RenameRecording("Old", "Other"); err != nil {
 		t.Errorf("rename after the mix = %v, want nil", err)
+	}
+}
+
+// A name with spaces is the same on disk, in the session and for the mixer:
+// the song in use is recognised, and a renamed song can be mixed again.
+func TestSongNameWithSpaces(t *testing.T) {
+	jcs, cfg, rec := newSessionServiceRec(t)
+	dir := cfg.Output.Directory
+	song, err := jcs.StartReady(" My Song ")
+	if err != nil || song != "My Song" {
+		t.Fatalf("StartReady = %q, %v; want My Song", song, err)
+	}
+	info, err := jcs.GetSongInfo(song)
+	if err != nil || info.OutputMKV != filepath.Join(dir, "My Song.mkv") {
+		t.Fatalf("MKV = %+v, %v; want My Song.mkv", info, err)
+	}
+	writeFile(t, dir, "My Song.mkv")
+	rec.status = audio.StatusRecording
+	if err := jcs.RenameRecording("My Song", "Other"); !errors.Is(err, ErrSongInSession) {
+		t.Errorf("rename while recording = %v, want ErrSongInSession", err)
+	}
+	if _, err := jcs.TrashRecording("My Song"); !errors.Is(err, ErrSongInSession) {
+		t.Errorf("delete while recording = %v, want ErrSongInSession", err)
+	}
+	rec.status = audio.StatusStandby
+
+	done := jcs.mixing(" My Song ") // as the mixer, which trims it
+	if err := jcs.RenameRecording("My Song", "Other"); !errors.Is(err, ErrSongMixing) {
+		t.Errorf("rename while mixing = %v, want ErrSongMixing", err)
+	}
+	done()
+}
+
+func TestMixAfterRenameWithSpaces(t *testing.T) {
+	jcs, cfg, _ := newSessionServiceRec(t)
+	dir := cfg.Output.Directory
+	cfg.Channels = []config.Channel{
+		{Name: "guitar", Type: "hardware", AudioMode: "mono", Volume: 1, Sources: []string{"in"}},
+		{Name: config.BackingTrackName, Type: "software", Role: "backing", Volume: 1},
+	}
+	makeTwoSongsMKV(t, dir)
+	writeFile(t, dir, "Blues_in_A.flac") // another song
+	if err := jcs.RenameRecording("song", "Blues in A"); err != nil {
+		t.Fatal(err)
+	}
+	volumes := map[string]float64{"guitar": 1, "backingtrack": 1}
+	if err := jcs.MixWithTrackAndGlobalVolumes("Blues in A.mkv", volumes, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := listDir(t, dir), "Blues in A.flac,Blues in A.mkv,Blues_in_A.flac"; got != want {
+		t.Errorf("files = %s, want %s", got, want)
+	}
+}
+
+// A name that could not be saved is not reported as saved by the next try.
+func TestSetSongNameFailureNotRemembered(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "missing.yaml")
+	jcs := New(newTestConfig(t), file, nil).(*JamCaptureService)
+	for range 2 {
+		if err := jcs.SetSongName("Blues"); err == nil {
+			t.Error("SetSongName succeeded without a configuration file")
+		}
+	}
+	if got := jcs.SuggestedSongName(); got != "Jam" {
+		t.Errorf("suggestion = %q, want Jam", got)
+	}
+}
+
+// Two devices saving at once: the name suggested is the one in the file.
+func TestSetSongNameConcurrent(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "jamcapture.yaml")
+	if err := os.WriteFile(file, []byte(songNameConfig), 0644); err != nil {
+		t.Fatal(err)
+	}
+	jcs := New(newTestConfig(t), file, nil).(*JamCaptureService)
+	var wg sync.WaitGroup
+	for _, name := range []string{"A", "B", "C", "D"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 5 {
+				if err := jcs.SetSongName(name); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if got, saved := jcs.SuggestedSongName(), loadSongName(file); got != saved {
+		t.Errorf("suggestion %q, saved %q", got, saved)
+	}
+}
+
+// A session starting while a rename takes its name gets another one: FFmpeg
+// would overwrite the renamed file.
+func TestStartReadyWaitsForRename(t *testing.T) {
+	jcs, cfg, _ := newSessionServiceRec(t)
+	jcs.lifecycleMu.Lock() // a rename to Blues is running
+	got := make(chan string)
+	go func() {
+		song, _ := jcs.StartReady("Blues")
+		got <- song
+	}()
+	time.Sleep(50 * time.Millisecond)
+	writeFile(t, cfg.Output.Directory, "Blues.mkv")
+	jcs.lifecycleMu.Unlock()
+	if song := <-got; song != "Blues_take2" {
+		t.Errorf("session named %q, want Blues_take2", song)
+	}
+}
+
+func TestRenameConcurrentWithSessionNoRace(t *testing.T) {
+	jcs, cfg, _ := newSessionServiceRec(t)
+	writeFile(t, cfg.Output.Directory, "A.flac")
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		for range 50 {
+			jcs.RenameRecording("A", "B")
+			jcs.RenameRecording("B", "A")
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 50 {
+			jcs.mixing("A")()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 50 {
+			jcs.StartReady("B")
+			jcs.StopSession()
+		}
+	}()
+	wg.Wait()
+	if got := listDir(t, cfg.Output.Directory); got != "A.flac" && got != "B.flac" {
+		t.Errorf("files = %s, want one song", got)
 	}
 }

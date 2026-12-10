@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -173,5 +174,51 @@ func TestSetSongName(t *testing.T) {
 	root, err := ValidateConfigurationFormat(path)
 	if err != nil || root.SongName != "Blues" {
 		t.Errorf("song_name after another change = %q, %v; want Blues", root.SongName, err)
+	}
+}
+
+// The name is saved each time the musician types one: the rest of the file,
+// hand-written comments included, must not move.
+func TestSetSongNameKeepsTheFile(t *testing.T) {
+	content := "# my own notes\n" + strings.TrimSuffix(v2Base, "\n") // no newline at the end
+	path := writeConfig(t, content)
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, want string }{
+		{"Blues in A", content + "\nsong_name: Blues in A\n"},
+		{"123", content + "\nsong_name: \"123\"\n"},
+		{"", content + "\n"},
+	} {
+		if err := SetSongName(path, c.name); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != c.want {
+			t.Errorf("after %q the file is\n%s\nwant\n%s", c.name, got, c.want)
+		}
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, %v; want 0600", info.Mode(), err)
+	}
+}
+
+// Files where a line cannot simply be replaced or added are still saved.
+func TestSetSongNameUnusualFile(t *testing.T) {
+	for _, content := range []string{
+		v2Base + "\nsong_name: Old\n  Name\n", // value on two lines
+		v2Base + "\n...\n",                    // end of document mark
+	} {
+		path := writeConfig(t, content)
+		if err := SetSongName(path, "Blues"); err != nil {
+			t.Fatal(err)
+		}
+		root, err := ValidateConfigurationFormat(path)
+		if err != nil || root.SongName != "Blues" || len(root.Configs) == 0 {
+			t.Errorf("saved %+v, %v; want Blues and the profiles", root, err)
+		}
 	}
 }

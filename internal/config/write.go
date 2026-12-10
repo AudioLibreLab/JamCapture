@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"reflect"
+	"regexp"
 	"slices"
 	"sync"
 
@@ -31,13 +33,30 @@ func updateRoot(file string, change func(*RootConfig) error) error {
 	if err != nil {
 		return fmt.Errorf("cannot serialize config: %w", err)
 	}
+	return replaceConfig(file, data, nil)
+}
+
+// replaceConfig replaces the content of file, keeping its permissions, once
+// the new one is checked: valid and, unless want is nil, read back as want.
+func replaceConfig(file string, data []byte, want *RootConfig) error {
+	info, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
 	tmp := file + ".tmp.yaml" // viper picks the format from the extension
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	defer os.Remove(tmp)      // gone already when all went well
+	if err := os.WriteFile(tmp, data, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("cannot write config: %w", err)
 	}
-	if _, err := ValidateConfigurationFormat(tmp); err != nil {
-		os.Remove(tmp)
+	if err := os.Chmod(tmp, info.Mode().Perm()); err != nil { // umask
+		return fmt.Errorf("cannot write config: %w", err)
+	}
+	root, err := ValidateConfigurationFormat(tmp)
+	if err != nil {
 		return fmt.Errorf("change refused, the config would be invalid: %w", err)
+	}
+	if want != nil && !reflect.DeepEqual(root, want) {
+		return fmt.Errorf("change refused, it would alter the rest of the config")
 	}
 	return os.Rename(tmp, file)
 }
@@ -135,10 +154,47 @@ func AddInstrumentChannel(file string, def ChannelDefinition, profile string) er
 	})
 }
 
+// songNameLine is the song_name line of a configuration file.
+var songNameLine = regexp.MustCompile(`(?m)^song_name[ \t]*:.*\n?`)
+
 // SetSongName saves the song name suggested on the Record page ("" for none).
+// Only its line changes, so the file keeps its comments and layout; where
+// that cannot work (value on several lines...), the whole file is written.
 func SetSongName(file, name string) error {
+	if err := setSongNameLine(file, name); err == nil {
+		return nil
+	}
 	return updateRoot(file, func(root *RootConfig) error {
 		root.SongName = name
 		return nil
 	})
+}
+
+func setSongNameLine(file, name string) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	want, err := ValidateConfigurationFormat(file)
+	if err != nil {
+		return err
+	}
+	want.SongName = name
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	line := []byte{}
+	if name != "" {
+		if line, err = yaml.Marshal(map[string]string{"song_name": name}); err != nil {
+			return err
+		}
+	}
+	if songNameLine.Match(data) {
+		data = songNameLine.ReplaceAllLiteral(data, line)
+	} else {
+		if len(data) > 0 && data[len(data)-1] != '\n' {
+			data = append(data, '\n')
+		}
+		data = append(data, line...)
+	}
+	return replaceConfig(file, data, want)
 }

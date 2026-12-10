@@ -607,8 +607,11 @@
         } catch (e) {
             latestFiles = [];
         }
-        renaming = null;
-        renderLatest();
+        // Drawn once the rename is over: the field would lose the focus, and
+        // the next Space would start a recording.
+        if (!renaming) {
+            renderLatest();
+        }
     }
 
     function renderLatest() {
@@ -661,12 +664,40 @@
     }
 
     async function saveRename() {
+        if (renaming.saving) {
+            return; // Enter pressed twice
+        }
         const { song } = renaming;
         const newName = $('rename-input').value.trim();
         if (newName === song) {
             closeRename();
             return;
         }
+        renaming.saving = true;
+        try {
+            await postRename(song, newName);
+        } catch (e) {
+            if (renaming) { // not cancelled meanwhile
+                renaming.saving = false;
+                $('rename-input').focus(); // the field stays open
+            }
+            throw e;
+        }
+        showError('');
+        // The player works on the old file name.
+        if (playingUrl && playingUrl.startsWith('/api/recording/')) {
+            const file = decodeURIComponent(playingUrl.slice('/api/recording/'.length));
+            if (songOf(file.replace(/\.[^.]+$/, '')) === song) {
+                player.pause();
+                player.removeAttribute('src');
+                playingUrl = null;
+            }
+        }
+        renaming = null;
+        await loadLatest();
+    }
+
+    async function postRename(song, newName) {
         const response = await fetch('/api/recordings/rename', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -674,20 +705,8 @@
         });
         const data = await response.json();
         if (!data.success) {
-            if (renaming) {
-                renaming.value = newName;
-                renderLatest(); // the field stays open
-            }
             throw new Error(data.error || 'Could not rename ' + song);
         }
-        showError('');
-        // The player works on the old file name.
-        if (latestFiles.some(file => playingUrl === '/api/recording/' + encodeURIComponent(file))) {
-            player.pause();
-            player.removeAttribute('src');
-            playingUrl = null;
-        }
-        await loadLatest();
     }
 
     // ===== profile =====
