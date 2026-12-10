@@ -37,6 +37,29 @@ func TestGroupRecordingsSongsAndTakes(t *testing.T) {
 	}
 }
 
+// After a change of output.format, a song has a mix in each format: the last
+// one made is shown.
+func TestGroupRecordingsShowsTheNewestMix(t *testing.T) {
+	at := func(min int) time.Time { return time.Date(2026, 12, 9, 20, min, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		flac, wav, mp3 int
+		want           string
+	}{
+		{1, 2, 0, "Blues.wav"},
+		{1, 2, 3, "Blues.mp3"},
+		{3, 2, 1, "Blues.flac"},
+		{1, 1, 1, "Blues.flac"}, // same date: always the same answer
+	} {
+		for range 20 { // maps are read in random order
+			got := GroupRecordings(map[string]time.Time{
+				"Blues.flac": at(c.flac), "Blues.wav": at(c.wav), "Blues.mp3": at(c.mp3), "Blues.mkv": at(9)})
+			if len(got) != 1 || got[0].Mixed != c.want {
+				t.Fatalf("flac %d, wav %d, mp3 %d: %+v, want %s", c.flac, c.wav, c.mp3, got, c.want)
+			}
+		}
+	}
+}
+
 func TestListRecordingsReadsOutputDirectory(t *testing.T) {
 	cfg := newTestConfig(t)
 	jcs := New(cfg, "", nil).(*JamCaptureService)

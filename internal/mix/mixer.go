@@ -21,6 +21,15 @@ func New(cfg *config.Config) *Mixer {
 	return &Mixer{cfg: cfg}
 }
 
+// encoder is the FFmpeg encoder of an output format: WAV is a container, its
+// sound is plain PCM.
+func encoder(format string) string {
+	if format == "wav" {
+		return "pcm_s24le"
+	}
+	return format
+}
+
 func (m *Mixer) Mix(songName string) error {
 	cleanName := util.CleanFileName(songName)
 	inputFile := filepath.Join(m.cfg.Output.Directory, cleanName+".mkv")
@@ -52,7 +61,7 @@ func (m *Mixer) Mix(songName string) error {
 		"-filter_complex", mixFilter,
 		"-ac", fmt.Sprintf("%d", outputChannels),
 		"-ar", fmt.Sprintf("%d", m.cfg.Audio.SampleRate),
-		"-c:a", m.cfg.Output.Format,
+		"-c:a", encoder(m.cfg.Output.Format),
 		"-y", // Overwrite output file
 		outputFile,
 	)
@@ -186,7 +195,7 @@ func (m *Mixer) mixWithGlobalVolume(songName string, globalVolume float64) error
 		"-filter_complex", mixFilter,
 		"-ac", fmt.Sprintf("%d", outputChannels),
 		"-ar", fmt.Sprintf("%d", m.cfg.Audio.SampleRate),
-		"-c:a", m.cfg.Output.Format,
+		"-c:a", encoder(m.cfg.Output.Format),
 		"-y", // Overwrite output file
 		outputFile,
 	)

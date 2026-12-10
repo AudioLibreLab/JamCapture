@@ -598,7 +598,20 @@
         return name.replace(/-take\d{2}$/, '');
     }
 
+    // Suggests the names of the existing songs while typing one, the latest first.
+    async function loadSongNames() {
+        try {
+            const data = await getJSON('/api/recordings');
+            const names = (data.recordings || []).map(r => songLabel(r.name.replace(/_take\d+$/, '')));
+            $('song-names').innerHTML = Array.from(new Set(names)).filter(Boolean)
+                .map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
+        } catch (e) {
+            // only a help for typing: keep the previous ones
+        }
+    }
+
     async function loadLatest() {
+        loadSongNames();
         try {
             const response = await fetch('/api/latest-recording', { cache: 'no-store' });
             const data = await response.json();

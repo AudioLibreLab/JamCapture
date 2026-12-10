@@ -142,6 +142,23 @@ func TestRecordingArgsWithMeter(t *testing.T) {
 	}
 }
 
+// The multitrack stays lossless, and FFmpeg has no "wav" encoder: the format
+// of the mix does not apply to the recording.
+func TestRecordingIsFlacWhateverTheMixFormat(t *testing.T) {
+	for _, format := range []string{"flac", "wav", "mp3"} {
+		r, _ := backingRecorder(t, nil)
+		r.cfg.Audio.SampleRate = 48000
+		r.cfg.Output.Format = format
+		args, dir := r.recordingArgs(r.cfg.Channels, "/tmp/out.mkv")
+		if dir != "" {
+			defer os.RemoveAll(dir)
+		}
+		if joined := strings.Join(args, " "); !strings.Contains(joined, "-c:a flac ") {
+			t.Errorf("format %s: not recorded in FLAC: %s", format, joined)
+		}
+	}
+}
+
 func writeLevel(t *testing.T, dir string, i int, text string) {
 	t.Helper()
 	f, err := os.OpenFile(levelFile(dir, i), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)

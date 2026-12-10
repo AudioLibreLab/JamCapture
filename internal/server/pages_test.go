@@ -96,7 +96,7 @@ func TestRecordPageHasControls(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleIndex(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := w.Body.String()
-	for _, want := range []string{`id="rec"`, `id="lights"`, `id="backing-switch"`, `id="auto-takes"`, "jc.css", "record.js"} {
+	for _, want := range []string{`id="rec"`, `id="lights"`, `id="backing-switch"`, `id="auto-takes"`, `list="song-names"`, `<datalist id="song-names"`, "jc.css", "record.js"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Record page misses %s", want)
 		}
@@ -226,6 +226,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"progress-line",        // under what plays, even with two files of the same name
 		"rename-latest",        // click a latest take's name to rename its song
 		"rename-during-stop",   // the refresh after the mix keeps the field
+		"song-suggestions",     // names of the existing songs, for the song field
 		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()

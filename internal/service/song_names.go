@@ -19,6 +19,19 @@ var songDateRe = regexp.MustCompile(`_\d{8}_\d{6}$`)
 
 const maxSongName = 100
 
+// repeatRe matches what uniqueSongName adds to a name already used.
+var repeatRe = regexp.MustCompile(`_take\d+$`)
+
+// SongPrefix returns the name the musician gave to a recording: without the
+// take number, the date and the suffix of a name used twice.
+func SongPrefix(name string) string {
+	prefix := songDateRe.ReplaceAllString(repeatRe.ReplaceAllString(songOf(name), ""), "")
+	if prefix == "" {
+		return name
+	}
+	return prefix
+}
+
 // DatedSongName returns name with the date and time, in place of the ones it
 // may already end with, shortened to stay a valid song name.
 func DatedSongName(name string, at time.Time) string {

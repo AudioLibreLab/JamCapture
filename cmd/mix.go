@@ -12,7 +12,8 @@ var mixCmd = &cobra.Command{
 	Use:   "mix [song-name]",
 	Short: "Mix recorded tracks with volume and delay adjustments",
 	Long: `Mix the recorded guitar and backing tracks with configurable volume levels
-and delay compensation for Bluetooth latency. Outputs a mixed FLAC file.`,
+and delay compensation for Bluetooth latency. Outputs a mixed file in the configured
+format (output.format).`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		songName := args[0]

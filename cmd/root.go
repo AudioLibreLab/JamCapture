@@ -38,6 +38,12 @@ When a song name is provided, it acts as 'jamcapture run [song-name]'.`,
 			return nil
 		}
 
+		// The shell completion needs no configuration to install its script,
+		// and reads it by itself to suggest songs (flags are not parsed yet)
+		if cmd.Name() == cobra.ShellCompRequestCmd || (cmd.HasParent() && cmd.Parent().Name() == "completion") {
+			return nil
+		}
+
 		// For sources command, only load config if explicitly provided
 		if cmd.Name() == "sources" && cfgFile == "" {
 			return nil
