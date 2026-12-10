@@ -32,7 +32,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    (`Jam_20261209_195837`), so takes never overwrite each other. The name you type is saved
    (`song_name` in the configuration file) and suggested again next time; empty the field to
    go back to `Jam`. Names may hold letters, digits, spaces, `-` and `_`, and the files are
-   named exactly so. A take started with a backing track is named after the track
+   named exactly so. The names of your existing songs are suggested while you type. A take started with a backing track is named after the track
    (`cours251_20261210_112200`), unless you have just typed a name.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
    (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
@@ -68,6 +68,8 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - The switches are remembered by the server: a session started or stopped from the tray
   icon uses them too. Each session keeps the setting it was started with.
 - From the command line: `jamcapture record --auto-takes [--keep-full] my-session`.
+- With `source <(jamcapture completion zsh)` in `~/.zshrc` (after `compinit`), Tab suggests the
+  names of your songs after `record`, `mix`, `play`, `run` and `info`.
 
 ## Listen and manage
 

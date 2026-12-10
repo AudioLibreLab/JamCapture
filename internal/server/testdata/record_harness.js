@@ -78,6 +78,7 @@ const held = [];
 let holdStop = false;        // /stop answers once the mix is written
 const heldStop = [];
 let latestFile = '';
+let recordings = [];
 let suggested = 'Jam';
 const posts = [];
 const routes = {
@@ -96,6 +97,7 @@ const routes = {
     '/stop': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/cancel': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/api/takes-mode': () => ({ auto_takes: false, keep_full: false }),
+    '/api/recordings': () => ({ success: true, recordings }),
     '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
     '/config/active': () => ({ active_profile: 'p' }),
     '/api/backing-sources': () => ({ sources: [] }),
@@ -146,6 +148,10 @@ async function pressRec() {
 }
 
 (async () => {
+    if (scenario === 'song-suggestions') {
+        recordings = ['Slow "A"_20261210_112200', 'Blues_20261209_101500', 'Blues_20261208_101500_take2', 'cours251_take2', 'cours251']
+            .map(name => ({ name }));
+    }
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
@@ -318,6 +324,19 @@ async function pressRec() {
         document.on_keydown({ key: 'Escape', target: input, preventDefault() {} });
         await flush();
         if (!html().includes('>New<')) fail('new take not listed after the rename: ' + html());
+    } else if (scenario === 'song-suggestions') {
+        const names = () => (document.getElementById('song-names').innerHTML.match(/value="[^"]*"/g) || []).join();
+        // Each name once, without its date, the latest first.
+        let want = 'value="Slow &quot;A&quot;",value="Blues",value="cours251"';
+        if (names() !== want) fail('suggestions ' + names() + ', want ' + want);
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'New' } };
+        await advance(600);
+        recordings.unshift({ name: 'New_20261211_090000' });
+        await pressRec(); // STOP
+        await advance(600);
+        want = 'value="New",' + want;
+        if (names() !== want) fail('after STOP: ' + names() + ', want ' + want);
     } else if (scenario === 'rec-dates-the-name') {
         // The backing track names the take, with a date, and the musician's
         // own name is back after STOP.

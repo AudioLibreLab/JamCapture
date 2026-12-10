@@ -224,10 +224,12 @@ sleep 2
 play plain
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 tracks=$(ffprobe -v error -show_entries stream_tags=title -of csv=p=0 "$OUT/plain.mkv" 2>/dev/null | paste -sd, || true)
-if [ "$tracks" = "guitar,backingtrack" ] && [ -f "$OUT/plain.flac" ]; then
-    echo "✅ plain recording: tracks [$tracks], mixed"
+# The mix must be audible, not only there: highest level in dB, above -60
+level=$(ffmpeg -hide_banner -nostats -i "$OUT/plain.flac" -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(.*\) dB/\1/p' || true)
+if [ "$tracks" = "guitar,backingtrack" ] && [ -n "$level" ] && [ "$(echo "$level > -60" | bc)" = 1 ]; then
+    echo "✅ plain recording: tracks [$tracks], mixed (peak $level dB)"
 else
-    fail "plain recording: tracks [$tracks], mixed file present: $([ -f "$OUT/plain.flac" ] && echo yes || echo no)"
+    fail "plain recording: tracks [$tracks], peak of the mix: ${level:-no mixed file} dB"
 fi
 
 # The Recordings page lists the song, and delete moves its files to .trash

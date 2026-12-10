@@ -11,6 +11,7 @@ import (
 
 	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
+	"github.com/audiolibrelab/jamcapture/internal/testutil"
 )
 
 func TestDatedSongName(t *testing.T) {
@@ -28,6 +29,21 @@ func TestDatedSongName(t *testing.T) {
 		}
 		if name != " " && validateFileName(got) != "" {
 			t.Errorf("DatedSongName(%q) = %q is refused: %s", name, got, validateFileName(got))
+		}
+	}
+}
+
+func TestSongPrefix(t *testing.T) {
+	for name, want := range map[string]string{
+		"Blues in A_20261210_112200":       "Blues in A",
+		"Blues in A_20261210_112200_take2": "Blues in A", // used twice in a second
+		"cours251_take2":                   "cours251",
+		"Split-take01":                     "Split",
+		"Blues":                            "Blues",
+		"_20261210_112200":                 "_20261210_112200", // nothing left
+	} {
+		if got := SongPrefix(name); got != want {
+			t.Errorf("SongPrefix(%q) = %q, want %q", name, got, want)
 		}
 	}
 }
@@ -200,7 +216,7 @@ func TestMixAfterRenameWithSpaces(t *testing.T) {
 		{Name: "guitar", Type: "hardware", AudioMode: "mono", Volume: 1, Sources: []string{"in"}},
 		{Name: config.BackingTrackName, Type: "software", Role: "backing", Volume: 1},
 	}
-	makeTwoSongsMKV(t, dir)
+	testutil.BackingMKV(t, dir, testutil.TwoSongs)
 	writeFile(t, dir, "Blues_in_A.flac") // another song
 	if err := jcs.RenameRecording("song", "Blues in A"); err != nil {
 		t.Fatal(err)

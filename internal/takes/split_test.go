@@ -8,42 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/audiolibrelab/jamcapture/internal/testutil"
 )
-
-// Backing patterns for makeMKV (aevalsrc expressions over 46 s).
-const (
-	twoSongsBacking = "if(between(t,0,15)+between(t,23,38),0.5*sin(2*PI*220*t),0)"
-	constantBacking = "0.5*sin(2*PI*220*t)"
-)
-
-func requireFFmpeg(t *testing.T) {
-	t.Helper()
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Fatalf("%s is required for these tests: %v", bin, err)
-		}
-	}
-}
-
-// makeMKV writes dir/song.mkv: track 0 "guitar" (constant sine), track 1
-// "backingtrack" (the given aevalsrc expression), 46 s, FLAC.
-func makeMKV(t *testing.T, dir, backing string) string {
-	t.Helper()
-	out := filepath.Join(dir, "song.mkv")
-	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
-		"-f", "lavfi", "-i", "aevalsrc='"+backing+"':d=46:s=48000",
-		"-map", "0", "-map", "1", "-c:a", "flac",
-		"-metadata:s:a:0", "title=guitar", "-metadata:s:a:1", "title=backingtrack",
-		// Sparse seek points, like a long live recording: a cut must not
-		// snap back to the previous one.
-		"-cluster_time_limit", "10000",
-		"-y", out)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("building test MKV: %v\n%s", err, b)
-	}
-	return out
-}
 
 func probe(t *testing.T, file string, args ...string) string {
 	t.Helper()
@@ -61,9 +28,8 @@ func exists(path string) bool {
 }
 
 func TestSplitTwoTakes(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, twoSongsBacking)
+	in := testutil.BackingMKV(t, dir, testutil.TwoSongs)
 
 	got, err := Split(in, []int{1}, false)
 	if err != nil {
@@ -89,9 +55,8 @@ func TestSplitTwoTakes(t *testing.T) {
 }
 
 func TestSplitTakeStartIsAccurate(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, twoSongsBacking)
+	in := testutil.BackingMKV(t, dir, testutil.TwoSongs)
 
 	got, err := Split(in, []int{1}, false)
 	if err != nil {
@@ -105,9 +70,8 @@ func TestSplitTakeStartIsAccurate(t *testing.T) {
 }
 
 func TestSplitKeepOriginal(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, twoSongsBacking)
+	in := testutil.BackingMKV(t, dir, testutil.TwoSongs)
 
 	got, err := Split(in, []int{1}, true)
 	if err != nil {
@@ -122,9 +86,8 @@ func TestSplitKeepOriginal(t *testing.T) {
 }
 
 func TestSplitNoBackingTracks(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, twoSongsBacking)
+	in := testutil.BackingMKV(t, dir, testutil.TwoSongs)
 
 	if _, err := Split(in, nil, false); err == nil {
 		t.Fatal("expected an error without backing tracks")
@@ -138,9 +101,8 @@ func TestSplitNoBackingTracks(t *testing.T) {
 }
 
 func TestSplitExistingTakeNotOverwritten(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, twoSongsBacking)
+	in := testutil.BackingMKV(t, dir, testutil.TwoSongs)
 	existing := filepath.Join(dir, "song-take01.mkv")
 	if err := os.WriteFile(existing, []byte("keep me"), 0o644); err != nil {
 		t.Fatal(err)
@@ -161,9 +123,8 @@ func TestSplitExistingTakeNotOverwritten(t *testing.T) {
 }
 
 func TestSplitSingleTakeKeepsOriginal(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
-	in := makeMKV(t, dir, constantBacking)
+	in := testutil.BackingMKV(t, dir, testutil.Tone)
 
 	got, err := Split(in, []int{1}, false)
 	if err != nil {
@@ -180,19 +141,11 @@ func TestSplitSingleTakeKeepsOriginal(t *testing.T) {
 // Two backing channels, only one playing, quietly but above the -40 dB
 // threshold: amix must not lower it (by 1/N) under the threshold and lose the takes.
 func TestSplitQuietBackingWithSilentSecondChannel(t *testing.T) {
-	requireFFmpeg(t)
 	dir := t.TempDir()
 	in := filepath.Join(dir, "song.mkv")
 	quiet := "if(between(t,0,15)+between(t,23,38),0.014*sin(2*PI*220*t),0)" // ~ -37 dB peak
-	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "sine=f=440:d=46:sample_rate=48000",
-		"-f", "lavfi", "-i", "aevalsrc='"+quiet+"':d=46:s=48000",
-		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=46",
-		"-map", "0", "-map", "1", "-map", "2", "-c:a", "flac",
-		"-y", in)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("building test MKV: %v\n%s", err, b)
-	}
+	testutil.MKV(t, in, 46, testutil.Track{Title: "guitar", Expr: testutil.Tone},
+		testutil.Track{Title: "backing", Expr: quiet}, testutil.Track{Title: "silent", Expr: "0"})
 
 	got, err := Split(in, []int{1, 2}, false)
 	if err != nil {
