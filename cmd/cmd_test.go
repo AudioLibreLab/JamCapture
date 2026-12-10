@@ -41,10 +41,15 @@ supported_audio_extensions: [flac]
 	return cfgPath, dir
 }
 
-// jamcapture runs the command line as typed, from a clean state, and returns
-// what cobra printed.
+// out is shared by all runs: cobra's completion command keeps the first one.
+var out bytes.Buffer
+
+// jamcapture runs the command line as typed, from a clean state and without
+// the configuration of the user running the tests, and returns what cobra
+// printed.
 func jamcapture(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	reset := func(f *pflag.Flag) {
 		f.Value.Set(f.DefValue)
 		f.Changed = false
@@ -54,7 +59,7 @@ func jamcapture(t *testing.T, args ...string) (string, error) {
 		c.PersistentFlags().VisitAll(reset)
 	}
 	cfg = nil
-	var out bytes.Buffer
+	out.Reset()
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&bytes.Buffer{})
 	rootCmd.SetArgs(args)
@@ -106,7 +111,7 @@ func TestSongNameCompletion(t *testing.T) {
 	for _, c := range []struct{ command, typed, want string }{
 		// New recordings: the name without its date, once
 		{"record", "", "Blues in A,OnlyMix,Split"},
-		{"record", "bl", "Blues in A"}, // whatever the case
+		{"record", "bl", "Blues in A"}, // the program ignores the case
 		{"run", "Sp", "Split,Split-take01"},
 		// Existing files: their full name
 		{"mix", "", "Blues in A_20261210_112200,Blues in A_20261211_090000,Split-take01"},
@@ -137,5 +142,28 @@ func TestSongNameCompletion(t *testing.T) {
 	// One song per command: nothing after it.
 	if out, _ := jamcapture(t, "__complete", "--config", cfgPath, "mix", "Split-take01", ""); strings.Contains(out, "Split") {
 		t.Errorf("a second song is suggested: %s", out)
+	}
+}
+
+// play opens the mix in the configured format only: no other is suggested.
+func TestPlayCompletionFollowsTheFormat(t *testing.T) {
+	cfgPath, _ := setup(t, "Both.flac", "Both.wav", "Flac.flac", "Wav.wav")
+	out, err := jamcapture(t, "__complete", "--config", cfgPath, "play", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("Both\nFlac\n:%d\n", cobra.ShellCompDirectiveNoFileComp)
+	if out != want {
+		t.Errorf("play suggests %q, want %q", out, want)
+	}
+}
+
+// The completion script can be installed before any configuration exists.
+func TestCompletionScriptWithoutConfig(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		out, err := jamcapture(t, "completion", shell)
+		if err != nil || !strings.Contains(out, "jamcapture") {
+			t.Errorf("completion %s: %d bytes, error %v", shell, len(out), err)
+		}
 	}
 }

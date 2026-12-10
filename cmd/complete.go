@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -11,32 +12,33 @@ import (
 )
 
 func init() {
-	recordCmd.ValidArgsFunction = completeSong(func(r service.Recording) []string {
+	recordCmd.ValidArgsFunction = completeSong(func(_ *config.Config, r service.Recording) []string {
 		return []string{service.SongPrefix(r.Name)}
 	})
-	runCmd.ValidArgsFunction = completeSong(func(r service.Recording) []string {
+	runCmd.ValidArgsFunction = completeSong(func(_ *config.Config, r service.Recording) []string {
 		return []string{service.SongPrefix(r.Name), r.Name}
 	})
-	mixCmd.ValidArgsFunction = completeSong(func(r service.Recording) []string {
+	mixCmd.ValidArgsFunction = completeSong(func(_ *config.Config, r service.Recording) []string {
 		if r.MKV == "" {
 			return nil
 		}
 		return []string{r.Name}
 	})
-	playCmd.ValidArgsFunction = completeSong(func(r service.Recording) []string {
-		if r.Mixed == "" {
+	playCmd.ValidArgsFunction = completeSong(func(c *config.Config, r service.Recording) []string {
+		// play opens the mix in the configured format only
+		if _, err := os.Stat(filepath.Join(c.Output.Directory, r.Name+"."+c.Output.Format)); err != nil {
 			return nil
 		}
 		return []string{r.Name}
 	})
-	infoCmd.ValidArgsFunction = completeSong(func(r service.Recording) []string {
+	infoCmd.ValidArgsFunction = completeSong(func(_ *config.Config, r service.Recording) []string {
 		return []string{r.Name}
 	})
 }
 
 // completeSong suggests, for the Tab key, the names given by names for each
 // existing song and take.
-func completeSong(names func(service.Recording) []string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+func completeSong(names func(*config.Config, service.Recording) []string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 	return func(_ *cobra.Command, args []string, typed string) ([]string, cobra.ShellCompDirective) {
 		if len(args) > 0 {
 			return nil, cobra.ShellCompDirectiveNoFileComp
@@ -60,7 +62,7 @@ func completeSong(names func(service.Recording) []string) func(*cobra.Command, [
 				if r.Mixed == "" && r.MKV == "" {
 					continue // only its takes are left
 				}
-				for _, name := range names(r) {
+				for _, name := range names(loaded, r) {
 					if strings.HasPrefix(strings.ToLower(name), strings.ToLower(typed)) {
 						out = append(out, name)
 					}

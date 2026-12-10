@@ -10,7 +10,7 @@ import (
 var playCmd = &cobra.Command{
 	Use:   "play [song-name]",
 	Short: "Play the mixed audio file",
-	Long: `Play the mixed FLAC file using the system's default audio player.
+	Long: `Play the mixed file (in the configured output.format) using the system's default audio player.
 Will attempt to use VLC if available, otherwise falls back to system default.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {

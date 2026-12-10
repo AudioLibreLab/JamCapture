@@ -41,6 +41,7 @@ func GroupRecordings(files map[string]time.Time) []Recording {
 		byName[name] = r
 		return r
 	}
+	mixedAt := map[*Recording]time.Time{}
 	for file, mod := range files {
 		ext := strings.ToLower(filepath.Ext(file))
 		if ext != ".mkv" && !mixedExts[ext] {
@@ -49,8 +50,9 @@ func GroupRecordings(files map[string]time.Time) []Recording {
 		r := get(strings.TrimSuffix(file, filepath.Ext(file)))
 		if ext == ".mkv" {
 			r.MKV = file
-		} else if r.Mixed == "" || ext == ".flac" {
-			r.Mixed = file
+		} else if at := mixedAt[r]; r.Mixed == "" || mod.After(at) || (mod.Equal(at) && file < r.Mixed) {
+			// A mix per format used so far: the newest one
+			r.Mixed, mixedAt[r] = file, mod
 		}
 		if mod.After(r.ModTime) {
 			r.ModTime = mod

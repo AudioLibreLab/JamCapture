@@ -548,7 +548,8 @@ func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile s
 		args = append(args, fmt.Sprintf("-metadata:s:a:%d", i), "title="+channel.Name)
 	}
 
-	args = append(args, "-c:a", r.cfg.Output.Format, "-y", outputFile)
+	// Always lossless: output.format is the format of the mix
+	args = append(args, "-c:a", "flac", "-y", outputFile)
 	return args, levelsDir
 }
 

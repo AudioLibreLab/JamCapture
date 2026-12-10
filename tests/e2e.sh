@@ -225,8 +225,9 @@ play plain
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 tracks=$(ffprobe -v error -show_entries stream_tags=title -of csv=p=0 "$OUT/plain.mkv" 2>/dev/null | paste -sd, || true)
 # The mix must be audible, not only there: highest level in dB, above -60
+# (a silent mix can read "-inf", which bc takes for 0)
 level=$(ffmpeg -hide_banner -nostats -i "$OUT/plain.flac" -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(.*\) dB/\1/p' || true)
-if [ "$tracks" = "guitar,backingtrack" ] && [ -n "$level" ] && [ "$(echo "$level > -60" | bc)" = 1 ]; then
+if [ "$tracks" = "guitar,backingtrack" ] && [[ "$level" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] && [ "$(echo "$level > -60" | bc)" = 1 ]; then
     echo "✅ plain recording: tracks [$tracks], mixed (peak $level dB)"
 else
     fail "plain recording: tracks [$tracks], peak of the mix: ${level:-no mixed file} dB"
