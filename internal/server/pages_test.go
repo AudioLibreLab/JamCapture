@@ -348,9 +348,10 @@ func TestStyleSwitch(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
-		"style-default", // classic: no data-style
-		"style-cycles",  // classic -> jazzy -> funky -> classic, remembered
-		"style-saved",   // a saved style applies at load
+		"style-default",    // classic: no data-style
+		"style-cycles",     // classic -> jazzy -> funky -> classic, remembered
+		"style-saved",      // a saved style applies at load
+		"style-no-storage", // blocked localStorage: the switch still works
 	} {
 		out, err := exec.Command(node, "testdata/theme_harness.js", "../../web/static/theme.js", scenario).CombinedOutput()
 		if err != nil {
@@ -362,32 +363,78 @@ func TestStyleSwitch(t *testing.T) {
 	}
 }
 
-// Each style sets its colours in light and dark, and leaves red (REC) and
-// green (sound) alone.
+// Each style sets all its colours in light, dark and auto, and leaves the
+// signal colours alone: red (REC), green (sound) and the blue of a found input.
 func TestStylesInStylesheet(t *testing.T) {
 	data, err := os.ReadFile("../../web/static/jc.css")
 	if err != nil {
 		t.Fatal(err)
 	}
 	css := string(data)
+	block := func(pattern string) string {
+		t.Helper()
+		m := regexp.MustCompile(pattern + ` \{([^}]*)\}`).FindStringSubmatch(css)
+		if m == nil {
+			t.Errorf("jc.css lacks %s", pattern)
+			return ""
+		}
+		return strings.Join(strings.Fields(m[1]), " ")
+	}
 	for _, style := range []string{"jazzy", "funky"} {
-		light := `:root[data-style="` + style + `"] {`
-		dark := `:root[data-style="` + style + `"][data-theme="dark"]`
-		auto := `:root[data-style="` + style + `"]:not([data-theme])`
-		for _, sel := range []string{light, dark, auto} {
-			i := strings.Index(css, sel)
-			if i < 0 {
-				t.Errorf("jc.css lacks %s", sel)
-				continue
+		root := `:root\[data-style="` + style + `"\]`
+		light := block(root)
+		dark := block(root + `\[data-theme="dark"\]`)
+		// Auto is dark only when the system is.
+		auto := block(`@media \(prefers-color-scheme: dark\) \{\s*` + root + `:not\(\[data-theme\]\)`)
+		if auto != dark {
+			t.Errorf("%s: auto on a dark system differs from dark:\n%s\n%s", style, auto, dark)
+		}
+		for name, b := range map[string]string{"light": light, "dark": dark} {
+			for _, token := range []string{"--bg", "--card", "--line", "--text", "--muted", "--faint", "--blue", "--on-accent"} {
+				if !strings.Contains(b, token+": ") {
+					t.Errorf("%s %s does not set %s", style, name, token)
+				}
 			}
-			block := css[i : i+strings.Index(css[i:], "}")]
-			if strings.Contains(block, "--red") || strings.Contains(block, "--green") {
-				t.Errorf("%s changes --red or --green", sel)
+			for _, token := range []string{"--red", "--green", "--found"} {
+				if strings.Contains(b, token+":") {
+					t.Errorf("%s %s changes %s", style, name, token)
+				}
 			}
 		}
 	}
-	if !strings.Contains(css, "font-family: var(--font)") && !strings.Contains(css, "var(--font)") {
+	if !strings.Contains(block(`\nbody`), "var(--font)") {
 		t.Error("body font is not a token (--font)")
+	}
+}
+
+// The lights mean the same in every style: the help says blue and green, so
+// neither follows the accent, and their size does not depend on the font.
+func TestSignalLightsSameInEveryStyle(t *testing.T) {
+	data, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(data)
+	for _, want := range []string{
+		`--found: #007aff;`,
+		`\.light\.found::before \{ background: var\(--found\); \}`,
+		`\.light\.on::before \{ background: var\(--green\); \}`,
+		`\.light::before \{ content: ""; [^}]*width: \d+px; height: \d+px; border-radius: 50%;`,
+	} {
+		if !regexp.MustCompile(want).MatchString(css) {
+			t.Errorf("jc.css lacks %s", want)
+		}
+	}
+}
+
+// On a phone the app name takes its own row, or the switches leave the screen.
+func TestNavWrapsOnPhone(t *testing.T) {
+	data, err := os.ReadFile("../../web/static/jc.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?s)@media \(max-width: 460px\) \{.*?\.nav \{ flex-wrap: wrap;.*?\.nav \.brand \{ flex-basis: 100%; \}`).Match(data) {
+		t.Error("the nav does not wrap below 460px")
 	}
 }
 

@@ -33,7 +33,16 @@ const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k
 function fail(msg) { console.log(msg); process.exit(0); }
 
 if (scenario === 'style-saved') store['jamcapture-style'] = 'jazzy';
-vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), { document, localStorage, console });
+const page = { document, localStorage, console };
+if (scenario === 'style-no-storage') {
+    // Blocked site data: reading localStorage itself throws.
+    Object.defineProperty(page, 'localStorage', { get() { throw new Error('SecurityError'); } });
+}
+try {
+    vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), page);
+} catch (e) {
+    fail('theme.js threw: ' + e.message);
+}
 
 const styleButton = buttons.find(b => b.className === 'style-toggle');
 if (!styleButton) fail('no style switch in the nav');
@@ -66,6 +75,10 @@ if (scenario === 'style-default') {
     if (attrs['data-style'] !== undefined || store['jamcapture-style'] !== 'classic') fail('third click should come back to classic');
 } else if (scenario === 'style-saved') {
     if (attrs['data-style'] !== 'jazzy') fail('saved style not applied: ' + attrs['data-style']);
+} else if (scenario === 'style-no-storage') {
+    checkButton('Classic');
+    try { styleButton.click(); } catch (e) { fail('click threw: ' + e.message); }
+    if (attrs['data-style'] !== 'jazzy') fail('the switch should work without storage: ' + attrs['data-style']);
 } else {
     fail('unknown scenario ' + scenario);
 }

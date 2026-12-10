@@ -4,7 +4,7 @@
 :root {
     --bg: #fafafa; --card: #fff; --line: #e5e5ea; --text: #1d1d1f; --muted: #6e6e73; --faint: #c7c7cc;
     --red: #ff3b30; --green: #34c759; --blue: #007aff; --orange: #ff9500;
-    --on-accent: #fff;
+    --on-accent: #fff; --found: #007aff;
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
 }
 :root[data-theme="dark"] {
@@ -17,7 +17,8 @@
 }
 /* Music styles (issue #16), picked with the style switch (theme.js). Each one
    sets the page colours, the accent (links, play, primary buttons) and the
-   font, in light and dark. Red (REC) and green (sound) never change. */
+   font, in light and dark. Red (REC), green (sound) and the blue of a found
+   input (--found) never change. */
 :root[data-style="jazzy"] {
     --bg: #f5efe3; --card: #fffaf0; --line: #e6dcc8; --text: #2b2118; --muted: #7a6a55; --faint: #cdbfa6;
     --blue: #9a6b1f; --on-accent: #ffffff;
@@ -97,9 +98,10 @@ a { color: var(--blue); }
 
 /* Signal lights */
 .lights { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; align-items: center; }
-.light::before { content: "●"; margin-right: 5px; color: var(--faint); }
-.light.found::before { color: var(--blue); }
-.light.on::before { color: var(--green); }
+.light::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+                 margin-right: 6px; background: var(--faint); }
+.light.found::before { background: var(--found); }
+.light.on::before { background: var(--green); }
 
 /* Sections: a group of rows */
 .group { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
