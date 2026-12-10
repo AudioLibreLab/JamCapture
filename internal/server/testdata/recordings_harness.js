@@ -13,7 +13,7 @@ const elements = {};
 function makeEl(id, tag) {
     const classes = new Set();
     const listeners = {};
-    return {
+    const el = {
         id, tagName: tag || 'DIV', dataset: {}, textContent: '', innerHTML: '', value: '', style: {},
         classList: {
             add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
@@ -23,8 +23,9 @@ function makeEl(id, tag) {
         addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
         fire: (n, e) => (listeners[n] || []).forEach(f => f(e)),
         querySelectorAll: () => [],
-        focus() {}, blur() {},
+        focus() { document.activeElement = el; }, blur() {}, select() {}, setSelectionRange() {}, closest: () => null,
     };
+    return el;
 }
 const document = {
     hidden: false,
@@ -69,6 +70,17 @@ function fetch(url, options) {
         posts.push(name);
         recordings = recordings.filter(r => r.name !== name);
         body = { success: true, files: [`/music/out/.trash/${name}.flac`] };
+    } else if (url === '/api/recordings/rename') {
+        const req = JSON.parse(options.body);
+        posts.push('rename ' + req.name + ' -> ' + req.new_name);
+        if (!recordings.some(r => r.name === req.name)) {
+            body = { success: false, error: 'no recording named ' + req.name };
+        } else if (recordings.some(r => r.name === req.new_name)) {
+            body = { success: false, error: 'name already used' };
+        } else {
+            recordings = recordings.map(r => (r.name === req.name ? song(req.new_name, 20) : r));
+            body = { success: true, name: req.new_name };
+        }
     } else if (url.startsWith('/api/mix/analyze/')) {
         posts.push('analyze ' + decodeURIComponent(url.slice('/api/mix/analyze/'.length)));
         body = { success: true, analysis: { filename: 'Blues.mkv', track_count: 2, tracks: [
@@ -103,6 +115,10 @@ function fetch(url, options) {
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 }
 
+// The progress line (progress.js): the row it is shown under.
+let progressRow = null;
+const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: () => row });
+
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     decodeURIComponent,
@@ -110,6 +126,7 @@ const context = {
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
     localStorage: { getItem: () => null, setItem: () => {} },
     Audio: function () { return makeEl('probe', 'AUDIO'); },
+    JCProgress: () => ({ show: row => { progressRow = row; } }),
     location: { hash: scenario === 'manage-link-scrolls' ? '#backing' : '' },
 };
 context.window = context;
@@ -125,7 +142,7 @@ function fail(msg) { console.log(msg); process.exit(0); }
 const list = () => document.getElementById('list').innerHTML;
 
 (async () => {
-    if (scenario === 'list-newest-first') {
+    if (scenario === 'list-newest-first' || scenario === 'rename-songs-only') {
         recordings = [song('New', 30, { takes: [song('New-take01', 29), song('New-take02', 30)] }), song('Old', 1)];
     } else if (scenario === 'remix-needs-mkv') {
         recordings = [song('Blues', 20), song('Old', 1, { mkv: '' })];
@@ -199,11 +216,77 @@ const list = () => document.getElementById('list').innerHTML;
         const want = 'render {"filename":"Blues.mkv","track_volumes":{"guitar":1.6,"backingtrack":1},"global_volume":1.5}';
         if (!posts.includes(want)) fail('render posted ' + posts.filter(p => p.startsWith('render')) + ', want ' + want);
         if (!player.src.includes('/api/mix/stream/Blues.flac') || player.paused) fail('new mix not playing: ' + player.src);
+        clickOn('play', 'Blues.flac');
+        if (!player.paused) fail('the song\'s button does not pause its new mix: ' + player.src);
     } else if (scenario === 'remix-needs-mkv') {
         if (!list().includes('data-remix="Blues.mkv"')) fail('no remix for a song with its MKV');
         if (/data-remix="(Old[^"]*)?"/.test(list())) fail('remix offered for Old, which has no MKV');
     } else if (scenario === 'manage-link-scrolls') {
         if (scrolledTo !== 'backing') fail('Backing tracks not scrolled into view after loading: ' + scrolledTo);
+    } else if (scenario === 'rename-song') {
+        if (!/<a [^>]*data-rename="Blues"[^>]*>Blues<\/a>/.test(list())) fail('the name itself is not clickable: ' + list());
+        clickOn('play', 'Blues.flac');
+        clickOn('rename', 'Blues');
+        await flush();
+        if (!/<input[^>]*id="rename-input"[^>]*value="Blues"/.test(list())) fail('no field holding the name: ' + list());
+        const input = document.getElementById('rename-input');
+        input.value = 'Old';
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        await flush();
+        if (!document.getElementById('note').textContent.includes('already used')) fail('refusal not shown');
+        if (!list().includes('rename-input') || input.value !== 'Old') fail('field closed or typed name lost after a refusal: ' + list());
+        input.value = ' Slow Blues ';
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} }); // again, before the answer
+        await flush();
+        if (posts.filter(p => p === 'rename Blues -> Slow Blues').length !== 1) fail('rename posted ' + posts);
+        if (list().includes('rename-input') || !list().includes('>Slow Blues<')) fail('list not refreshed: ' + list());
+        if (!player.paused || player.src) fail('player still on the old file name: ' + player.src);
+    } else if (scenario === 'progress-line') {
+        document.querySelectorAll = sel => (sel === '[data-play]'
+            ? [playButton({ play: 'Old.flac' }, 'Old row'), playButton({ play: 'Blues.flac' }, 'Blues row')] : []);
+        clickOn('play', 'Blues.flac');
+        if (progressRow !== 'Blues row') fail('line under ' + progressRow);
+        player.pause();
+        player.fire('pause');
+        if (progressRow !== 'Blues row') fail('line lost on pause');
+        clickOn('delete', 'Blues');
+        await flush();
+        if (progressRow !== null) fail('line still there after the delete: ' + progressRow);
+    } else if (scenario === 'rename-after-remix' || scenario === 'delete-after-remix') {
+        // The new mix plays from its own address, it is still the song's.
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        clickOn('render', '1');
+        await flush();
+        if (player.paused) fail('new mix not playing');
+        if (scenario === 'delete-after-remix') {
+            clickOn('delete', 'Blues');
+        } else {
+            clickOn('rename', 'Blues');
+            const input = document.getElementById('rename-input');
+            input.value = 'Slow';
+            document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        }
+        await flush();
+        if (!player.paused || player.src) fail('player still on the old mix: ' + player.src);
+    } else if (scenario === 'rename-keeps-focus') {
+        // The list is drawn again (another song was deleted): keep typing.
+        clickOn('rename', 'Blues');
+        const el = document.getElementById('list');
+        let drawn = el.innerHTML;
+        Object.defineProperty(el, 'innerHTML', { get: () => drawn, set: v => { drawn = v; document.activeElement = null; } });
+        clickOn('delete', 'Old');
+        await flush();
+        if (list().includes('>Old<')) fail('list not drawn again');
+        if (!document.activeElement || document.activeElement.id !== 'rename-input') fail('field without focus');
+    } else if (scenario === 'rename-cancel') {
+        clickOn('rename', 'Blues');
+        document.on_keydown({ key: 'Escape', target: document.getElementById('rename-input'), preventDefault() {} });
+        await flush();
+        if (list().includes('rename-input') || posts.length) fail('Escape did not cancel: ' + posts);
+    } else if (scenario === 'rename-songs-only') {
+        if (!list().includes('data-rename="New"') || list().includes('data-rename="New-take01"')) fail('want rename on songs, not on takes: ' + list());
     } else if (scenario === 'delete-stops-player') {
         clickOn('play', 'Blues.flac');
         await flush();

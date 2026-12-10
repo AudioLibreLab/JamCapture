@@ -11,6 +11,7 @@
 
     const $ = id => document.getElementById(id);
     const player = $('player');
+    const progress = window.JCProgress(player);
 
     let status = 'STANDBY';
     let session = null;
@@ -22,7 +23,7 @@
     let sourceNames = {};       // backing app id -> display name
     let backingTracks = [];
     let selectedTrack = null;
-    let playingFile = null;     // file played by the inline player
+    let playingUrl = null;      // what the inline player plays (two files can share a name)
     let lastError = '';
     let durationProbes = [];  // metadata loads of the latest takes
     let sourceStatus = {};      // channel -> available/unavailable (GET /sources)
@@ -100,7 +101,7 @@
         render();
     }
 
-    // The server dates the default name (Jam -> Jam_20261209_195837) to keep
+    // The server dates every take (Jam -> Jam_20261209_195837) to keep
     // files apart; the song field shows it without the date.
     function songLabel(name) {
         return (name || '').replace(/_\d{8}_\d{6}$/, '');
@@ -307,6 +308,25 @@
         }
     }
 
+    // Saves the typed name, suggested again after STOP and after a restart.
+    // Emptied, the field goes back to the default name.
+    async function saveSongName() {
+        const name = $('song').value.trim();
+        if (name && songNameError(name)) {
+            return; // REC tells what is wrong
+        }
+        const data = await postForm('/api/song-name', { name });
+        if (data.song_name) {
+            suggestedSong = data.song_name;
+        }
+        if (!name && !$('song').value.trim()) {
+            songEdited = false;
+        }
+        if (!data.success) {
+            throw new Error(data.error || 'Could not save the song name');
+        }
+    }
+
     async function startReady() {
         lastError = '';
         const song = $('song');
@@ -328,6 +348,7 @@
         const autoTakes = isOn($('auto-takes'));
         const data = await postForm('/ready', {
             song: name,
+            dated: 'true',
             auto_takes: autoTakes ? 'true' : 'false',
             keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
         });
@@ -373,7 +394,7 @@
             .replace(/\.[^.]+$/, '')
             .replace(/[^A-Za-z0-9 _-]/g, '_')
             .slice(0, 100);
-        loadTrack(selectedTrack.stream_url, selectedTrack.name);
+        loadTrack(selectedTrack.stream_url);
         backingRun = { volume: player.volume, timer: null, active: false, armed: false, songName };
         player.volume = 0;
         player.currentTime = 0;
@@ -421,28 +442,34 @@
 
     // ===== inline player =====
 
-    function loadTrack(url, file) {
-        if (playingFile !== file) {
+    function loadTrack(url) {
+        if (playingUrl !== url) {
             player.src = url;
-            playingFile = file;
+            playingUrl = url;
         }
     }
 
-    function togglePlay(url, file) {
-        if (playingFile === file && !player.paused) {
+    function togglePlay(url) {
+        if (playingUrl === url && !player.paused) {
             player.pause();
         } else {
-            loadTrack(url, file);
+            loadTrack(url);
             player.play().catch(e => showError('Could not play: ' + e.message));
         }
     }
 
     function renderPlayButtons() {
+        let row = null;
         document.querySelectorAll('[data-file]').forEach(btn => {
-            const playing = btn.dataset.file === playingFile && !player.paused;
+            const current = btn.dataset.url === playingUrl;
+            if (current) {
+                row = btn.closest('.row');
+            }
+            const playing = current && !player.paused;
             btn.textContent = playing ? '❚❚' : '▶';
             btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
         });
+        progress.show(row);
     }
 
     // ===== backing track section =====
@@ -470,6 +497,7 @@
         play.classList.toggle('hidden', !selectedTrack);
         if (selectedTrack) {
             play.dataset.file = selectedTrack.name;
+            play.dataset.url = selectedTrack.stream_url;
         }
         $('backing-list').innerHTML = backingTracks.length
             ? backingTracks.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
@@ -562,38 +590,122 @@
 
     // ===== latest takes =====
 
+    let latestFiles = [];
+    let renaming = null; // { name, song, value } while a latest take is being renamed
+
+    // The song of a take: "Blues" for "Blues-take02".
+    function songOf(name) {
+        return name.replace(/-take\d{2}$/, '');
+    }
+
     async function loadLatest() {
-        const list = $('latest-list');
         try {
             const response = await fetch('/api/latest-recording', { cache: 'no-store' });
             const data = await response.json();
-            const files = data.success ? (data.files && data.files.length ? data.files : [{ file_name: data.file_name }]) : [];
-            if (!files.length) {
-                list.innerHTML = '<div class="row sub">No recording yet</div>';
-                return;
-            }
-            list.innerHTML = files.map(f => {
-                const url = '/api/recording/' + encodeURIComponent(f.file_name);
-                return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(f.file_name)}" ` +
-                    `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ${escapeHtml(f.file_name.replace(/\.[^.]+$/, ''))}</span>` +
-                    `<span class="v" data-duration="${escapeHtml(url)}"></span></div>`;
-            }).join('');
-            // Keep the probes referenced until they answer, or the browser may drop them.
-            durationProbes = [];
-            list.querySelectorAll('[data-duration]').forEach(el => {
-                const probe = new Audio();
-                durationProbes.push(probe);
-                probe.preload = 'metadata';
-                probe.addEventListener('loadedmetadata', () => {
-                    if (isFinite(probe.duration)) {
-                        el.textContent = formatTime(probe.duration);
-                    }
-                });
-                probe.src = el.dataset.duration;
-            });
-            renderPlayButtons();
+            latestFiles = !data.success ? []
+                : (data.files && data.files.length ? data.files : [{ file_name: data.file_name }]).map(f => f.file_name);
         } catch (e) {
+            latestFiles = [];
+        }
+        // Drawn once the rename is over: the field would lose the focus, and
+        // the next Space would start a recording.
+        if (!renaming) {
+            renderLatest();
+        }
+    }
+
+    function renderLatest() {
+        const list = $('latest-list');
+        if (!latestFiles.length) {
             list.innerHTML = '<div class="row sub">No recording yet</div>';
+            return;
+        }
+        list.innerHTML = latestFiles.map(file => {
+            const url = '/api/recording/' + encodeURIComponent(file);
+            const name = file.replace(/\.[^.]+$/, '');
+            if (renaming && renaming.name === name) {
+                return '<div class="row sub"><input class="field rename" id="rename-input" maxlength="100" autocomplete="off" ' +
+                    `spellcheck="false" aria-label="New song name" value="${escapeHtml(renaming.value)}">` +
+                    '<span class="acts"><a data-rename-save="1">save</a><a data-rename-cancel="1">cancel</a></span></div>';
+            }
+            return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(file)}" ` +
+                `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ` +
+                `<a class="name" data-rename="${escapeHtml(name)}" title="Rename the song and its takes">${escapeHtml(name)}</a></span>` +
+                `<span class="v" data-duration="${escapeHtml(url)}"></span></div>`;
+        }).join('');
+        // Keep the probes referenced until they answer, or the browser may drop them.
+        durationProbes = [];
+        list.querySelectorAll('[data-duration]').forEach(el => {
+            const probe = new Audio();
+            durationProbes.push(probe);
+            probe.preload = 'metadata';
+            probe.addEventListener('loadedmetadata', () => {
+                if (isFinite(probe.duration)) {
+                    el.textContent = formatTime(probe.duration);
+                }
+            });
+            probe.src = el.dataset.duration;
+        });
+        renderPlayButtons();
+    }
+
+    // The field holds the song's name: its takes are renamed with it.
+    function openRename(name) {
+        renaming = { name, song: songOf(name), value: songOf(name) };
+        renderLatest();
+        const input = $('rename-input');
+        input.focus();
+        input.select();
+    }
+
+    function closeRename() {
+        renaming = null;
+        renderLatest();
+    }
+
+    async function saveRename() {
+        if (renaming.saving) {
+            return; // Enter pressed twice
+        }
+        const { song } = renaming;
+        const newName = $('rename-input').value.trim();
+        if (newName === song) {
+            closeRename();
+            return;
+        }
+        renaming.saving = true;
+        try {
+            await postRename(song, newName);
+        } catch (e) {
+            if (renaming) { // not cancelled meanwhile
+                renaming.saving = false;
+                $('rename-input').focus(); // the field stays open
+            }
+            throw e;
+        }
+        showError('');
+        // The player works on the old file name.
+        if (playingUrl && playingUrl.startsWith('/api/recording/')) {
+            const file = decodeURIComponent(playingUrl.slice('/api/recording/'.length));
+            if (songOf(file.replace(/\.[^.]+$/, '')) === song) {
+                player.pause();
+                player.removeAttribute('src');
+                playingUrl = null;
+            }
+        }
+        renaming = null;
+        await loadLatest();
+    }
+
+    async function postRename(song, newName) {
+        const response = await fetch('/api/recordings/rename', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: song, new_name: newName }),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            throw new Error(data.error || 'Could not rename ' + song);
         }
     }
 
@@ -679,11 +791,17 @@
             selectBackingTrack(target.closest('[data-select]').dataset.select);
         } else if (target.closest('#backing-play')) {
             if (selectedTrack) {
-                togglePlay(selectedTrack.stream_url, selectedTrack.name);
+                togglePlay(selectedTrack.stream_url);
             }
+        } else if (target.closest('[data-rename]')) {
+            openRename(target.closest('[data-rename]').dataset.rename);
+        } else if (target.closest('[data-rename-save]')) {
+            saveRename().catch(e => showError(e.message));
+        } else if (target.closest('[data-rename-cancel]')) {
+            closeRename();
         } else if (target.closest('[data-url]')) {
             const btn = target.closest('[data-url]');
-            togglePlay(btn.dataset.url, btn.dataset.file);
+            togglePlay(btn.dataset.url);
         } else if (target.closest('#auto-takes') || target.closest('#keep-full')) {
             const sw = target.closest('.switch');
             setSwitch(sw, !isOn(sw));
@@ -700,6 +818,15 @@
     }
 
     function onKey(event) {
+        if (renaming && event.target && event.target.id === 'rename-input') {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                saveRename().catch(e => showError(e.message));
+            } else if (event.key === 'Escape') {
+                closeRename();
+            }
+            return; // typing: Space must not start a recording
+        }
         if (event.key === 'Escape') {
             closeHelp(null);
             return;
@@ -708,7 +835,7 @@
             return;
         }
         const el = document.activeElement;
-        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        if (el && ((el.tagName === 'INPUT' && el.type !== 'range') || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
             return; // typing the song name
         }
         event.preventDefault();
@@ -723,6 +850,9 @@
         $('song').addEventListener('input', () => {
             songEdited = true;
             lastError = '';
+        });
+        $('song').addEventListener('change', () => {
+            saveSongName().catch(e => showError(e.message));
         });
         $('song').addEventListener('keydown', e => {
             if (e.key === 'Enter') {

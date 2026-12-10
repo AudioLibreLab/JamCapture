@@ -52,6 +52,9 @@ type Service interface {
 	SplitTakes(songName string, keepFull bool) ([]string, error)
 	GetRecordingStatus() (RecordingStatus, *RecordingSession)
 	CurrentSongName() string
+	// SuggestedSongName is the name for the next take, saved by SetSongName.
+	SuggestedSongName() string
+	SetSongName(name string) error
 
 	// Mixing operations
 	Mix(songName string) error
@@ -88,6 +91,7 @@ type Service interface {
 	ListMKVFiles() ([]MKVFileInfo, error)
 	ListRecordings() ([]Recording, error)
 	TrashRecording(name string) ([]string, error)
+	RenameRecording(name, newName string) error
 	TrashBackingtrack(name string) (string, error)
 	AnalyzeMKVFile(filename string) (*MKVAnalysis, error)
 	MixWithTrackVolumes(filename string, trackVolumes map[string]float64) error
@@ -210,6 +214,12 @@ type JamCaptureService struct {
 	currentSong string
 	// stoppingSong is the song StopSession is stopping and splitting.
 	stoppingSong string
+	// savedSong is the name the musician typed last ("" for none).
+	savedSong string
+	// saveSongMu serializes SetSongName; taken before songMu.
+	saveSongMu sync.Mutex
+	// mixes counts the mixes running, per song.
+	mixes map[string]int
 }
 
 // New creates a new JamCapture service instance
@@ -223,6 +233,7 @@ func New(cfg *config.Config, configFile string, logWriter io.Writer) Service {
 		configFile: configFile,
 		recorder:   audio.NewRecorder(cfg, logWriter),
 		logWriter:  logWriter,
+		savedSong:  loadSongName(configFile),
 	}
 }
 
@@ -300,13 +311,16 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 		return "", err
 	}
 
+	// The session has the name of its files, or they are not recognised as in use.
+	songName = util.CleanFileName(songName)
 	if songName == defaultSongName {
 		songName += "_" + time.Now().Format("20060102_150405")
 	}
-	effectiveName := s.uniqueSongName(songName)
 
+	// The name is chosen under the lock: a rename could take it meanwhile.
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	effectiveName := s.uniqueSongName(songName)
 	if err := s.getRecorder().StartReady(effectiveName); err != nil {
 		slog.Error("Service.StartReady failed", "error", err)
 		s.setLastError(fmt.Sprintf("Failed to start recording: %v", err))
@@ -481,6 +495,7 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 
 // Mix mixes recorded tracks using configuration defaults
 func (s *JamCaptureService) Mix(songName string) error {
+	defer s.mixing(songName)()
 	mixer := mix.New(s.GetConfig())
 	if err := mixer.Mix(songName); err != nil {
 		return err
@@ -498,6 +513,7 @@ func (s *JamCaptureService) Mix(songName string) error {
 
 // MixWithOptions mixes recorded tracks with custom options
 func (s *JamCaptureService) MixWithOptions(songName string, guitarVolume, backingVolume float64, delay int) error {
+	defer s.mixing(songName)()
 	mixer := mix.New(s.GetConfig())
 	if err := mixer.MixWithOptions(songName, guitarVolume, backingVolume, delay); err != nil {
 		return err
@@ -1078,6 +1094,7 @@ func (s *JamCaptureService) AnalyzeMKVFile(filename string) (*MKVAnalysis, error
 func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes map[string]float64) error {
 	// Remove .mkv extension to get the song name
 	songName := strings.TrimSuffix(filename, ".mkv")
+	defer s.mixing(songName)()
 
 	// Create mixer with current config
 	mixer := mix.New(s.GetConfig())
@@ -1106,6 +1123,7 @@ func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes ma
 func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackVolumes map[string]float64, globalVolume float64) error {
 	// Remove .mkv extension to get the song name
 	songName := strings.TrimSuffix(filename, ".mkv")
+	defer s.mixing(songName)()
 
 	// Create mixer with current config
 	mixer := mix.New(s.GetConfig())

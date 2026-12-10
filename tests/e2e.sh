@@ -236,6 +236,17 @@ if curl -s --max-time 10 "localhost:$PORT/api/recordings" | grep -q '"name":"pla
 else
     fail "/api/recordings does not list plain"
 fi
+# Rename moves the mix and the MKV together, spaces in the name included; the
+# renamed song can be mixed again. Renamed back for the delete below
+rename() { curl -s --max-time 10 -X POST -d "{\"name\":\"$1\",\"new_name\":\"$2\"}" "localhost:$PORT/api/recordings/rename"; }
+remix() { rm -f "$OUT/$1.flac"; curl -s --max-time 60 -X POST -d "{\"filename\":\"$1.mkv\",\"track_volumes\":{\"guitar\":1},\"global_volume\":1}" "localhost:$PORT/api/mix/render"; }
+if rename plain "Blues in A" | grep -q '"success":true' && [ -f "$OUT/Blues in A.mkv" ] && [ -f "$OUT/Blues in A.flac" ] &&
+    [ ! -e "$OUT/plain.mkv" ] && remix "Blues in A" | grep -q '"success":true' && [ -s "$OUT/Blues in A.flac" ] &&
+    rename "Blues in A" plain | grep -q '"success":true'; then
+    echo "✅ rename moved the mix and the MKV, the renamed song is mixed again"
+else
+    fail "rename: files are $(ls "$OUT" | paste -sd,)"
+fi
 curl -s --max-time 10 -X POST -d '{"name":"plain"}' "localhost:$PORT/api/recordings/delete" > /dev/null
 if [ -f "$OUT/.trash/plain.mkv" ] && [ -f "$OUT/.trash/plain.flac" ] && [ ! -e "$OUT/plain.mkv" ]; then
     echo "✅ delete moved plain to .trash"

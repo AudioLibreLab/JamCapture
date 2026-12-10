@@ -61,7 +61,14 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"remix-opens-panel",       // one slider per MKV track
 		"remix-render",            // render posts the volumes, the new mix plays
 		"remix-needs-mkv",         // no remix without the MKV
-		"manage-link-scrolls",     // "manage ›" on the Record page lands on Backing tracks
+		"rename-song",             // in place; a refusal keeps the field open
+		"progress-line",           // under the song that plays, kept on pause
+		"rename-cancel",           // Escape
+		"rename-after-remix",      // the new mix stops too
+		"delete-after-remix",
+		"rename-keeps-focus",  // when the list is drawn again
+		"rename-songs-only",   // takes follow their song
+		"manage-link-scrolls", // "manage ›" on the Record page lands on Backing tracks
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {
@@ -215,6 +222,11 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"hung-status-recovers", // a /status that never answers does not stop polling
 		"rec-refresh-not-lost", // the refresh asked by REC is not dropped
 		"latest-after-stop",    // latest takes show the mix written by STOP
+		"song-name-saved",      // the typed name is saved and comes back after STOP
+		"progress-line",        // under what plays, even with two files of the same name
+		"rename-latest",        // click a latest take's name to rename its song
+		"rename-during-stop",   // the refresh after the mix keeps the field
+		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()
 		if err != nil {
@@ -496,4 +508,33 @@ func contrast(t *testing.T, a, b string) float64 {
 	}
 	la, lb := luminance(a), luminance(b)
 	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
+}
+
+// The line under the song being played: time, total, and seeking.
+func TestProgressLine(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	out, err := exec.Command(node, "testdata/progress_harness.js", "../../web/static/progress.js").CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "ok" {
+		t.Error(got)
+	}
+	w := httptest.NewRecorder()
+	newTestServer(t).handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/progress.js", nil))
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Errorf("GET /static/progress.js = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, page := range []string{"index.html", "recordings.html"} {
+		data, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `src="/static/progress.js"`) {
+			t.Errorf("%s does not load progress.js", page)
+		}
+	}
 }

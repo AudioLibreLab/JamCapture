@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -245,5 +246,23 @@ func TestLatestRecordingSkipsTrash(t *testing.T) {
 
 	if got := strings.Join(latestFiles(t, s), ","); got != "solo.flac" {
 		t.Fatalf("files = %s, want solo.flac", got)
+	}
+}
+
+// The web page asks for the date; other callers keep the exact name.
+func TestReadyDatesTheNameOnRequest(t *testing.T) {
+	f := &takesFakeService{}
+	srv := newTakesServer(f)
+	for form, want := range map[string]string{
+		"song=cours251":            `^cours251$`,
+		"song=cours251&dated=true": `^cours251_\d{8}_\d{6}$`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/ready", strings.NewReader(form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		srv.handleStartReady(w, req)
+		if w.Code != http.StatusOK || !regexp.MustCompile(want).MatchString(f.CurrentSongName()) {
+			t.Errorf("%s: %d, recorded as %q, want %s", form, w.Code, f.CurrentSongName(), want)
+		}
 	}
 }

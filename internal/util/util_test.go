@@ -9,7 +9,7 @@ func TestCleanFileName(t *testing.T) {
 		want string
 	}{
 		{"simple", "MySong", "MySong"},
-		{"spaces become underscores", "My Song Name", "My_Song_Name"},
+		{"keeps spaces", "My Song Name", "My Song Name"},
 		{"strips special characters", "My/Song:Name!", "MySongName"},
 		{"trims surrounding whitespace", "  Song  ", "Song"},
 		{"keeps hyphens and underscores", "My-Song_Name", "My-Song_Name"},

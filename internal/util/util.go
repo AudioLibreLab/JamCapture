@@ -7,7 +7,7 @@ import (
 )
 
 // CleanFileName sanitizes a filename for use on disk.
-// Allows: letters, numbers, spaces, hyphens, underscores. Spaces become underscores.
+// Allows: letters, numbers, spaces (not around the name), hyphens, underscores.
 func CleanFileName(name string) string {
 	var result strings.Builder
 	for _, r := range name {
@@ -15,7 +15,7 @@ func CleanFileName(name string) string {
 			result.WriteRune(r)
 		}
 	}
-	return strings.ReplaceAll(strings.TrimSpace(result.String()), " ", "_")
+	return strings.TrimSpace(result.String())
 }
 
 // FormatBytes formats a byte count in human readable form (e.g. "1.5 MB").
