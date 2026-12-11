@@ -29,18 +29,32 @@ func levelFile(dir string, i int) string {
 
 // meterFilters splits each mapped channel stream into a recorded copy
 // ([rec<i>]) and a metering branch measuring its RMS level every 100 ms into
-// levelFile(dir, i). recLabels replace mapLabels in the -map arguments.
-func meterFilters(mapLabels []string, dir string, sampleRate int) (parts []string, recLabels []string) {
+// levelFile(dir, i). recLabels replace mapLabels in the -map arguments;
+// meterLabels go to a discarded output (nullOutput).
+func meterFilters(mapLabels []string, dir string, sampleRate int) (parts, recLabels, meterLabels []string) {
 	for i, label := range mapLabels {
 		rec := fmt.Sprintf("[rec%d]", i)
 		meter := fmt.Sprintf("[meter%d]", i)
+		level := fmt.Sprintf("[level%d]", i)
 		parts = append(parts,
 			fmt.Sprintf("%sasplit=2%s%s", label, rec, meter),
-			fmt.Sprintf("%sasetnsamples=n=%d,astats=metadata=1:reset=1,ametadata=mode=print:key=%s:file=%s:direct=1,anullsink",
-				meter, sampleRate/10, levelKey, levelFile(dir, i)))
+			fmt.Sprintf("%sasetnsamples=n=%d,astats=metadata=1:reset=1,ametadata=mode=print:key=%s:file=%s:direct=1%s",
+				meter, sampleRate/10, levelKey, levelFile(dir, i), level))
 		recLabels = append(recLabels, rec)
+		meterLabels = append(meterLabels, level)
 	}
-	return parts, recLabels
+	return parts, recLabels, meterLabels
+}
+
+// nullOutput returns the FFmpeg arguments that run the metering branches and
+// discard their sound. They do not end in anullsink: FFmpeg 7.1 aborts when a
+// graph with one is interrupted.
+func nullOutput(meterLabels []string) []string {
+	var args []string
+	for _, label := range meterLabels {
+		args = append(args, "-map", label)
+	}
+	return append(args, "-f", "null", "-")
 }
 
 // lastLevel returns the last RMS level in the text written by ametadata
@@ -72,10 +86,7 @@ var checkGraph = func(inputs, sampleRate int, filter string, maps []string) erro
 	args := []string{"-v", "error", "-f", "lavfi",
 		"-i", fmt.Sprintf("aevalsrc=%s:d=0.2:s=%d", strings.Join(exprs, "|"), sampleRate),
 		"-filter_complex", filter}
-	for _, m := range maps {
-		args = append(args, "-map", m)
-	}
-	args = append(args, "-f", "null", "-")
+	args = append(args, nullOutput(maps)...)
 	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
