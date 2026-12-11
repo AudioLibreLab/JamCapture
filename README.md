@@ -14,11 +14,28 @@ everything from a web page, at your desk or from your phone.
 
 ## Install
 
+JamCapture runs on Linux with PipeWire, the default sound server of recent distributions.
+
+1. Install what it needs: FFmpeg and the PipeWire tools, with their JACK support.
+
+```bash
+# Ubuntu, Debian
+sudo apt install curl ffmpeg pipewire-bin pipewire-jack
+
+# Fedora
+sudo dnf install curl ffmpeg-free pipewire-utils pipewire-jack-audio-connection-kit
+
+# Arch
+sudo pacman -S curl ffmpeg pipewire pipewire-jack
+```
+
+2. Install JamCapture:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AudioLibreLab/JamCapture/main/install.sh | bash
 ```
 
-Needs Linux with PipeWire (and `pw-jack`) and FFmpeg. Other options: binaries on the
+It goes to `/usr/local/bin` and asks for your password. Other options: binaries on the
 [releases page](https://github.com/AudioLibreLab/JamCapture/releases), or `go build` from source.
 
 ## Quick start

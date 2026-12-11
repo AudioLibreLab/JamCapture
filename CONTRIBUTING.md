@@ -17,7 +17,7 @@ Open an issue describing your use case. Since this is a niche tool, explaining y
 ## Building from Source
 
 ```bash
-# Prerequisites: Go 1.21+, PipeWire, FFmpeg, pw-jack
+# Prerequisites: Go 1.23.4+, and the packages listed in the README (PipeWire, FFmpeg, pw-jack)
 git clone https://github.com/AudioLibreLab/JamCapture.git
 cd JamCapture
 go build

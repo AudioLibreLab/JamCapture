@@ -143,9 +143,6 @@ Edit `~/.config/jamcapture.yaml` to adjust volumes, delays, and add profiles.
 To find available port names:
 
 ```bash
-# Install PipeWire utilities if needed (Ubuntu/Debian)
-sudo apt-get install pipewire-utils
-
 jamcapture sources      # list detected sources (recommended)
 pw-link -io             # raw PipeWire port list
 pw-link -io | grep -i scarlett
@@ -177,8 +174,10 @@ type one (none: `Jam`). Only this line of the file changes; your comments are ke
 
 ## Requirements
 
-- **PipeWire**: Must be active and running on the system
-- **FFmpeg**: For audio recording and mixing
+The packages to install on each distribution are in the [README](../README.md#install).
+
+- **PipeWire**: Must be active and running on the system, with its tools (`pw-link`, `pw-dump`, `pw-metadata`)
+- **FFmpeg**: For audio recording and mixing (`ffmpeg` with JACK support, and `ffprobe`)
 - **PipeWire JACK support**: `pw-jack` command must be available
 - **Modern web browser**: Chrome, Firefox or Safari, on desktop or phone
 - **Audio interface**: Hardware with JACK-compatible drivers
