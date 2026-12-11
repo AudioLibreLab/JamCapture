@@ -715,7 +715,13 @@ func latestAudioFile(dir string) (string, error) {
 	var latestPriority = len(allExts)
 
 	err := filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil || info.IsDir() {
+		if walkErr != nil {
+			return nil
+		}
+		if info.IsDir() {
+			if path != dir {
+				return filepath.SkipDir // the trash, a mix being written
+			}
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(path))

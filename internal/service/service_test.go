@@ -292,3 +292,21 @@ func TestStartReadyDatesTheDefaultNameOnly(t *testing.T) {
 		t.Errorf("StartReady(Blues) = %q, %v; want Blues", song, err)
 	}
 }
+
+// A mix being written is in a hidden subdirectory: it is not the latest one yet.
+func TestLatestAudioFileIgnoresSubdirectories(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "old.flac")
+	sub := filepath.Join(dir, ".mix-123")
+	if err := os.Mkdir(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, sub, "new.flac")
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(sub, "new.flac"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := latestAudioFile(dir); err != nil || got != filepath.Join(dir, "old.flac") {
+		t.Errorf("latestAudioFile = %q, %v; want old.flac", got, err)
+	}
+}

@@ -240,3 +240,20 @@ func TestTrashRefusesSongInSession(t *testing.T) {
 		t.Errorf("TrashRecording after the session = %v, want nil", err)
 	}
 }
+
+// A song deleted during its mix would come back when the mix is saved.
+func TestTrashRefusesSongBeingMixed(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	writeFile(t, cfg.Output.Directory, "Jam-take01.mkv")
+	done := jcs.mixing("Jam-take01")
+	for _, name := range []string{"Jam", "Jam-take01"} {
+		if _, err := jcs.TrashRecording(name); !errors.Is(err, ErrSongMixing) {
+			t.Errorf("TrashRecording(%q) while mixing = %v, want ErrSongMixing", name, err)
+		}
+	}
+	done()
+	if _, err := jcs.TrashRecording("Jam"); err != nil {
+		t.Errorf("TrashRecording after the mix = %v, want nil", err)
+	}
+}

@@ -8,10 +8,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/util"
 )
+
+// tmpMixPrefix starts the name of the temporary directory of a mix.
+const tmpMixPrefix = ".mix-"
+
+// staleMixAge is the age after which the temporary directory of a mix is a
+// leftover of an interrupted one: no mix lasts that long.
+const staleMixAge = time.Hour
 
 type Mixer struct {
 	cfg *config.Config
@@ -73,67 +81,39 @@ func withOverrides(channels []config.Channel, guitarVol, backingVol float64, del
 	return out
 }
 
+// withVolumes returns a copy of channels with the volumes given by channel name.
+func withVolumes(channels []config.Channel, volumes map[string]float64) []config.Channel {
+	out := append([]config.Channel(nil), channels...)
+	for i, channel := range out {
+		if vol, exists := volumes[channel.Name]; exists {
+			out[i].Volume = vol
+		}
+	}
+	return out
+}
+
+// withChannels returns a mixer with other channels. The configuration is shared
+// with the service and the other mixes: it is copied, never modified.
+func (m *Mixer) withChannels(channels []config.Channel) *Mixer {
+	cfg := *m.cfg
+	cfg.Channels = channels
+	return New(&cfg)
+}
+
 func (m *Mixer) MixWithOptions(songName string, guitarVol, backingVol float64, delayMs int) error {
-	// Store original values
-	originalChannels := m.cfg.Channels
-
-	// Apply temporary values to channel config
-	m.cfg.Channels = withOverrides(originalChannels, guitarVol, backingVol, delayMs)
-
-	err := m.Mix(songName)
-
-	// Restore original values
-	m.cfg.Channels = originalChannels
-
-	return err
+	return m.withChannels(withOverrides(m.cfg.Channels, guitarVol, backingVol, delayMs)).Mix(songName)
 }
 
 // MixWithChannelVolumes creates a mix with custom volume levels for specific channels
 func (m *Mixer) MixWithChannelVolumes(songName string, channelVolumes map[string]float64) error {
-	// Store original values
-	originalChannels := make([]config.Channel, len(m.cfg.Channels))
-	copy(originalChannels, m.cfg.Channels)
-
-	// Apply custom volumes to matching channels
-	for i, channel := range m.cfg.Channels {
-		if vol, exists := channelVolumes[channel.Name]; exists {
-			m.cfg.Channels[i].Volume = vol
-		}
-	}
-
 	slog.Debug("Mixing with custom channel volumes", "song", songName, "volumes", channelVolumes)
-
-	// Use existing Mix() method - reuses all existing logic
-	err := m.Mix(songName)
-
-	// Restore original values
-	m.cfg.Channels = originalChannels
-
-	return err
+	return m.withChannels(withVolumes(m.cfg.Channels, channelVolumes)).Mix(songName)
 }
 
 // MixWithChannelAndGlobalVolumes creates a mix with custom volume levels for specific channels and a global volume
 func (m *Mixer) MixWithChannelAndGlobalVolumes(songName string, channelVolumes map[string]float64, globalVolume float64) error {
-	// Store original values
-	originalChannels := make([]config.Channel, len(m.cfg.Channels))
-	copy(originalChannels, m.cfg.Channels)
-
-	// Apply custom volumes to matching channels
-	for i, channel := range m.cfg.Channels {
-		if vol, exists := channelVolumes[channel.Name]; exists {
-			m.cfg.Channels[i].Volume = vol
-		}
-	}
-
 	slog.Debug("Mixing with custom channel volumes and global volume", "song", songName, "volumes", channelVolumes, "global_volume", globalVolume)
-
-	// Use custom logic for mixing with global volume
-	err := m.mixWithGlobalVolume(songName, globalVolume)
-
-	// Restore original values
-	m.cfg.Channels = originalChannels
-
-	return err
+	return m.withChannels(withVolumes(m.cfg.Channels, channelVolumes)).mixWithGlobalVolume(songName, globalVolume)
 }
 
 // mixWithGlobalVolume performs the actual mixing with global volume control
@@ -164,12 +144,34 @@ func (m *Mixer) mixWithGlobalVolume(songName string, globalVolume float64) error
 	return m.render(inputFile, outputFile, mixFilter, outputChannels)
 }
 
+// removeStaleMixes removes the temporary directories left in dir by mixes that
+// were interrupted (Ctrl-C, crash).
+func removeStaleMixes(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), tmpMixPrefix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) < staleMixAge {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			slog.Warn("Cannot remove an interrupted mix", "dir", e.Name(), "error", err)
+		}
+	}
+}
+
 // render runs FFmpeg and puts the mix in outputFile once it is complete: the web
 // page loads a song as soon as its file is there, and the browser would keep a
 // half-written one. The temporary directory is next to the output, so that the
-// rename stays on one file system; the web page does not list directories.
+// rename stays on one file system; the recordings are never looked for in there.
 func (m *Mixer) render(inputFile, outputFile, mixFilter string, outputChannels int) error {
-	tmpDir, err := os.MkdirTemp(filepath.Dir(outputFile), ".mix-")
+	removeStaleMixes(filepath.Dir(outputFile))
+	tmpDir, err := os.MkdirTemp(filepath.Dir(outputFile), tmpMixPrefix)
 	if err != nil {
 		return fmt.Errorf("failed to create a temporary directory for the mix: %w", err)
 	}

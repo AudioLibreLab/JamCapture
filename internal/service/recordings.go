@@ -205,6 +205,12 @@ func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 	if s.songInSession(name) {
 		return nil, ErrSongInSession
 	}
+	// Held to the end: no mix starts on files that are moving.
+	s.songMu.Lock()
+	defer s.songMu.Unlock()
+	if s.mixes[songOf(name)] > 0 {
+		return nil, ErrSongMixing
+	}
 	dir := s.GetConfig().Output.Directory
 	entries, err := os.ReadDir(dir)
 	if err != nil {

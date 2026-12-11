@@ -7,7 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/testutil"
@@ -250,5 +252,59 @@ func TestMixAppearsOnlyWhenComplete(t *testing.T) {
 				t.Errorf("files left behind: %v", entries)
 			}
 		})
+	}
+}
+
+// An interrupted mix leaves its temporary directory: a later mix removes it,
+// but not the one of a mix still running.
+func TestMixRemovesStaleTemporaryDirectories(t *testing.T) {
+	m := newMixer(t)
+	writeSong(t, m)
+	for _, dir := range []string{".mix-stale", ".mix-running"} {
+		if err := os.Mkdir(m.path(dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(m.path(dir+"/song.flac"), []byte("partial"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * staleMixAge)
+	if err := os.Chtimes(m.path(".mix-stale"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Mix("song"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.path(".mix-stale")); !os.IsNotExist(err) {
+		t.Errorf("stale directory: %v, want it removed", err)
+	}
+	if _, err := os.Stat(m.path(".mix-running/song.flac")); err != nil {
+		t.Errorf("running mix: %v, want it kept", err)
+	}
+}
+
+// Mixes share the configuration of the service: custom volumes must never be
+// written in it, even for the time of a mix. Run with -race.
+func TestCustomMixesLeaveTheConfigurationAlone(t *testing.T) {
+	m := newMixer(t)
+	writeSong(t, m)
+	volumes := map[string]float64{"guitar": 3}
+	var wg sync.WaitGroup
+	for _, mix := range []func(*Mixer) error{
+		func(m *Mixer) error { return m.MixWithChannelVolumes("song", volumes) },
+		func(m *Mixer) error { return m.MixWithChannelAndGlobalVolumes("song", volumes, 2) },
+		func(m *Mixer) error { return m.MixWithOptions("song", 2, 0.5, 10) },
+	} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mix(New(m.cfg)); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if v := m.cfg.Channels[0].Volume; v != 1 {
+		t.Errorf("guitar volume in the configuration = %g, want 1", v)
 	}
 }
