@@ -104,5 +104,5 @@ jobs:
           ## Verification
           ```bash
           sha256sum jamcapture  # Compare with checksums.txt
-          jamcapture --version
+          jamcapture --help
           ```
