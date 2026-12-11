@@ -56,7 +56,7 @@ func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {
 	files, err := s.service.TrashRecording(name)
 	if err != nil {
 		code := http.StatusBadRequest
-		if errors.Is(err, service.ErrSongInSession) {
+		if errors.Is(err, service.ErrSongInSession) || errors.Is(err, service.ErrSongMixing) {
 			code = http.StatusConflict
 		}
 		w.WriteHeader(code)

@@ -98,8 +98,8 @@ func (s *JamCaptureService) SetSongName(name string) error {
 	return nil
 }
 
-// ErrSongMixing is returned when renaming a song while it is being mixed:
-// the mix would be written under the old name.
+// ErrSongMixing is returned when renaming or deleting a song while it is being
+// mixed: the mix would be written under the old name, or bring the song back.
 var ErrSongMixing = errors.New("this song is being mixed: try again in a moment")
 
 // songOf returns the song a take belongs to, or name itself for a song.

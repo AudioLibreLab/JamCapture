@@ -6,7 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/testutil"
@@ -187,5 +190,121 @@ func TestMixMissingRecording(t *testing.T) {
 	}
 	if _, err := os.Stat(m.path("song.flac")); err != nil {
 		t.Error("the mix was removed although its tracks are gone")
+	}
+}
+
+// The web page lists and loads a song as soon as its file is there, and the
+// browser keeps what it loaded: the mix must only appear once complete, and a
+// failed one must leave the previous mix alone.
+func TestMixAppearsOnlyWhenComplete(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixes := map[string]func(m *Mixer) error{
+		"mix":           func(m *Mixer) error { return m.Mix("song") },
+		"global volume": func(m *Mixer) error { return m.MixWithChannelAndGlobalVolumes("song", nil, 2) },
+	}
+	for name, mix := range mixes {
+		t.Run(name, func(t *testing.T) {
+			m := newMixer(t)
+			writeSong(t, m)
+			const previous = "previous mix"
+			if err := os.WriteFile(m.path("song.flac"), []byte(previous), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			// An ffmpeg that shows the song's file while it writes its output.
+			bin := t.TempDir()
+			seen := filepath.Join(bin, "seen")
+			script := "#!/bin/sh\nfor out; do :; done\nprintf partial > \"$out\"\n" +
+				"cat '" + m.path("song.flac") + "' > '" + seen + "'\n" +
+				"[ -n \"$MIX_FAILS\" ] && exit 1\nexec '" + ffmpeg + "' \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			t.Setenv("MIX_FAILS", "1")
+			if err := mix(m); err == nil {
+				t.Error("no error from a failed mix")
+			}
+			if got, _ := os.ReadFile(m.path("song.flac")); string(got) != previous {
+				t.Errorf("after a failed mix the song is %.20q, want the previous mix", got)
+			}
+
+			t.Setenv("MIX_FAILS", "")
+			if err := mix(m); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(seen); string(got) != previous {
+				t.Errorf("during the mix the song is %.20q, want the previous mix", got)
+			}
+			if got, _ := os.ReadFile(m.path("song.flac")); !strings.HasPrefix(string(got), "fLaC") {
+				t.Errorf("after the mix the song is %.20q, want a FLAC file", got)
+			}
+
+			entries, err := os.ReadDir(m.cfg.Output.Directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 2 {
+				t.Errorf("files left behind: %v", entries)
+			}
+		})
+	}
+}
+
+// An interrupted mix leaves its temporary directory: a later mix removes it,
+// but not the one of a mix still running.
+func TestMixRemovesStaleTemporaryDirectories(t *testing.T) {
+	m := newMixer(t)
+	writeSong(t, m)
+	for _, dir := range []string{".mix-stale", ".mix-running"} {
+		if err := os.Mkdir(m.path(dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(m.path(dir+"/song.flac"), []byte("partial"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * staleMixAge)
+	if err := os.Chtimes(m.path(".mix-stale"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Mix("song"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.path(".mix-stale")); !os.IsNotExist(err) {
+		t.Errorf("stale directory: %v, want it removed", err)
+	}
+	if _, err := os.Stat(m.path(".mix-running/song.flac")); err != nil {
+		t.Errorf("running mix: %v, want it kept", err)
+	}
+}
+
+// Mixes share the configuration of the service: custom volumes must never be
+// written in it, even for the time of a mix. Run with -race.
+func TestCustomMixesLeaveTheConfigurationAlone(t *testing.T) {
+	m := newMixer(t)
+	writeSong(t, m)
+	volumes := map[string]float64{"guitar": 3}
+	var wg sync.WaitGroup
+	for _, mix := range []func(*Mixer) error{
+		func(m *Mixer) error { return m.MixWithChannelVolumes("song", volumes) },
+		func(m *Mixer) error { return m.MixWithChannelAndGlobalVolumes("song", volumes, 2) },
+		func(m *Mixer) error { return m.MixWithOptions("song", 2, 0.5, 10) },
+	} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mix(New(m.cfg)); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if v := m.cfg.Channels[0].Volume; v != 1 {
+		t.Errorf("guitar volume in the configuration = %g, want 1", v)
 	}
 }
