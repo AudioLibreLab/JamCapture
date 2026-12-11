@@ -136,9 +136,9 @@ func TestLatestAudioFilePrefersPriorityExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := latestAudioFile(dir)
+	got, err := LatestAudioFile(dir)
 	if err != nil {
-		t.Fatalf("latestAudioFile failed: %v", err)
+		t.Fatalf("LatestAudioFile failed: %v", err)
 	}
 	if filepath.Base(got) != "new.flac" {
 		t.Errorf("expected new.flac (higher priority extension), got %s", got)
@@ -156,9 +156,9 @@ func TestLatestAudioFilePrefersNewerWithinSamePriority(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := latestAudioFile(dir)
+	got, err := LatestAudioFile(dir)
 	if err != nil {
-		t.Fatalf("latestAudioFile failed: %v", err)
+		t.Fatalf("LatestAudioFile failed: %v", err)
 	}
 	if filepath.Base(got) != "b.flac" {
 		t.Errorf("expected b.flac (most recently modified), got %s", got)
@@ -167,7 +167,7 @@ func TestLatestAudioFilePrefersNewerWithinSamePriority(t *testing.T) {
 
 func TestLatestAudioFileNoFiles(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := latestAudioFile(dir); err == nil {
+	if _, err := LatestAudioFile(dir); err == nil {
 		t.Error("expected error for directory with no audio files")
 	}
 }
@@ -306,7 +306,35 @@ func TestLatestAudioFileIgnoresSubdirectories(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(sub, "new.flac"), later, later); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := latestAudioFile(dir); err != nil || got != filepath.Join(dir, "old.flac") {
-		t.Errorf("latestAudioFile = %q, %v; want old.flac", got, err)
+	if got, err := LatestAudioFile(dir); err != nil || got != filepath.Join(dir, "old.flac") {
+		t.Errorf("LatestAudioFile = %q, %v; want old.flac", got, err)
+	}
+}
+
+// After a change of output.format, the newest mix wins whatever its format; a
+// multitrack only counts when there is no mix.
+func TestLatestAudioFileNewestMixOfAnyFormat(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		age  map[string]time.Duration
+		want string
+	}{
+		{map[string]time.Duration{"old.flac": time.Hour, "new.wav": time.Minute}, "new.wav"},
+		{map[string]time.Duration{"old.flac": time.Hour, "new.mp3": time.Minute}, "new.mp3"},
+		{map[string]time.Duration{"old.wav": time.Hour, "new.flac": time.Minute}, "new.flac"},
+		{map[string]time.Duration{"song.flac": time.Hour, "song.mkv": time.Minute}, "song.flac"},
+		{map[string]time.Duration{"a.mkv": time.Hour, "b.mkv": time.Minute}, "b.mkv"},
+		{map[string]time.Duration{"song.flac": time.Hour, "song.mp3": time.Hour, "song.wav": time.Hour}, "song.flac"},
+	} {
+		dir := t.TempDir()
+		for name, age := range c.age {
+			writeFile(t, dir, name)
+			if err := os.Chtimes(filepath.Join(dir, name), now.Add(-age), now.Add(-age)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := LatestAudioFile(dir); err != nil || filepath.Base(got) != c.want {
+			t.Errorf("%v: %q, %v; want %s", c.age, got, err, c.want)
+		}
 	}
 }

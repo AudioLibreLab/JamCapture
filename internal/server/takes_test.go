@@ -266,3 +266,16 @@ func TestReadyDatesTheNameOnRequest(t *testing.T) {
 		}
 	}
 }
+
+// The mix format changed: the last song is a WAV or an MP3, older ones are FLAC.
+func TestLatestRecordingAfterFormatChange(t *testing.T) {
+	for _, ext := range []string{".wav", ".mp3"} {
+		s := newTestServer(t)
+		dir := s.cfg.Output.Directory
+		writeAged(t, dir, "old.flac", time.Hour)
+		writeAged(t, dir, "new"+ext, time.Minute)
+		if got := strings.Join(latestFiles(t, s), ","); got != "new"+ext {
+			t.Errorf("files = %s, want new%s", got, ext)
+		}
+	}
+}

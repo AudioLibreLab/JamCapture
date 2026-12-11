@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
+	"github.com/audiolibrelab/jamcapture/internal/version"
 
 	"github.com/spf13/cobra"
 )
@@ -85,6 +86,7 @@ func Execute() {
 }
 
 func init() {
+	rootCmd.Version = version.String()
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.config/jamcapture.yaml)")
 	rootCmd.PersistentFlags().StringVarP(&pipeline, "pipeline", "p", "", "pipeline steps: r=record, m=mix, p=play (e.g., 'rmp', 'mp', 'rm')")
 	rootCmd.PersistentFlags().StringVar(&profile, "profile", "", "configuration profile to use (overrides active_config from file)")

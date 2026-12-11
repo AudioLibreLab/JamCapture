@@ -11,10 +11,12 @@ INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
 
 # Detect OS
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
-case "$OS" in
-  linux|darwin) ;;
-  *) echo "Unsupported OS: $OS. Download manually from https://github.com/${REPO}/releases"; exit 1 ;;
-esac
+if [ "$OS" != linux ]; then
+  echo "JamCapture runs on Linux only: it records through PipeWire. This system is: $(uname -s)"
+  exit 1
+fi
+
+mkdir -p "$INSTALL_DIR" 2>/dev/null || true # without rights, sudo is used below
 
 # Detect architecture
 ARCH="$(uname -m)"

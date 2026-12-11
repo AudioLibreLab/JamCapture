@@ -696,56 +696,42 @@ func (s *JamCaptureService) GetLatestMixedFile() string {
 	if dir == "" {
 		return ""
 	}
-	latest, err := latestAudioFile(dir)
+	latest, err := LatestAudioFile(dir)
 	if err != nil {
 		return ""
 	}
 	return filepath.Base(latest)
 }
 
-// latestAudioFile returns the path of the most recently modified audio file
-// (flac/wav/mp3 preferred over mkv) in dir, or an error if none found.
-func latestAudioFile(dir string) (string, error) {
-	priorityExts := []string{".flac", ".wav", ".mp3"}
-	fallbackExts := []string{".mkv"}
-	allExts := append(priorityExts, fallbackExts...)
-
-	var latestFile string
+// LatestAudioFile returns the path of the newest mix in dir, whatever its
+// format, or of the newest MKV when there is no mix. Subdirectories (the trash,
+// a mix being written) are not searched.
+func LatestAudioFile(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	var latest string
 	var latestTime time.Time
-	var latestPriority = len(allExts)
-
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
+	var latestMixed bool
+	for _, e := range entries {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		mixed := mixedExts[ext]
+		if e.IsDir() || (!mixed && ext != ".mkv") {
+			continue
 		}
-		if info.IsDir() {
-			if path != dir {
-				return filepath.SkipDir // the trash, a mix being written
-			}
-			return nil
+		info, err := e.Info()
+		if err != nil {
+			continue // removed meanwhile
 		}
-		ext := strings.ToLower(filepath.Ext(path))
-		priority := -1
-		for i, e := range allExts {
-			if ext == e {
-				priority = i
-				break
-			}
+		if latest == "" || (mixed && !latestMixed) || (mixed == latestMixed && info.ModTime().After(latestTime)) {
+			latest, latestTime, latestMixed = e.Name(), info.ModTime(), mixed
 		}
-		if priority == -1 {
-			return nil
-		}
-		if priority < latestPriority || (priority == latestPriority && info.ModTime().After(latestTime)) || latestFile == "" {
-			latestTime = info.ModTime()
-			latestFile = path
-			latestPriority = priority
-		}
-		return nil
-	})
-	if err != nil || latestFile == "" {
+	}
+	if latest == "" {
 		return "", fmt.Errorf("no audio files found in %s", dir)
 	}
-	return latestFile, nil
+	return filepath.Join(dir, latest), nil
 }
 
 func (s *JamCaptureService) getOutputExtension() string {

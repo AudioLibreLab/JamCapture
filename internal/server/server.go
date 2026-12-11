@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"mime"
@@ -21,6 +23,7 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/service"
 	"github.com/audiolibrelab/jamcapture/internal/util"
+	"github.com/audiolibrelab/jamcapture/internal/version"
 	"github.com/audiolibrelab/jamcapture/web"
 	"github.com/spf13/viper"
 )
@@ -282,6 +285,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/config", s.handleConfigPage)
 	mux.HandleFunc("/recordings", s.handleRecordingsPage)
+	mux.HandleFunc("/about", s.handleAboutPage)
 	mux.HandleFunc("/static/", s.handleStaticAsset)
 	mux.Handle("/mix", http.RedirectHandler("/recordings", http.StatusMovedPermanently)) // remix lives there
 	mux.HandleFunc("/ready", s.handleStartReady)
@@ -396,10 +400,16 @@ func (s *Server) Shutdown() error {
 // server runs from the repository — handy while editing the UI — otherwise
 // the page embedded in the binary is served.
 func readWebPage(name string) ([]byte, error) {
-	if content, err := os.ReadFile(filepath.Join("web", name)); err == nil {
-		return content, nil
+	content, err := os.ReadFile(filepath.Join("web", name))
+	if err != nil {
+		if content, err = web.Static.ReadFile(name); err != nil {
+			return nil, err
+		}
 	}
-	return web.Static.ReadFile(name)
+	if strings.HasSuffix(name, ".html") {
+		content = bytes.ReplaceAll(content, []byte("{{version}}"), []byte(html.EscapeString(version.String())))
+	}
+	return content, nil
 }
 
 // staticAssetTypes lists the shared assets served under /static/ with their
@@ -446,6 +456,22 @@ func (s *Server) handleRecordingsPage(w http.ResponseWriter, r *http.Request) {
 	content, err := readWebPage("static/recordings.html")
 	if err != nil {
 		http.Error(w, "Recordings page not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(content)
+}
+
+// handleAboutPage serves the About page: version and links to the project.
+func (s *Server) handleAboutPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	content, err := readWebPage("static/about.html")
+	if err != nil {
+		http.Error(w, "About page not found", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1820,7 +1846,7 @@ func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Find the latest recording file
-	latestFile, err := findLatestRecording(outputDir)
+	latestFile, err := service.LatestAudioFile(outputDir)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -1957,83 +1983,6 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 
 	// Serve the file
 	http.ServeFile(w, r, filePath)
-}
-
-// findLatestRecording finds the most recent recording file in the output directory
-// Prioritizes HTML5-compatible formats (FLAC, WAV, MP3) over MKV
-func findLatestRecording(outputDir string) (string, error) {
-	// Priority order: HTML5-compatible formats first
-	priorityExts := []string{".flac", ".wav", ".mp3"}
-	fallbackExts := []string{".mkv"}
-
-	allExts := append(priorityExts, fallbackExts...)
-
-	var latestFile string
-	var latestTime time.Time
-	var latestPriority int = -1
-
-	err := filepath.Walk(outputDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return nil // Skip files with errors
-		}
-
-		if info.IsDir() {
-			if path != outputDir {
-				return filepath.SkipDir // recordings sit at the top; .trash holds deleted ones
-			}
-			return nil
-		}
-
-		ext := strings.ToLower(filepath.Ext(path))
-
-		// Find extension priority
-		priority := -1
-		for i, validExt := range allExts {
-			if ext == validExt {
-				priority = i
-				break
-			}
-		}
-
-		if priority == -1 {
-			return nil // Skip non-audio files
-		}
-
-		// Prefer files with higher priority (lower index), or newer files with same priority
-		if priority < latestPriority || (priority == latestPriority && info.ModTime().After(latestTime)) || latestFile == "" {
-			// Special case: if we find a FLAC file that might be the mixed version of an MKV
-			if ext == ".flac" {
-				baseName := strings.TrimSuffix(filepath.Base(path), ".flac")
-				mkvFile := filepath.Join(outputDir, baseName+".mkv")
-				if _, err := os.Stat(mkvFile); err == nil {
-					// This FLAC file has a corresponding MKV, it's likely the mixed version
-					latestTime = info.ModTime()
-					latestFile = path
-					latestPriority = priority
-					return nil
-				}
-			}
-
-			// For other cases, check if this is newer or higher priority
-			if priority < latestPriority || info.ModTime().After(latestTime) || latestFile == "" {
-				latestTime = info.ModTime()
-				latestFile = path
-				latestPriority = priority
-			}
-		}
-
-		return nil
-	})
-
-	if err != nil {
-		return "", err
-	}
-
-	if latestFile == "" {
-		return "", fmt.Errorf("no audio files found")
-	}
-
-	return latestFile, nil
 }
 
 // handleSetLocalFile saves the name of the last local file selected by the user

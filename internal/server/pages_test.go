@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/audiolibrelab/jamcapture/internal/version"
 )
 
 // The Recordings page: songs and takes, on the style C stylesheet.
@@ -536,6 +538,30 @@ func TestProgressLine(t *testing.T) {
 		}
 		if !strings.Contains(string(data), `src="/static/progress.js"`) {
 			t.Errorf("%s does not load progress.js", page)
+		}
+	}
+}
+
+// The version at the bottom of every page leads to the About page.
+func TestAboutPage(t *testing.T) {
+	s := newTestServer(t)
+	for name, handler := range map[string]http.HandlerFunc{
+		"record": s.handleIndex, "recordings": s.handleRecordingsPage, "settings": s.handleConfigPage} {
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if want := `<a href="/about">JamCapture ` + version.String() + `</a>`; !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s page misses %s", name, want)
+		}
+	}
+	w := httptest.NewRecorder()
+	s.handleAboutPage(w, httptest.NewRequest(http.MethodGet, "/about", nil))
+	body := w.Body.String()
+	if w.Code != http.StatusOK || strings.Contains(body, "{{") {
+		t.Fatalf("GET /about = %d, %s", w.Code, body)
+	}
+	for _, want := range []string{`id="version">` + version.String() + `<`, "JamCapture/issues", "JamCapture/releases"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("About page misses %s", want)
 		}
 	}
 }

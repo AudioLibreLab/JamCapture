@@ -111,6 +111,11 @@ mv .trash/Blues.mkv .trash/Blues.flac .
 It shows up again on the Recordings page at the next reload. Rename a `-2` copy back
 (`Blues-2.flac` → `Blues.flac`) if you restore it.
 
+## About page
+
+The version at the bottom of every page opens `/about`: version, documentation, source code
+and where to report a problem. `jamcapture --version` gives the version too.
+
 ## Settings page
 
 - **Profiles**: the active one first (✓); click a name to see its channels, *activate* to
