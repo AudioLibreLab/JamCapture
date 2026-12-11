@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestMeterFiltersOneBranchPerChannel(t *testing.T) {
-	parts, rec := meterFilters([]string{"[ch0]", "[ch1]", "[stereo_0]"}, "/tmp/x", 48000)
+	parts, rec, levels := meterFilters([]string{"[ch0]", "[ch1]", "[stereo_0]"}, "/tmp/x", 48000)
 	if got := strings.Join(rec, ","); got != "[rec0],[rec1],[rec2]" {
 		t.Fatalf("recLabels = %s", got)
 	}
@@ -24,8 +25,8 @@ func TestMeterFiltersOneBranchPerChannel(t *testing.T) {
 			t.Errorf("graph misses %q: %s", want, graph)
 		}
 	}
-	if n := strings.Count(graph, "anullsink"); n != 3 {
-		t.Errorf("anullsink count = %d, want 3", n)
+	if got := strings.Join(levels, ","); got != "[level0],[level1],[level2]" {
+		t.Errorf("meterLabels = %s", got)
 	}
 }
 
@@ -42,10 +43,12 @@ func needFFmpeg(t *testing.T) {
 func recordTwoInputs(t *testing.T, channels []config.Channel, meterDir string) string {
 	t.Helper()
 	parts, maps := buildFilterComplex(channels, []int{0, 1}, []int{1, 1}, 2)
+	var discarded []string
 	if meterDir != "" {
-		var mparts []string
-		mparts, maps = meterFilters(maps, meterDir, 48000)
+		var mparts, levels []string
+		mparts, maps, levels = meterFilters(maps, meterDir, 48000)
 		parts = append(parts, mparts...)
+		discarded = nullOutput(levels)
 	}
 	out := filepath.Join(t.TempDir(), "take.mkv")
 	args := []string{"-v", "error", "-f", "lavfi", "-i", "aevalsrc=sin(440*2*PI*t)|0:d=2:s=48000",
@@ -54,6 +57,7 @@ func recordTwoInputs(t *testing.T, channels []config.Channel, meterDir string) s
 		args = append(args, "-map", maps[i], "-metadata:s:a:"+strconv.Itoa(i), "title="+ch.Name)
 	}
 	args = append(args, "-c:a", "flac", "-y", out)
+	args = append(args, discarded...)
 	if b, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg: %v\n%s", err, b)
 	}
@@ -251,5 +255,54 @@ func TestSignalWhileInstrumentsStillLinking(t *testing.T) {
 			t.Fatal("guitar light grey while another instrument is still linking")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// STOP interrupts FFmpeg, which must finish the file: FFmpeg 7.1 (Debian 13)
+// aborted on a metering branch ending in anullsink, and the take was lost.
+func TestRecordingWithMeterStopsCleanly(t *testing.T) {
+	needFFmpeg(t)
+	r, _ := backingRecorder(t, nil)
+	r.cfg.Audio.SampleRate = 48000
+	out := filepath.Join(t.TempDir(), "take.mkv")
+	args, dir := r.recordingArgs(r.cfg.Channels, out)
+	if dir == "" {
+		t.Fatalf("no levels dir: %v", args)
+	}
+	defer os.RemoveAll(dir)
+
+	// The same command on a silent live input instead of JACK.
+	input := slices.Index(args, "jamcapture_rec")
+	inputs, err := strconv.Atoi(args[input-2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	silence := strings.TrimSuffix(strings.Repeat("0|", inputs), "|")
+	live := append([]string{"-re", "-f", "lavfi", "-i", "aevalsrc=" + silence + ":s=48000"}, args[input+1:]...)
+	// Written by the check of the graph; the next one means FFmpeg is recording.
+	if err := os.Remove(levelFile(dir, 0)); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("ffmpeg", live...)
+	var log strings.Builder
+	cmd.Stderr = &log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(levelFile(dir, 0)); len(b) > 0 {
+			break
+		}
+	}
+	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait() // FFmpeg answers 255 to an interrupt
+	if code := cmd.ProcessState.ExitCode(); code != 255 && code != 0 {
+		t.Fatalf("FFmpeg ended with %v:\n%s", cmd.ProcessState, log.String())
+	}
+	codecs, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", out).Output()
+	if got := strings.Fields(string(codecs)); len(got) != len(r.cfg.Channels) {
+		t.Errorf("tracks = %v, want %d", got, len(r.cfg.Channels))
 	}
 }

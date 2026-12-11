@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -525,17 +526,19 @@ func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile s
 	// filter_complex: split N-channel input into individual streams, merge stereo pairs
 	filterParts, mapLabels := buildFilterComplex(channels, offsets, srcCounts, totalInputs)
 
+	var discarded []string // arguments of the output of the metering branches
 	// Signal lights: a metering branch per channel, only if FFmpeg runs it
 	if dir, err := os.MkdirTemp("", "jamcapture-levels-"); err != nil {
 		slog.Warn("Signal lights off: no levels directory", "error", err)
 	} else {
-		meterParts, recLabels := meterFilters(mapLabels, dir, r.cfg.Audio.SampleRate)
+		meterParts, recLabels, meterLabels := meterFilters(mapLabels, dir, r.cfg.Audio.SampleRate)
 		withMeter := append(append([]string(nil), filterParts...), meterParts...)
-		if err := checkGraph(totalInputs, r.cfg.Audio.SampleRate, strings.Join(withMeter, ";"), recLabels); err != nil {
+		if err := checkGraph(totalInputs, r.cfg.Audio.SampleRate, strings.Join(withMeter, ";"), slices.Concat(recLabels, meterLabels)); err != nil {
 			slog.Warn("Signal lights off: FFmpeg refused the metering branch, recording without it", "error", err)
 			os.RemoveAll(dir)
 		} else {
 			filterParts, mapLabels, levelsDir = withMeter, recLabels, dir
+			discarded = nullOutput(meterLabels)
 		}
 	}
 
@@ -550,7 +553,7 @@ func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile s
 
 	// Always lossless: output.format is the format of the mix
 	args = append(args, "-c:a", "flac", "-y", outputFile)
-	return args, levelsDir
+	return append(args, discarded...), levelsDir
 }
 
 // buildFilterComplex generates the -filter_complex string and per-channel map labels
