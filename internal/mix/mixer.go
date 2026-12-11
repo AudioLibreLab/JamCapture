@@ -40,9 +40,6 @@ func (m *Mixer) Mix(songName string) error {
 		return fmt.Errorf("input file not found: %s", inputFile)
 	}
 
-	// Remove existing output file
-	os.Remove(outputFile)
-
 	// Analyze the input file to determine available streams
 	analysis, err := AnalyzeMKVFile(inputFile)
 	if err != nil {
@@ -55,32 +52,7 @@ func (m *Mixer) Mix(songName string) error {
 		return fmt.Errorf("no valid mix configuration found for file with %d tracks", len(analysis.Tracks))
 	}
 
-	// Prepare FFmpeg command
-	cmd := exec.Command("ffmpeg",
-		"-i", inputFile,
-		"-filter_complex", mixFilter,
-		"-ac", fmt.Sprintf("%d", outputChannels),
-		"-ar", fmt.Sprintf("%d", m.cfg.Audio.SampleRate),
-		"-c:a", encoder(m.cfg.Output.Format),
-		"-y", // Overwrite output file
-		outputFile,
-	)
-
-	slog.Debug("Running FFmpeg for mixing", "command", strings.Join(cmd.Args, " "))
-
-	// Run FFmpeg
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("FFmpeg mixing failed: %w\nOutput: %s", err, string(output))
-	}
-
-	// Verify output file was created
-	if _, err := os.Stat(outputFile); err != nil {
-		return fmt.Errorf("output file not created: %s", outputFile)
-	}
-
-	slog.Info("Mixed audio file saved to", "file", outputFile)
-	return nil
+	return m.render(inputFile, outputFile, mixFilter, outputChannels)
 }
 
 // withOverrides returns a copy of channels with the command line overrides:
@@ -189,7 +161,21 @@ func (m *Mixer) mixWithGlobalVolume(songName string, globalVolume float64) error
 		return fmt.Errorf("no valid mix configuration found for file with %d tracks", len(analysis.Tracks))
 	}
 
-	// Prepare FFmpeg command
+	return m.render(inputFile, outputFile, mixFilter, outputChannels)
+}
+
+// render runs FFmpeg and puts the mix in outputFile once it is complete: the web
+// page loads a song as soon as its file is there, and the browser would keep a
+// half-written one. The temporary directory is next to the output, so that the
+// rename stays on one file system; the web page does not list directories.
+func (m *Mixer) render(inputFile, outputFile, mixFilter string, outputChannels int) error {
+	tmpDir, err := os.MkdirTemp(filepath.Dir(outputFile), ".mix-")
+	if err != nil {
+		return fmt.Errorf("failed to create a temporary directory for the mix: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+	tmpFile := filepath.Join(tmpDir, filepath.Base(outputFile))
+
 	cmd := exec.Command("ffmpeg",
 		"-i", inputFile,
 		"-filter_complex", mixFilter,
@@ -197,20 +183,18 @@ func (m *Mixer) mixWithGlobalVolume(songName string, globalVolume float64) error
 		"-ar", fmt.Sprintf("%d", m.cfg.Audio.SampleRate),
 		"-c:a", encoder(m.cfg.Output.Format),
 		"-y", // Overwrite output file
-		outputFile,
+		tmpFile,
 	)
 
 	slog.Debug("Running FFmpeg for mixing", "command", strings.Join(cmd.Args, " "))
 
-	// Run FFmpeg
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("FFmpeg mixing failed: %w\nOutput: %s", err, string(output))
 	}
 
-	// Verify output file was created
-	if _, err := os.Stat(outputFile); err != nil {
-		return fmt.Errorf("output file not created: %s", outputFile)
+	if err := os.Rename(tmpFile, outputFile); err != nil {
+		return fmt.Errorf("failed to save the mix: %w", err)
 	}
 
 	slog.Info("Mixed audio file saved to", "file", outputFile)
