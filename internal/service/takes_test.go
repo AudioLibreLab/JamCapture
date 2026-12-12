@@ -93,7 +93,10 @@ type fakeRecorder struct {
 	cancelErr, stopErr error
 	onStop             func()
 	status             audio.Status // "" means STANDBY
+	failure            string       // returned by LastFailure
 }
+
+func (f *fakeRecorder) LastFailure() string { return f.failure }
 
 func (*fakeRecorder) StartReady(string) error { return nil }
 func (*fakeRecorder) StartRecording() error   { return nil }
@@ -133,6 +136,7 @@ func newSessionServiceRec(t *testing.T) (*JamCaptureService, *config.Config, *fa
 	jcs := New(cfg, "", nil).(*JamCaptureService)
 	rec := &fakeRecorder{}
 	jcs.recorder = rec
+	jcs.lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	return jcs, cfg, rec
 }
 

@@ -5,9 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
 
@@ -336,5 +338,44 @@ func TestLatestAudioFileNewestMixOfAnyFormat(t *testing.T) {
 		if got, err := LatestAudioFile(dir); err != nil || filepath.Base(got) != c.want {
 			t.Errorf("%v: %q, %v; want %s", c.age, got, err, c.want)
 		}
+	}
+}
+
+// A program the recording needs is missing: REC refuses at once and names the
+// package to install, instead of failing later with a generic error.
+func TestStartReadyNamesAMissingProgram(t *testing.T) {
+	for program, pkg := range map[string]string{"pw-jack": "pipewire-jack", "ffmpeg": "ffmpeg", "pw-link": "pipewire-bin"} {
+		jcs, _, _ := newSessionServiceRec(t)
+		jcs.lookPath = func(name string) (string, error) {
+			if name == program {
+				return "", exec.ErrNotFound
+			}
+			return "/usr/bin/" + name, nil
+		}
+		_, err := jcs.StartReady("Blues")
+		if err == nil {
+			t.Fatalf("%s missing: StartReady accepted", program)
+		}
+		for _, want := range []string{program, pkg, "#install"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s missing: error %q does not mention %q", program, err, want)
+			}
+		}
+		if got := jcs.GetLastError(); got != err.Error() {
+			t.Errorf("%s missing: status error %q, want %q", program, got, err)
+		}
+	}
+}
+
+// The recorder fails on its own, after REC: the status shows why.
+func TestRecorderFailureReachesTheStatus(t *testing.T) {
+	jcs, _, rec := newSessionServiceRec(t)
+	rec.status = audio.StatusError
+	rec.failure = "failed to start FFmpeg: exec: \"pw-jack\": executable file not found in $PATH"
+	if status, _ := jcs.GetRecordingStatus(); status != StatusError {
+		t.Fatalf("status %s, want ERROR", status)
+	}
+	if got := jcs.GetLastError(); got != "Recording failed: "+rec.failure {
+		t.Errorf("status error %q, want the recorder's reason", got)
 	}
 }

@@ -44,7 +44,9 @@ type PipeWireRecorder struct {
 	backing   *backingState
 
 	// Recording state
-	mutex       sync.RWMutex
+	mutex sync.RWMutex
+	// failure says why the recording started on its own (sources ready) failed
+	failure     string
 	status      Status
 	session     *SessionInfo
 	isRecording bool
@@ -98,6 +100,7 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 	if r.status != StatusStandby && r.status != StatusError {
 		return fmt.Errorf("can only start ready from standby or error state, current: %s", r.status)
 	}
+	r.failure = ""
 
 	if songName == "" {
 		return fmt.Errorf("song name is required")
@@ -765,6 +768,7 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 							slog.Error("Failed to auto-start PipeWire recording", "error", err)
 							r.mutex.Lock()
 							r.status = StatusError
+							r.failure = err.Error()
 							r.mutex.Unlock()
 						}
 						return
@@ -775,6 +779,13 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 			}
 		}
 	}()
+}
+
+// LastFailure says why the recording that started on its own failed, "" if it did not.
+func (r *PipeWireRecorder) LastFailure() string {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	return r.failure
 }
 
 // stopSourceMonitoring stops the source monitoring goroutine

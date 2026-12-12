@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,12 +109,17 @@ func configPath() string {
 	return os.ExpandEnv("$HOME/.config/jamcapture.yaml")
 }
 
+// errNoInput: nothing to record from at all.
+var errNoInput = errors.New("no audio input found: plug in your audio interface (or turn on a microphone), then start JamCapture again")
+
+// listSources lists the PipeWire ports (tests replace it).
+var listSources = func() ([]string, error) { return (&audio.PipeWireBackend{}).ListSources() }
+
 // runInit detects the audio interfaces and writes a fresh config to dest.
 func runInit(dest string) error {
-	backend := &audio.PipeWireBackend{}
-	ports, err := backend.ListSources()
+	ports, err := listSources()
 	if err != nil {
-		return fmt.Errorf("failed to list audio sources (is PipeWire running?): %w", err)
+		return fmt.Errorf("PipeWire is not running (%v). JamCapture records through PipeWire, the sound server of recent Linux distributions: see https://github.com/AudioLibreLab/JamCapture#install", err)
 	}
 
 	hwInputs, _ := audio.CategorizeAndGroup(ports)
@@ -160,12 +166,12 @@ func runInit(dest string) error {
 		}
 	}
 	if len(devices) == 0 && len(namedPorts) == 0 {
-		return fmt.Errorf("no audio sources detected — is PipeWire running and any device connected?")
+		return errNoInput
 	}
 
 	root := config.GenerateConfig(devices, namedPorts)
 	if root == nil {
-		return fmt.Errorf("no audio sources detected — is PipeWire running and any device connected?")
+		return errNoInput
 	}
 
 	names := make([]string, 0, len(root.Configs))

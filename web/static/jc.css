@@ -139,6 +139,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
                                 border-radius: 8px; padding: 6px 10px; }
 .search input { flex: 1; min-width: 0; }
 .note.flash { margin-top: 12px; }
+.path { overflow-wrap: anywhere; } /* a long folder must not widen the page on a phone */
 .note.about { margin-top: 12px; }
 .note.about a { color: inherit; text-decoration: none; }
 .note.about a:hover { text-decoration: underline; }

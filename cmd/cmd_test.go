@@ -49,6 +49,12 @@ var out bytes.Buffer
 // printed.
 func jamcapture(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return jamcaptureErr(t, &bytes.Buffer{}, args...)
+}
+
+// jamcaptureErr is jamcapture with the error output written to errOut.
+func jamcaptureErr(t *testing.T, errOut *bytes.Buffer, args ...string) (string, error) {
+	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	reset := func(f *pflag.Flag) {
 		f.Value.Set(f.DefValue)
@@ -61,7 +67,7 @@ func jamcapture(t *testing.T, args ...string) (string, error) {
 	cfg = nil
 	out.Reset()
 	rootCmd.SetOut(&out)
-	rootCmd.SetErr(&bytes.Buffer{})
+	rootCmd.SetErr(errOut)
 	rootCmd.SetArgs(args)
 	err := rootCmd.Execute()
 	return out.String(), err
