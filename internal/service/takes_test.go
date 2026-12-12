@@ -93,7 +93,10 @@ type fakeRecorder struct {
 	cancelErr, stopErr error
 	onStop             func()
 	status             audio.Status // "" means STANDBY
+	failure            string       // returned by LastFailure
 }
+
+func (f *fakeRecorder) LastFailure() string { return f.failure }
 
 func (*fakeRecorder) StartReady(string) error { return nil }
 func (*fakeRecorder) StartRecording() error   { return nil }

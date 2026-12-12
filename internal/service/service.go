@@ -473,6 +473,13 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 		s.clearLastError()
 	case audio.StatusError:
 		svcStatus = StatusError
+		// The recorder failed on its own (the recording starts when the
+		// sources are ready): show its reason rather than a generic error.
+		if f, ok := s.getRecorder().(interface{ LastFailure() string }); ok && s.GetLastError() == "" {
+			if reason := f.LastFailure(); reason != "" {
+				s.setLastError("Recording failed: " + reason)
+			}
+		}
 	}
 
 	// Convert session if present

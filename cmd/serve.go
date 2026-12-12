@@ -168,7 +168,7 @@ func ensureValidConfig(configPath string) error {
 
 	slog.Info("No config file found — auto-detecting audio sources", "path", configPath)
 	if initErr := autoInitConfig(configPath); initErr != nil {
-		return fmt.Errorf("auto-config failed: %w\nRun 'jamcapture config init' or create %s manually", initErr, configPath)
+		return fmt.Errorf("cannot configure JamCapture: %w", initErr)
 	}
 	slog.Info("Config written from detected sources", "path", configPath)
 	fmt.Printf("Config written to %s — edit it to customise volumes and profiles.\n", configPath)

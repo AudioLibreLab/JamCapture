@@ -221,3 +221,50 @@ func TestGenerateConfigEmpty(t *testing.T) {
 		t.Error("expected nil for empty inputs")
 	}
 }
+
+// channelsOf lists "id:mode:sources" for each channel of the generated config.
+func channelsOf(root *RootConfig) []string {
+	var out []string
+	for _, d := range root.Definitions.Channels {
+		out = append(out, d.ID+":"+d.AudioMode+":"+strings.Join(d.Sources, ","))
+	}
+	return out
+}
+
+// A laptop: the built-in microphone is one stereo track, the webcam microphone
+// is left out. An unknown USB interface keeps one track per input.
+func TestGenerateLaptop(t *testing.T) {
+	const builtin = "alsa_input.pci-0000_00_1f.3.analog-stereo"
+	const webcam = "alsa_input.usb-046d_HD_Pro_Webcam_C920-02.analog-stereo"
+	const usb = "alsa_input.usb-Generic_USB_Audio-00.analog-stereo"
+	root := GenerateConfig(nil, []NamedPort{
+		{Ports: []string{builtin + ":capture_FL"}, DeviceName: "Built-in Audio Analog Stereo"},
+		{Ports: []string{builtin + ":capture_FR"}, DeviceName: "Built-in Audio Analog Stereo"},
+		{Ports: []string{webcam + ":capture_FL"}, DeviceName: "HD Pro Webcam C920 Analog Stereo"},
+		{Ports: []string{webcam + ":capture_FR"}, DeviceName: "HD Pro Webcam C920 Analog Stereo"},
+		{Ports: []string{usb + ":capture_FL"}, DeviceName: "USB Audio"},
+		{Ports: []string{usb + ":capture_FR"}, DeviceName: "USB Audio"},
+	})
+	want := []string{
+		"built_in_audio_analog_stereo:stereo:" + builtin + ":capture_FL," + builtin + ":capture_FR",
+		"usb_audio_1:mono:" + usb + ":capture_FL",
+		"usb_audio_2:mono:" + usb + ":capture_FR",
+	}
+	if got := channelsOf(root); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("channels:\n got %v\nwant %v", got, want)
+	}
+	for _, c := range root.Definitions.Channels {
+		if c.ID == "built_in_audio_analog_stereo" && c.Name != "Built-in Audio Analog Stereo" {
+			t.Errorf("built-in microphone named %q", c.Name)
+		}
+	}
+}
+
+// A webcam microphone is all there is: it is used.
+func TestGenerateWebcamOnly(t *testing.T) {
+	const webcam = "alsa_input.usb-Webcam_C270-02.mono-fallback"
+	root := GenerateConfig(nil, []NamedPort{{Ports: []string{webcam + ":capture_MONO"}, DeviceName: "Webcam C270 Mono"}})
+	if root == nil || len(root.Definitions.Channels) != 1 {
+		t.Fatalf("the webcam microphone is not used: %v", root)
+	}
+}
