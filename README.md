@@ -9,7 +9,7 @@ Spotify, VLC, or any app playing through PipeWire) as separate tracks, then mixe
 everything from a web page, at your desk or from your phone.
 
 <div align="center">
-  <img src="images/Screenshot-main-page.png" alt="JamCapture Web Interface" width="600">
+  <img src="images/Screenshot-main-page.png" alt="JamCapture recording a YouTube backing track" width="800">
 </div>
 
 ## Install
