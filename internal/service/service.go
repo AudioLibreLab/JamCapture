@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -201,9 +200,6 @@ type JamCaptureService struct {
 	// Backing track management
 	backingtrackMutex sync.RWMutex
 
-	// lookPath finds a program in PATH: exec.LookPath, replaced in tests
-	lookPath func(string) (string, error)
-
 	// Error tracking
 	lastError      string
 	lastErrorMutex sync.RWMutex
@@ -238,27 +234,7 @@ func New(cfg *config.Config, configFile string, logWriter io.Writer) Service {
 		recorder:   audio.NewRecorder(cfg, logWriter),
 		logWriter:  logWriter,
 		savedSong:  loadSongName(configFile),
-		lookPath:   exec.LookPath,
 	}
-}
-
-// requiredPrograms are the programs a recording runs, with the packages that
-// provide them on each distribution.
-var requiredPrograms = []struct{ name, packages string }{
-	{"pw-jack", "PipeWire's JACK support: pipewire-jack on Ubuntu, Debian and Arch, pipewire-jack-audio-connection-kit on Fedora"},
-	{"ffmpeg", "ffmpeg (ffmpeg-free on Fedora)"},
-	{"pw-link", "the PipeWire tools: pipewire-bin on Ubuntu and Debian, pipewire-utils on Fedora, pipewire on Arch"},
-}
-
-// missingProgram returns an explanation for the first program a recording
-// needs that is not installed, or nil.
-func (s *JamCaptureService) missingProgram() error {
-	for _, p := range requiredPrograms {
-		if _, err := s.lookPath(p.name); err != nil {
-			return fmt.Errorf("%s is not installed. Install %s, then press REC again (https://github.com/AudioLibreLab/JamCapture#install)", p.name, p.packages)
-		}
-	}
-	return nil
 }
 
 // CurrentSongName returns the active song name, or a freshly generated default if none is set.
@@ -331,11 +307,6 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 	if errMsg := validateFileName(songName); errMsg != "" {
 		err := fmt.Errorf("invalid song name: %s", errMsg)
 		slog.Error("Service.StartReady validation failed", "error", err)
-		s.setLastError(err.Error())
-		return "", err
-	}
-
-	if err := s.missingProgram(); err != nil {
 		s.setLastError(err.Error())
 		return "", err
 	}

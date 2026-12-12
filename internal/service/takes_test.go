@@ -136,7 +136,6 @@ func newSessionServiceRec(t *testing.T) (*JamCaptureService, *config.Config, *fa
 	jcs := New(cfg, "", nil).(*JamCaptureService)
 	rec := &fakeRecorder{}
 	jcs.recorder = rec
-	jcs.lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	return jcs, cfg, rec
 }
 

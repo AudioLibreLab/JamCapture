@@ -45,6 +45,8 @@ type PipeWireRecorder struct {
 
 	// Recording state
 	mutex sync.RWMutex
+	// lookPath finds a program in PATH: exec.LookPath, replaced in tests
+	lookPath func(string) (string, error)
 	// failure says why the recording started on its own (sources ready) failed
 	failure     string
 	status      Status
@@ -87,6 +89,7 @@ func NewPipeWireRecorder(cfg *config.Config, logWriter io.Writer) *PipeWireRecor
 		listNodes: ListOutputNodes,
 		links:     pwLinker{pw},
 		status:    StatusStandby,
+		lookPath:  exec.LookPath,
 	}
 	r.connectInstruments = r.linkInstruments
 	return r
@@ -101,6 +104,9 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 		return fmt.Errorf("can only start ready from standby or error state, current: %s", r.status)
 	}
 	r.failure = ""
+	if err := r.missingProgram(); err != nil {
+		return err
+	}
 
 	if songName == "" {
 		return fmt.Errorf("song name is required")
@@ -779,6 +785,24 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 			}
 		}
 	}()
+}
+
+// requiredPrograms are the programs a recording runs, with the packages that
+// provide them on each distribution.
+var requiredPrograms = []struct{ name, packages string }{
+	{"pw-jack", "PipeWire's JACK support: pipewire-jack on Ubuntu, Debian and Arch, pipewire-jack-audio-connection-kit on Fedora"},
+	{"ffmpeg", "ffmpeg (ffmpeg-free on Fedora)"},
+	{"pw-link", "the PipeWire tools: pipewire-bin on Ubuntu and Debian, pipewire-utils on Fedora, pipewire on Arch"},
+}
+
+// missingProgram explains which program a recording needs is not installed, or returns nil.
+func (r *PipeWireRecorder) missingProgram() error {
+	for _, p := range requiredPrograms {
+		if _, err := r.lookPath(p.name); err != nil {
+			return fmt.Errorf("%s is not installed. Install %s, then press REC again (https://github.com/AudioLibreLab/JamCapture#install)", p.name, p.packages)
+		}
+	}
+	return nil
 }
 
 // LastFailure says why the recording that started on its own failed, "" if it did not.
