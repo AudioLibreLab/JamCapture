@@ -35,8 +35,15 @@ sudo pacman -S curl ffmpeg pipewire pipewire-jack
 curl -fsSL https://raw.githubusercontent.com/AudioLibreLab/JamCapture/main/install.sh | bash
 ```
 
-It goes to `/usr/local/bin` and asks for your password. Other options: binaries on the
-[releases page](https://github.com/AudioLibreLab/JamCapture/releases), or `go build` from source.
+It goes to `/usr/local/bin`, which needs your password. To install it for you only, without `sudo`
+(`~/.local/bin` must be in your `PATH`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AudioLibreLab/JamCapture/main/install.sh | INSTALL_DIR=~/.local/bin bash
+```
+
+Other options: binaries on the [releases page](https://github.com/AudioLibreLab/JamCapture/releases),
+or `go build` from source.
 
 ## Quick start
 

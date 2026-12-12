@@ -25,20 +25,13 @@ jobs:
 
     - name: Build binaries
       run: |
+        LDFLAGS="-w -s -X github.com/audiolibrelab/jamcapture/internal/version.release=${{ steps.version.outputs.VERSION }}"
+
         # Linux amd64
-        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags nosystray -ldflags="-w -s" -o jamcapture-linux-amd64
+        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags nosystray -ldflags="$LDFLAGS" -o jamcapture-linux-amd64
 
         # Linux arm64
-        CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags nosystray -ldflags="-w -s" -o jamcapture-linux-arm64
-
-        # macOS amd64
-        CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags nosystray -ldflags="-w -s" -o jamcapture-darwin-amd64
-
-        # macOS arm64 (Apple Silicon)
-        CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags nosystray -ldflags="-w -s" -o jamcapture-darwin-arm64
-
-        # Windows amd64
-        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags nosystray -ldflags="-w -s" -o jamcapture-windows-amd64.exe
+        CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags nosystray -ldflags="$LDFLAGS" -o jamcapture-linux-arm64
 
     - name: Create checksums
       run: |
@@ -63,12 +56,12 @@ jobs:
         files: |
           jamcapture-linux-amd64
           jamcapture-linux-arm64
-          jamcapture-darwin-amd64
-          jamcapture-darwin-arm64
-          jamcapture-windows-amd64.exe
           checksums.txt
         body: |
           ## Installation
+
+          JamCapture runs on Linux with PipeWire. Install the packages it needs first: see the
+          [README](https://github.com/AudioLibreLab/JamCapture#install).
 
           ### Linux (amd64)
           ```bash
@@ -84,25 +77,8 @@ jobs:
           sudo mv jamcapture /usr/local/bin/
           ```
 
-          ### macOS (Intel)
-          ```bash
-          curl -L -o jamcapture https://github.com/AudioLibreLab/JamCapture/releases/download/${{ steps.version.outputs.VERSION }}/jamcapture-darwin-amd64
-          chmod +x jamcapture
-          sudo mv jamcapture /usr/local/bin/
-          ```
-
-          ### macOS (Apple Silicon)
-          ```bash
-          curl -L -o jamcapture https://github.com/AudioLibreLab/JamCapture/releases/download/${{ steps.version.outputs.VERSION }}/jamcapture-darwin-arm64
-          chmod +x jamcapture
-          sudo mv jamcapture /usr/local/bin/
-          ```
-
-          ### Windows (amd64)
-          Download `jamcapture-windows-amd64.exe` and add to your PATH.
-
           ## Verification
           ```bash
           sha256sum jamcapture  # Compare with checksums.txt
-          jamcapture --help
+          jamcapture --version
           ```
