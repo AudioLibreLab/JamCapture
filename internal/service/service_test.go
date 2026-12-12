@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 )
 
@@ -336,5 +337,18 @@ func TestLatestAudioFileNewestMixOfAnyFormat(t *testing.T) {
 		if got, err := LatestAudioFile(dir); err != nil || filepath.Base(got) != c.want {
 			t.Errorf("%v: %q, %v; want %s", c.age, got, err, c.want)
 		}
+	}
+}
+
+// The recorder fails on its own, after REC: the status shows why.
+func TestRecorderFailureReachesTheStatus(t *testing.T) {
+	jcs, _, rec := newSessionServiceRec(t)
+	rec.status = audio.StatusError
+	rec.failure = "failed to start FFmpeg: exec: \"pw-jack\": executable file not found in $PATH"
+	if status, _ := jcs.GetRecordingStatus(); status != StatusError {
+		t.Fatalf("status %s, want ERROR", status)
+	}
+	if got := jcs.GetLastError(); got != "Recording failed: "+rec.failure {
+		t.Errorf("status error %q, want the recorder's reason", got)
 	}
 }

@@ -59,7 +59,7 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"backing-list-select",     // the library, ✓ on the selected track
 		"backing-delete-to-trash", // backing tracks go to the trash too
 		"convert-recording",       // use a recording as a backing track
-		"play-local-file",         // play a file from this computer
+		"play-local-file",         // play a file from this device
 		"remix-opens-panel",       // one slider per MKV track
 		"remix-render",            // render posts the volumes, the new mix plays
 		"remix-needs-mkv",         // no remix without the MKV

@@ -63,3 +63,24 @@ jobs:
           echo "PipeWire sinks:"; pw-link -i | head -20
           timeout 900 ./tests/e2e.sh 1
         '
+
+  phone:
+    # Every page of the web UI fits a phone screen (headless Chrome, no audio)
+    name: Pages fit a phone screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Set up Node.js (built-in WebSocket, to drive Chrome)
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Open each page at a phone's size
+      run: ./tests/phone.sh

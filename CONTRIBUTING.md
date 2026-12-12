@@ -31,6 +31,9 @@ go test ./...
 
 # End-to-end tests (requires a running PipeWire + FFmpeg; silent, run in CI)
 ./tests/e2e.sh
+
+# Every page fits a phone screen (requires Chrome and Node.js 22+; run in CI)
+./tests/phone.sh
 ```
 
 ## Submitting a Pull Request

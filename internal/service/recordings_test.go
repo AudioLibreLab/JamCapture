@@ -257,3 +257,14 @@ func TestTrashRefusesSongBeingMixed(t *testing.T) {
 		t.Errorf("TrashRecording after the mix = %v, want nil", err)
 	}
 }
+
+// Before the first recording the folder does not exist yet: no recording, no error.
+func TestListRecordingsBeforeTheFirstRecording(t *testing.T) {
+	cfg := newTestConfig(t)
+	cfg.Output.Directory = filepath.Join(t.TempDir(), "not-created-yet")
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	recs, err := jcs.ListRecordings()
+	if err != nil || len(recs) != 0 {
+		t.Errorf("ListRecordings() = %v, %v; want no recording and no error", recs, err)
+	}
+}

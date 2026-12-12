@@ -147,12 +147,19 @@ func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootCon
 
 	// Generic fallback for unrecognised hardware — use pw-dump device names when available
 	// Named devices are numbered from 1 per device, so input N matches the device's own input N.
+	genericPorts = tidyGenericPorts(genericPorts)
 	genericIDs := make([]string, len(genericPorts))
 	perDevice := make(map[string]int)
 	for i, p := range genericPorts {
 		id := fmt.Sprintf("hw_input_%d", i+1)
 		name := id
-		if p.DeviceName != "" {
+		mode := "mono"
+		if len(p.Ports) == 2 {
+			mode = "stereo" // a built-in microphone: one track
+			if p.DeviceName != "" {
+				id, name = SanitizeID(p.DeviceName), p.DeviceName
+			}
+		} else if p.DeviceName != "" {
 			perDevice[p.DeviceName]++
 			n := perDevice[p.DeviceName]
 			slug := SanitizeID(p.DeviceName)
@@ -164,7 +171,7 @@ func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootCon
 			ID:        id,
 			Name:      name,
 			Sources:   p.Ports,
-			AudioMode: "mono",
+			AudioMode: mode,
 			Type:      "hardware",
 			Volume:    4.0,
 		})
@@ -224,6 +231,48 @@ func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootCon
 		Configs:                  profiles,
 		SupportedAudioExtensions: []string{"flac", "wav", "mp3"},
 	}
+}
+
+var webcamRe = regexp.MustCompile(`(?i)webcam|camera`)
+
+// tidyGenericPorts prepares unrecognised inputs for a first configuration:
+// a webcam microphone is left out when there is another input, and the left
+// and right inputs of the built-in sound card (alsa_input.pci-...) become one
+// stereo input. The inputs of an unknown USB interface stay separate: they
+// are often two instruments.
+func tidyGenericPorts(ports []NamedPort) []NamedPort {
+	isWebcam := func(p NamedPort) bool {
+		return webcamRe.MatchString(p.DeviceName) || (len(p.Ports) > 0 && webcamRe.MatchString(p.Ports[0]))
+	}
+	other := false
+	for _, p := range ports {
+		other = other || !isWebcam(p)
+	}
+	byPort := map[string]bool{}
+	for _, p := range ports {
+		if len(p.Ports) == 1 {
+			byPort[p.Ports[0]] = true
+		}
+	}
+	var out []NamedPort
+	for _, p := range ports {
+		if other && isWebcam(p) {
+			continue
+		}
+		if len(p.Ports) == 1 && strings.HasPrefix(p.Ports[0], "alsa_input.pci-") {
+			node, suffix, _ := strings.Cut(p.Ports[0], ":")
+			right := node + ":capture_FR"
+			if suffix == "capture_FL" && byPort[right] {
+				out = append(out, NamedPort{Ports: []string{p.Ports[0], right}, DeviceName: p.DeviceName})
+				continue
+			}
+			if suffix == "capture_FR" && byPort[node+":capture_FL"] {
+				continue // with its left input
+			}
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 func detectAudioPlayer() string {

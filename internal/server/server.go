@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -16,8 +17,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -381,6 +384,13 @@ func (s *Server) Start() error {
 		slog.Info("Web server shut down gracefully")
 		return nil
 	case err := <-errChan:
+		if errors.Is(err, syscall.EADDRINUSE) {
+			next := "8081"
+			if n, convErr := strconv.Atoi(s.port); convErr == nil {
+				next = strconv.Itoa(n + 1)
+			}
+			return fmt.Errorf("port %s is already used by another program: start JamCapture on another port, e.g. jamcapture serve --port %s", s.port, next)
+		}
 		if err != http.ErrServerClosed {
 			return err
 		}

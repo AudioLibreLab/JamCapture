@@ -40,9 +40,10 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `go test -race -count=1 ./...` | Unit tests with the race detector (run in CI) |
 | `./jamcapture serve --port 8080` | Start the web server |
 | `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |
+| `./tests/phone.sh` | Every web page fits a phone screen (headless Chrome, Node 22+); run in CI |
 
 CI (`.github/workflows/ci.yml`) runs vet, `go test -race` (with FFmpeg) and the `nosystray`
-build, plus `tests/e2e.sh` on a headless PipeWire (job `e2e`, ~5 min), on every push and pull request. Never report tests as passing without having run them.
+build, plus `tests/e2e.sh` on a headless PipeWire (job `e2e`, ~5 min) and `tests/phone.sh` (job `phone`), on every push and pull request. Never report tests as passing without having run them.
 
 ## Recording rules (do not break)
 

@@ -421,7 +421,7 @@
         }
     }
 
-    // Plays a file from this computer: uploaded to the server's temp folder.
+    // Plays a file from this device: uploaded to the server's temp folder.
     async function playLocalFile(file) {
         const form = new FormData();
         form.append('audio_file', file);

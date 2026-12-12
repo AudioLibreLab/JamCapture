@@ -31,6 +31,10 @@ then mixing them with customizable volume levels and delay compensation.
 When a song name is provided, it acts as 'jamcapture run [song-name]'.`,
 	Args: cobra.MaximumNArgs(1),
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// The command line is valid: an error from now on is not a usage
+		// error, so the command help would only hide the message.
+		cmd.SilenceUsage = true
+
 		// Configure slog based on verbose level
 		setupLogging(verboseLevel)
 
@@ -79,6 +83,7 @@ When a song name is provided, it acts as 'jamcapture run [song-name]'.`,
 }
 
 func Execute() {
+	rootCmd.SilenceErrors = true // printed once, below
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

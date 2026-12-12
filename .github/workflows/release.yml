@@ -52,6 +52,7 @@ jobs:
         tag_name: ${{ steps.version.outputs.VERSION }}
         name: Release ${{ steps.version.outputs.VERSION }}
         draft: false
+        generate_release_notes: true # lists the merged pull requests
         prerelease: ${{ steps.prerelease.outputs.IS_PRERELEASE }}
         files: |
           jamcapture-linux-amd64

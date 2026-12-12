@@ -132,7 +132,7 @@
         } else if (openProfile === p.name) {
             const cfg = p.config;
             detail = `<div class="row sub detail-row"><div class="chans">${(cfg.channels || []).map(channelRow).join('')}</div>` +
-                `<div>${escapeHtml(cfg.format)} · ${escapeHtml(cfg.sample_rate)} Hz · into ${escapeHtml(cfg.output_dir)}</div></div>`;
+                `<div>${escapeHtml(cfg.format)} · ${escapeHtml(cfg.sample_rate)} Hz · into <span class="path">${escapeHtml(cfg.output_dir)}</span></div></div>`;
         }
         const n = p.config ? (p.config.channels || []).length : 0;
         const count = p.config ? ` <span class="date">${n} channel${n === 1 ? '' : 's'}</span>` : '';
@@ -264,7 +264,7 @@
         try {
             const data = await getJSON('/api/config/globals');
             $('folders').innerHTML =
-                `<div class="row sub"><span>Recordings folder</span><code>${escapeHtml(data.recordings_directory)}</code></div>` +
+                `<div class="row sub"><span>Recordings folder</span><code class="path">${escapeHtml(data.recordings_directory)}</code></div>` +
                 `<div class="row sub"><span>Backing tracks folder</span><code>${escapeHtml(data.backingtracks_directory)}</code></div>`;
         } catch (e) {
             $('folders').innerHTML = '';

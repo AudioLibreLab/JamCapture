@@ -98,6 +98,9 @@ func GroupRecordings(files map[string]time.Time) []Recording {
 // ListRecordings returns the songs and takes of the output directory.
 func (s *JamCaptureService) ListRecordings() ([]Recording, error) {
 	entries, err := os.ReadDir(s.GetConfig().Output.Directory)
+	if os.IsNotExist(err) {
+		return nil, nil // created by the first recording
+	}
 	if err != nil {
 		return nil, err
 	}
