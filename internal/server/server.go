@@ -2510,7 +2510,8 @@ func (s *Server) handleBackingtrackStreamNew(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Check if file exists
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+	info, err := os.Stat(filePath)
+	if err != nil {
 		http.Error(w, "Backing track not found", http.StatusNotFound)
 		return
 	}
@@ -2536,7 +2537,8 @@ func (s *Server) handleBackingtrackStreamNew(w http.ResponseWriter, r *http.Requ
 	// Set headers for audio streaming
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Cache-Control", "public, max-age=3600") // 1 hour cache for backing tracks
+	w.Header().Set("Cache-Control", "no-cache") // a remix or a rename changes the audio of an address
+	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
 
 	// Serve the file
 	http.ServeFile(w, r, filePath)

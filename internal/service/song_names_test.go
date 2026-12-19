@@ -407,3 +407,76 @@ func TestRefreshBackingCopy(t *testing.T) {
 		t.Errorf("current = %q, want Other.flac", got)
 	}
 }
+
+// However a song is mixed again, REC plays the new mix.
+func TestEveryMixRefreshesTheBackingCopy(t *testing.T) {
+	volumes := map[string]float64{"guitar": 1, "backingtrack": 1}
+	for name, mixAgain := range map[string]func(*JamCaptureService) error{
+		"Mix":                 func(s *JamCaptureService) error { return s.Mix("song") },
+		"MixWithOptions":      func(s *JamCaptureService) error { return s.MixWithOptions("song", 1, 1, 0) },
+		"MixWithTrackVolumes": func(s *JamCaptureService) error { return s.MixWithTrackVolumes("song.mkv", volumes) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			jcs, cfg, _ := newSessionServiceRec(t)
+			cfg.Channels = []config.Channel{
+				{Name: "guitar", Type: "hardware", AudioMode: "mono", Volume: 1, Sources: []string{"in"}},
+				{Name: config.BackingTrackName, Type: "software", Role: "backing", Volume: 1},
+			}
+			testutil.BackingMKV(t, cfg.Output.Directory, testutil.TwoSongs)
+			dir := backingDir(t, cfg, "song.flac")
+			if err := mixAgain(jcs); err != nil {
+				t.Fatal(err)
+			}
+			mixed, _ := os.ReadFile(filepath.Join(cfg.Output.Directory, "song.flac"))
+			copied, _ := os.ReadFile(filepath.Join(dir, "song.flac"))
+			if len(mixed) == 0 || !bytes.Equal(copied, mixed) {
+				t.Errorf("backing copy (%d bytes) is not the new mix (%d bytes)", len(copied), len(mixed))
+			}
+		})
+	}
+}
+
+// After a change of output format, the copy in the old format goes to the
+// trash and the new mix takes its place. A file of the same name that was not
+// copied from the song stays.
+func TestRefreshBackingCopyAfterFormatChange(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	for _, f := range []string{"Jam.flac", "Jam.wav", "Solo.wav"} {
+		writeFile(t, cfg.Output.Directory, f)
+	}
+	dir := backingDir(t, cfg, "Jam.flac", "Solo.mp3") // Solo.mp3: added by hand
+	if err := jcs.SetSelectedBackingtrack("Jam.flac"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"Jam.wav", "Solo.wav"} {
+		if err := jcs.refreshBackingCopy(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := listDir(t, dir), "Jam.wav,Solo.mp3,conf.yaml"; got != want {
+		t.Errorf("backing tracks = %s, want %s", got, want)
+	}
+	if got := listDir(t, filepath.Join(dir, trashDir)); got != "Jam.flac" {
+		t.Errorf("trash = %q, want Jam.flac", got)
+	}
+	if got := currentBacking(t, jcs); got != "Jam.wav" {
+		t.Errorf("current = %q, want Jam.wav", got)
+	}
+}
+
+// The backing copy of a deleted song may be all that is left of it: a new
+// recording must not take its name, its mix would replace the copy.
+func TestNewRecordingKeepsClearOfBackingtracks(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	if err := os.MkdirAll(cfg.Output.Directory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	backingDir(t, cfg, "Blues.flac", "Split-take01.flac")
+	for name, want := range map[string]string{"Blues": "Blues_take2", "Split": "Split_take2", "New": "New"} {
+		if got := jcs.uniqueSongName(name); got != want {
+			t.Errorf("uniqueSongName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

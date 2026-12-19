@@ -48,9 +48,11 @@
     // ===== list =====
 
     // Reads the recordings and the backing tracks, then draws them together.
+    // False when a list could not be read: the note says why.
     async function load() {
-        await Promise.all([loadRecordings(), loadBacking()]);
+        const read = await Promise.all([loadRecordings(), loadBacking()]);
         render();
+        return read.every(Boolean);
     }
 
     async function loadRecordings() {
@@ -61,9 +63,11 @@
                 throw new Error(data.error || 'Cannot list the recordings');
             }
             recordings = data.recordings || [];
+            return true;
         } catch (e) {
             recordings = [];
             showNote(e.message);
+            return false;
         }
     }
 
@@ -75,9 +79,10 @@
                 throw new Error(data.error || 'Cannot list the backing tracks');
             }
             backingTracks = data.backingtracks || [];
+            return true;
         } catch (e) {
-            backingTracks = [];
-            showNote(e.message);
+            showNote(e.message); // keep the last known list: it is not empty
+            return false;
         }
     }
 
@@ -462,8 +467,9 @@
         } catch (e) {
             // Private browsing: the switch stays as it is on the Record page.
         }
-        await load();
-        showNote(currentText());
+        if (await load()) {
+            showNote(currentText());
+        }
     }
 
     // Moves a backing track to the trash: the copy of a recording, or a file
@@ -477,7 +483,9 @@
         if (!data) {
             return;
         }
-        await load();
+        if (!await load()) {
+            return;
+        }
         if (added) {
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));

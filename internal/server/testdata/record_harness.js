@@ -90,12 +90,13 @@ function select(name) {
 }
 select('Blues.mp3');
 const stored = {};
+let backingFails = false;
 let suggested = 'Jam';
 const posts = [];
 const routes = {
     '/status': () => ({ status: state.status, session: state.session, suggested_song: suggested,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
-    '/api/backingtracks': () => ({ backingtracks: backing }),
+    '/api/backingtracks': () => (backingFails ? { success: false, error: 'disk' } : { backingtracks: backing }),
     '/api/backingtracks/select': body => { select(JSON.parse(body).name); return { success: true }; },
     '/api/backingtracks/convert': body => {
         const name = JSON.parse(body).recording_name;
@@ -475,6 +476,34 @@ async function pressRec() {
             if (el('backing-name').textContent !== 'Slow BLUES 2') fail('Enter chose ' + el('backing-name').textContent);
             if (!el('backing-list').classList.contains('hidden') || !search.classList.contains('hidden')) fail('list still open');
         }
+    } else if (scenario === 'backing-refreshed-after-error') {
+        // REC can be pressed after an error: it must play the current track.
+        state = { status: 'ERROR', session: null };
+        await advance(600);
+        backing.push(track('Phone.flac'));
+        select('Phone.flac');
+        await advance(2500);
+        await pressRec();
+        if (player.src !== '/bt/Phone.flac') fail('REC plays ' + player.src);
+    } else if (scenario === 'backing-list-error') {
+        // A list that cannot be read is not an empty one.
+        backingFails = true;
+        await advance(2500);
+        if (el('backing-name').textContent !== 'Blues') fail('current lost: ' + el('backing-name').textContent);
+        clickOn('select', 'Blues.mp3');
+        await flush();
+        if (el('backing-name').textContent !== 'Blues') fail('current lost after a choice: ' + el('backing-name').textContent);
+    } else if (scenario === 'latest-rename-backing') {
+        // The renamed copy has a new address at once, not at the next refresh.
+        clickOn('backing-on', 'Jam.flac');
+        await flush();
+        clickOn('rename', 'Jam');
+        const input = el('rename-input');
+        input.value = 'Slow';
+        backing = backing.map(b => (b.name === 'Jam.flac' ? Object.assign(track('Slow.flac'), { is_selected: true }) : b));
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        await flush();
+        if (el('backing-name').textContent !== 'Slow') fail('current: ' + el('backing-name').textContent);
     } else if (scenario === 'backing-refreshed-on-return') {
         // Changed from the phone: this page follows, at once when it comes
         // back, within a few seconds when it stayed in view.

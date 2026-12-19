@@ -94,7 +94,7 @@ function fetch(url, options) {
         posts.push('render ' + JSON.stringify(req));
         body = { success: true, output_file: 'Blues.flac', stream_url: '/api/mix/stream/Blues.flac' };
     } else if (url === '/api/backingtracks') {
-        body = { backingtracks: backing };
+        body = backingFails ? { success: false, error: 'disk' } : { backingtracks: backing };
     } else if (url === '/api/backingtracks/select') {
         const name = JSON.parse(options.body).name;
         posts.push('select ' + name);
@@ -125,6 +125,7 @@ let progressRow = null;
 const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: () => row });
 
 const stored = {};
+let backingFails = false;
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     decodeURIComponent,
@@ -211,6 +212,13 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         await flush();
         if (!note().includes('No track selected')) fail('note: ' + note());
         if (list().includes('>B<')) fail('B still listed: ' + list());
+    } else if (scenario === 'backing-list-error') {
+        // A list that cannot be read is not an empty one.
+        backingFails = true;
+        clickOn('backing-on', 'Blues.flac');
+        await flush();
+        if (!rowOf('A').includes('data-trash-backing')) fail('backing tracks lost: ' + list());
+        if (note() !== 'disk') fail('note: ' + note());
     } else if (scenario === 'backing-off-other') {
         clickOn('backing-off', 'Blues.flac');
         await flush();

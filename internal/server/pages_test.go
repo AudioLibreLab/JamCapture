@@ -58,6 +58,7 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-stops-player", // no player left on a deleted file
 		"backing-on",          // copied, current, REC plays it
 		"backing-off",         // the next one takes over
+		"backing-list-error",  // not an empty list
 		"backing-off-other",   // the current one stays
 		"backing-no-mix",      // says what to do
 		"backing-off-stops-player",
@@ -275,9 +276,12 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"latest-backing-off",   // the next one takes over, the player stops
 		"latest-backing-twice", // one request
 		"latest-delete",
-		"backing-search-hidden",       // not for 5 tracks
-		"backing-search",              // filters, Enter picks the first match
-		"backing-search-keys",         // Escape closes, Space does not record
+		"backing-search-hidden",         // not for 5 tracks
+		"backing-search",                // filters, Enter picks the first match
+		"backing-search-keys",           // Escape closes, Space does not record
+		"backing-refreshed-after-error", // REC is possible then
+		"backing-list-error",            // not an empty list
+		"latest-rename-backing",
 		"backing-refreshed-on-return", // changed from another device
 		"backing-locked",              // no backing change mid-take
 		"no-overlapping-polls",        // a slow /status does not pile up requests

@@ -514,14 +514,17 @@
 
     // ===== backing track section =====
 
-    async function loadBackingTracks() {
-        let tracks = [];
-        try {
-            tracks = (await getJSON('/api/backingtracks')).backingtracks || [];
-        } catch (e) {
-            // none to choose from
+    // The backing tracks, or an error: a list that cannot be read is not empty.
+    async function fetchBackingTracks() {
+        const data = await getJSON('/api/backingtracks');
+        if (data.success === false) {
+            throw new Error(data.error || 'Could not list the backing tracks');
         }
-        applyBackingTracks(tracks);
+        return data.backingtracks || [];
+    }
+
+    async function loadBackingTracks() {
+        applyBackingTracks(await fetchBackingTracks());
     }
 
     function applyBackingTracks(tracks) {
@@ -535,12 +538,13 @@
 
     // Changed from another device or tab: this page follows, at rest only.
     async function refreshBackingTracks() {
-        if (status !== 'STANDBY' || busy || backingBusy) {
+        const atRest = () => status !== 'READY' && status !== 'RECORDING' && !busy && !backingBusy;
+        if (!atRest()) {
             return;
         }
         try {
-            const tracks = (await getJSON('/api/backingtracks')).backingtracks || [];
-            if (status === 'STANDBY' && !busy && !backingBusy && JSON.stringify(tracks) !== JSON.stringify(backingTracks)) {
+            const tracks = await fetchBackingTracks();
+            if (atRest() && JSON.stringify(tracks) !== JSON.stringify(backingTracks)) {
                 applyBackingTracks(tracks);
             }
         } catch (e) {
@@ -850,7 +854,7 @@
             }
         }
         renaming = null;
-        await loadLatest();
+        await Promise.all([loadLatest(), loadBackingTracks()]); // its copy is renamed too
     }
 
     async function postRename(song, newName) {
@@ -1050,7 +1054,7 @@
         pollStatus();
         loadProfile();
         loadTakesMode();
-        loadBackingTracks();
+        loadBackingTracks().catch(e => showError(e.message));
         loadLatest();
         pollBackingApps();
         setInterval(pollStatus, STATUS_POLL_MS);

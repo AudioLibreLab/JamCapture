@@ -143,3 +143,35 @@ func TestRecordingStreamRevalidated(t *testing.T) {
 		t.Errorf("other file = %d %q, want 200 two", w.Code, w.Body.String())
 	}
 }
+
+// A remixed backing track keeps its name: its address must change, or an open
+// page goes on with the audio it has loaded, and the browser must ask again.
+func TestBackingtrackStreamFollowsTheFile(t *testing.T) {
+	srv := newTestServer(t)
+	dir := srv.cfg.BackingtracksDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	address := func(content string, mod time.Time) string {
+		t.Helper()
+		file := filepath.Join(dir, "Jam.flac")
+		if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(file, mod, mod)
+		list, err := srv.service.ListBackingtracks()
+		if err != nil || len(list) != 1 {
+			t.Fatalf("ListBackingtracks = %v, %v", list, err)
+		}
+		return list[0].StreamURL
+	}
+	old := address("one", time.Now().Add(-time.Hour))
+	if now := address("two", time.Now()); now == old {
+		t.Errorf("same address %s for another content", now)
+	}
+	w := httptest.NewRecorder()
+	srv.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, old, nil))
+	if w.Body.String() != "two" || w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("ETag") == "" {
+		t.Errorf("GET %s = %q, Cache-Control %q, ETag %q", old, w.Body.String(), w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
+	}
+}
