@@ -3,6 +3,7 @@
 // Prints "ok" or the reason it failed.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 const [, , scriptPath, scenario] = process.argv;
 
@@ -69,6 +70,7 @@ player.volume = 1;
 player.plays = 0;
 player.play = () => { player.paused = false; player.plays++; return Promise.resolve(); };
 player.pause = () => { player.paused = true; };
+player.removeAttribute = k => { if (k === 'src') player.src = ''; };
 
 // ----- fake server -----
 let state = { status: 'STANDBY', session: null };
@@ -79,12 +81,41 @@ let holdStop = false;        // /stop answers once the mix is written
 const heldStop = [];
 let latestFile = '';
 let recordings = [];
+const track = name => ({ name, stream_url: '/bt/' + name, is_selected: false });
+let backing = [track('Blues.mp3')];
+// The server lists the current track first.
+function select(name) {
+    backing = backing.map(b => Object.assign({}, b, { is_selected: b.name === name }));
+    backing.sort((a, b) => b.is_selected - a.is_selected);
+}
+select('Blues.mp3');
+const stored = {};
 let suggested = 'Jam';
 const posts = [];
 const routes = {
     '/status': () => ({ status: state.status, session: state.session, suggested_song: suggested,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
-    '/api/backingtracks': () => ({ backingtracks: [{ name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true }] }),
+    '/api/backingtracks': () => ({ backingtracks: backing }),
+    '/api/backingtracks/select': body => { select(JSON.parse(body).name); return { success: true }; },
+    '/api/backingtracks/convert': body => {
+        const name = JSON.parse(body).recording_name;
+        backing = [track(name)].concat(backing);
+        select(name);
+        return { success: true };
+    },
+    '/api/backingtracks/trash': body => {
+        const name = JSON.parse(body).name;
+        const gone = backing.find(b => b.name === name);
+        backing = backing.filter(b => b !== gone);
+        if (gone.is_selected && backing.length) select(backing[0].name); // as the service
+        return { success: true, files: ['/bt/.trash/' + name] };
+    },
+    '/api/recordings/delete': body => {
+        const name = JSON.parse(body).name;
+        recordings = recordings.filter(r => r.name !== name);
+        latestFile = '';
+        return { success: true, files: [] };
+    },
     '/api/recordings/rename': body => {
         const req = JSON.parse(body);
         if (req.new_name === 'Used') return { success: false, error: 'already used' };
@@ -134,13 +165,26 @@ const context = {
     Date: { now: () => now, parse: Date.parse },
     setTimeout: (f, ms) => setTimer(f, ms, false), clearTimeout: clearTimer,
     setInterval: (f, ms) => setTimer(f, ms, true), clearInterval: clearTimer,
-    localStorage: { getItem: () => null, setItem: () => {} },
+    localStorage: { getItem: k => (k in stored ? stored[k] : null), setItem: (k, v) => { stored[k] = v; } },
+    encodeURIComponent, decodeURIComponent, matchMedia: () => ({ matches: true }),
     Audio: function () { return makeEl('probe', 'AUDIO'); },
     JCProgress: () => ({ show: row => { progressRow = row; } }),
 };
 context.window = context;
 
 function fail(msg) { console.log(msg); process.exit(0); }
+
+const el = id => document.getElementById(id);
+const latest = () => el('latest-list').innerHTML;
+// A click on an element carrying data-<key>=<value>, or on #<id>.
+function clickOn(key, value) {
+    const btn = { dataset: { [key.replace(/-(\w)/g, (_, c) => c.toUpperCase())]: value }, closest: () => null };
+    document.on_click({ target: { closest: sel => (sel === `[data-${key}]` ? btn : null) }, preventDefault() {} });
+}
+function clickId(id) {
+    document.on_click({ target: { closest: sel => (sel === '#' + id ? el(id) : null) }, preventDefault() {} });
+}
+const sent = path => posts.filter(p => p.startsWith(path));
 
 async function pressRec() {
     document.on_keydown({ key: ' ', code: 'Space', repeat: false, preventDefault() {} });
@@ -153,6 +197,19 @@ async function pressRec() {
             .map(name => ({ name }));
     }
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
+    if (scenario.startsWith('latest-')) {
+        latestFile = 'Jam.flac';
+        recordings = [{ name: 'Jam', mixed: 'Jam.flac', mkv: 'Jam.mkv' }];
+        if (scenario === 'latest-backing-on') stored['jamcapture-backing-on'] = 'false';
+        if (scenario === 'latest-backing-off') {
+            backing.push(track('Jam.flac'));
+            select('Jam.flac');
+        }
+    } else if (scenario.startsWith('backing-search')) {
+        ['a.mp3', 'b.mp3', 'c.mp3', 'Slow BLUES 2.mp3'].forEach(n => backing.push(track(n)));
+        if (scenario !== 'backing-search-hidden') backing.push(track('e.mp3'));
+    }
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
     await advance(600);
@@ -351,6 +408,89 @@ async function pressRec() {
         await pressRec();
         await advance(1200);
         if (document.getElementById('song').value !== 'My Song') fail('name after STOP: ' + document.getElementById('song').value);
+    } else if (scenario === 'latest-actions') {
+        for (const want of ['/api/files/download/Jam.flac', 'href="/recordings?remix=Jam.mkv"', 'data-backing-on="Jam.flac"', 'data-delete="Jam"']) {
+            if (!latest().includes(want)) fail('no ' + want + ' in ' + latest());
+        }
+    } else if (scenario === 'latest-backing-on' || scenario === 'latest-backing-twice') {
+        clickOn('backing-on', 'Jam.flac');
+        if (scenario === 'latest-backing-twice') clickOn('backing-on', 'Jam.flac'); // before the answer
+        await flush();
+        if (sent('/api/backingtracks/convert').length !== 1) fail('posted ' + posts);
+        if (el('backing-name').textContent !== 'Jam') fail('current: ' + el('backing-name').textContent);
+        if (!el('backing-switch').classList.contains('on') || (scenario === 'latest-backing-on' && stored['jamcapture-backing-on'] !== 'true')) fail('switch not on');
+        if (el('note').textContent !== 'REC will play Jam') fail('note: ' + el('note').textContent);
+        if (!latest().includes('data-backing-off="Jam.flac"')) fail('icon not on: ' + latest());
+        await pressRec();
+        if (player.src !== '/bt/Jam.flac' || player.paused) fail('REC plays ' + player.src);
+    } else if (scenario === 'latest-backing-off') {
+        clickOn('url', '/bt/Jam.flac');
+        if (player.paused) fail('the track does not play');
+        clickOn('backing-off', 'Jam.flac');
+        await flush();
+        if (sent('/api/backingtracks/trash').length !== 1) fail('posted ' + posts);
+        if (!player.paused) fail('player still on the track turned off');
+        if (el('backing-name').textContent !== 'Blues') fail('current: ' + el('backing-name').textContent);
+        if (el('note').textContent !== 'REC will play Blues') fail('note: ' + el('note').textContent);
+        if (!latest().includes('data-backing-on="Jam.flac"')) fail('icon not off: ' + latest());
+    } else if (scenario === 'latest-delete') {
+        clickOn('url', '/api/recording/Jam.flac');
+        clickOn('delete', 'Jam');
+        await flush();
+        if (sent('/api/recordings/delete').join() !== '/api/recordings/delete?{"name":"Jam"}') fail('posted ' + posts);
+        if (!player.paused) fail('player still on a deleted take');
+        if (latest().includes('Jam')) fail('take still listed: ' + latest());
+        if (!el('note').textContent.includes('trash')) fail('note: ' + el('note').textContent);
+    } else if (scenario === 'backing-search-hidden') {
+        clickId('backing-change');
+        if (!el('backing-search').classList.contains('hidden')) fail('search shown for 5 tracks');
+    } else if (scenario === 'backing-search' || scenario === 'backing-search-keys') {
+        const list = () => el('backing-list').innerHTML;
+        const search = el('backing-search');
+        const key = k => document.on_keydown({ key: k, code: k === ' ' ? 'Space' : k, target: search, preventDefault() {} });
+        const type = text => { search.value = text; search.dispatch('input'); };
+        if (!search.classList.contains('hidden')) fail('search shown before "change"');
+        search.value = 'old';
+        clickId('backing-change');
+        if (search.classList.contains('hidden') || search.value !== '') fail('search hidden or not empty: ' + search.value);
+        if (document.activeElement !== search) fail('search without focus');
+        if (scenario === 'backing-search-keys') {
+            search.tagName = 'INPUT';
+            key(' ');
+            await flush();
+            if (sent('/ready').length) fail('Space started a recording');
+            key('Escape');
+            if (!el('backing-list').classList.contains('hidden') || !search.classList.contains('hidden')) fail('Escape did not close the list');
+        } else {
+            type('blu');
+            if (!list().includes('Blues.mp3') || !list().includes('Slow BLUES 2.mp3') || list().includes('a.mp3')) fail('blu: ' + list());
+            type('zzz');
+            if (!list().includes('No match')) fail('zzz: ' + list());
+            key('Enter');
+            await flush();
+            if (sent('/api/backingtracks/select').length) fail('Enter without match posted ' + posts);
+            type('slow');
+            key('Enter');
+            await flush();
+            if (el('backing-name').textContent !== 'Slow BLUES 2') fail('Enter chose ' + el('backing-name').textContent);
+            if (!el('backing-list').classList.contains('hidden') || !search.classList.contains('hidden')) fail('list still open');
+        }
+    } else if (scenario === 'backing-refreshed-on-return') {
+        // Changed from the phone: this page follows, at once when it comes
+        // back, within a few seconds when it stayed in view.
+        backing.push(track('Jam.flac'));
+        select('Jam.flac');
+        document.on_visibilitychange();
+        await flush();
+        if (el('backing-name').textContent !== 'Jam') fail('on return: ' + el('backing-name').textContent);
+        select('Blues.mp3');
+        await advance(2500);
+        if (el('backing-name').textContent !== 'Blues') fail('in view: ' + el('backing-name').textContent);
+        await pressRec();
+        select('Jam.flac');
+        document.on_visibilitychange();
+        await advance(2500);
+        if (el('backing-name').textContent !== 'Blues') fail('changed during a session');
     } else {
         fail('unknown scenario ' + scenario);
     }

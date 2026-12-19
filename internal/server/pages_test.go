@@ -270,17 +270,26 @@ func TestRecordPageBehaviour(t *testing.T) {
 	}
 	for _, scenario := range []string{
 		"backing-restarts",     // a track that ended in READY plays again on RECORDING
-		"backing-locked",       // no backing change mid-take
-		"no-overlapping-polls", // a slow /status does not pile up requests
-		"hung-status-recovers", // a /status that never answers does not stop polling
-		"rec-refresh-not-lost", // the refresh asked by REC is not dropped
-		"latest-after-stop",    // latest takes show the mix written by STOP
-		"song-name-saved",      // the typed name is saved and comes back after STOP
-		"progress-line",        // under what plays, even with two files of the same name
-		"rename-latest",        // click a latest take's name to rename its song
-		"rename-during-stop",   // the refresh after the mix keeps the field
-		"song-suggestions",     // names of the existing songs, for the song field
-		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
+		"latest-actions",       // the icons of the Recordings page
+		"latest-backing-on",    // copied, current, switch on, REC plays it
+		"latest-backing-off",   // the next one takes over, the player stops
+		"latest-backing-twice", // one request
+		"latest-delete",
+		"backing-search-hidden",       // not for 5 tracks
+		"backing-search",              // filters, Enter picks the first match
+		"backing-search-keys",         // Escape closes, Space does not record
+		"backing-refreshed-on-return", // changed from another device
+		"backing-locked",              // no backing change mid-take
+		"no-overlapping-polls",        // a slow /status does not pile up requests
+		"hung-status-recovers",        // a /status that never answers does not stop polling
+		"rec-refresh-not-lost",        // the refresh asked by REC is not dropped
+		"latest-after-stop",           // latest takes show the mix written by STOP
+		"song-name-saved",             // the typed name is saved and comes back after STOP
+		"progress-line",               // under what plays, even with two files of the same name
+		"rename-latest",               // click a latest take's name to rename its song
+		"rename-during-stop",          // the refresh after the mix keeps the field
+		"song-suggestions",            // names of the existing songs, for the song field
+		"rec-dates-the-name",          // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()
 		if err != nil {

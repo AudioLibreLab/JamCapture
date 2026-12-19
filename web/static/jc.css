@@ -144,10 +144,16 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
                                 border-radius: 8px; padding: 6px 10px; }
 .search input { flex: 1; min-width: 0; }
 .note.flash { margin-top: 12px; }
+.group .note.flash { margin: 8px 0 12px; }
 .path { overflow-wrap: anywhere; } /* a long folder must not widen the page on a phone */
 .note.about { margin-top: 12px; }
 .note.about a { color: inherit; text-decoration: none; }
 .note.about a:hover { text-decoration: underline; }
+
+/* The backing tracks to choose from (Record page) */
+#backing-search { width: 100%; margin: 8px 0; padding: 6px 10px; font: inherit; color: var(--text); background: var(--card);
+                  border: 1px solid var(--line); border-radius: 8px; }
+#backing-list { max-height: 260px; overflow-y: auto; }
 
 /* Icon buttons (icons.js): 40px wide for a finger. The style sets the line and the colours. */
 .icon { width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center;
