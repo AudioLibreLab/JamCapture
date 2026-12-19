@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -221,9 +222,15 @@ func TestMixAfterRenameWithSpaces(t *testing.T) {
 	if err := jcs.RenameRecording("song", "Blues in A"); err != nil {
 		t.Fatal(err)
 	}
+	stale := filepath.Join(backingDir(t, cfg, "Blues in A.flac"), "Blues in A.flac")
 	volumes := map[string]float64{"guitar": 1, "backingtrack": 1}
 	if err := jcs.MixWithTrackAndGlobalVolumes("Blues in A.mkv", volumes, 1); err != nil {
 		t.Fatal(err)
+	}
+	// The song is a backing track: REC must play the new mix.
+	mixed, _ := os.ReadFile(filepath.Join(dir, "Blues in A.flac"))
+	if copied, _ := os.ReadFile(stale); len(mixed) == 0 || !bytes.Equal(copied, mixed) {
+		t.Errorf("backing copy (%d bytes) is not the new mix (%d bytes)", len(copied), len(mixed))
 	}
 	if got, want := listDir(t, dir), "Blues in A.flac,Blues in A.mkv,Blues_in_A.flac"; got != want {
 		t.Errorf("files = %s, want %s", got, want)
@@ -315,5 +322,88 @@ func TestRenameConcurrentWithSessionNoRace(t *testing.T) {
 	wg.Wait()
 	if got := listDir(t, cfg.Output.Directory); got != "A.flac" && got != "B.flac" {
 		t.Errorf("files = %s, want one song", got)
+	}
+}
+
+// backingDir creates the backing tracks folder with files.
+func backingDir(t *testing.T, cfg *config.Config, files ...string) string {
+	t.Helper()
+	dir := cfg.BackingtracksDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		writeFile(t, dir, f)
+	}
+	return dir
+}
+
+// A renamed song stays a backing track, and the current one stays current.
+func TestRenameRecordingRenamesBackingCopies(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	for _, f := range []string{"Jam.mkv", "Jam.flac", "Jam-take01.flac"} {
+		writeFile(t, cfg.Output.Directory, f)
+	}
+	dir := backingDir(t, cfg, "Jam.flac", "Jam-take01.flac", "Other.mp3")
+	if err := jcs.SetSelectedBackingtrack("Jam-take01.flac"); err != nil {
+		t.Fatal(err)
+	}
+	if err := jcs.RenameRecording("Jam", "Blues"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := listDir(t, dir), "Blues-take01.flac,Blues.flac,Other.mp3,conf.yaml"; got != want {
+		t.Errorf("backing tracks = %s, want %s", got, want)
+	}
+	if got := currentBacking(t, jcs); got != "Blues-take01.flac" {
+		t.Errorf("current = %q, want Blues-take01.flac", got)
+	}
+}
+
+// A new name that a backing track has would make the song look like one.
+func TestRenameRecordingRefusedByBackingtrack(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	writeFile(t, cfg.Output.Directory, "Jam.flac")
+	dir := backingDir(t, cfg, "Used.mp3", "Alone.mp3")
+	if err := jcs.RenameRecording("Jam", "Used"); err == nil {
+		t.Error("rename to the name of a backing track accepted")
+	}
+	if err := jcs.RenameRecording("Alone", "Other"); err == nil {
+		t.Error("a backing track without recording was renamed")
+	}
+	if got := listDir(t, cfg.Output.Directory); got != "Jam.flac" {
+		t.Errorf("recordings = %s", got)
+	}
+	if got := listDir(t, dir); got != "Alone.mp3,Used.mp3" {
+		t.Errorf("backing tracks = %s", got)
+	}
+}
+
+// A remixed song that is a backing track: REC plays the new mix.
+func TestRefreshBackingCopy(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := backingDir(t, cfg, "Jam.flac", "Other.flac")
+	if err := os.WriteFile(filepath.Join(cfg.Output.Directory, "Jam.flac"), []byte("new"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, cfg.Output.Directory, "Absent.flac")
+	if err := jcs.SetSelectedBackingtrack("Other.flac"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"Jam.flac", "Absent.flac"} {
+		if err := jcs.refreshBackingCopy(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "Jam.flac")); string(data) != "new" {
+		t.Errorf("copy = %q, want the new mix", data)
+	}
+	if got := listDir(t, dir); got != "Jam.flac,Other.flac,conf.yaml" {
+		t.Errorf("backing tracks = %s", got)
+	}
+	if got := currentBacking(t, jcs); got != "Other.flac" {
+		t.Errorf("current = %q, want Other.flac", got)
 	}
 }

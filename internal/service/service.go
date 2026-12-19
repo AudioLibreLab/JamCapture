@@ -514,6 +514,9 @@ func (s *JamCaptureService) Mix(songName string) error {
 	if err := s.updateLastMixedFile(outputFilename); err != nil {
 		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
 	}
+	if err := s.refreshBackingCopy(outputFilename); err != nil {
+		slog.Warn("Cannot update the backing track with the new mix", "error", err, "filename", outputFilename)
+	}
 
 	return nil
 }
@@ -926,6 +929,20 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	return s.selectBackingtrackLocked(recordingName)
 }
 
+// refreshBackingCopy replaces the backing track copied from a recording by its
+// new mix, if there is one. The current backing track does not change.
+func (s *JamCaptureService) refreshBackingCopy(mixed string) error {
+	s.backingtrackMutex.Lock()
+	defer s.backingtrackMutex.Unlock()
+	dest := filepath.Join(s.getBackingtracksDirectory(), mixed)
+	if _, err := os.Stat(dest); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return copyFile(filepath.Join(s.GetConfig().Output.Directory, mixed), dest)
+}
+
 // copyFile copies src to dst through a temp file, so a failed copy never
 // leaves a truncated backing track.
 func copyFile(src, dst string) error {
@@ -1146,6 +1163,9 @@ func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackV
 	outputFilename := songName + "." + outputExtension
 	if err := s.updateLastMixedFile(outputFilename); err != nil {
 		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
+	}
+	if err := s.refreshBackingCopy(outputFilename); err != nil {
+		slog.Warn("Cannot update the backing track with the new mix", "error", err, "filename", outputFilename)
 	}
 
 	return nil

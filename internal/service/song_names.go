@@ -130,7 +130,7 @@ func (s *JamCaptureService) mixing(name string) func() {
 }
 
 // RenameRecording renames a song: its mix, its MKV and every take split from
-// it, or nothing.
+// it, and their copies in the backing tracks folder, or nothing.
 func (s *JamCaptureService) RenameRecording(name, newName string) error {
 	if err := checkTrashName(name); err != nil {
 		return err
@@ -171,23 +171,42 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 	}
 	type move struct{ from, to string }
 	var moves []move
-	for _, e := range entries {
-		file := e.Name()
-		ext := filepath.Ext(file)
-		if lower := strings.ToLower(ext); e.IsDir() || (lower != ".mkv" && !mixedExts[lower]) {
-			continue
+	// collect adds the files of the song in dir, and its MKV files if mkv.
+	collect := func(dir string, entries []os.DirEntry, mkv bool) error {
+		for _, e := range entries {
+			file := e.Name()
+			ext := filepath.Ext(file)
+			if lower := strings.ToLower(ext); e.IsDir() || (!mixedExts[lower] && (lower != ".mkv" || !mkv)) {
+				continue
+			}
+			base := strings.TrimSuffix(file, ext)
+			switch songOf(base) {
+			case newName:
+				return fmt.Errorf("the name %q is already used", newName)
+			case name:
+				moves = append(moves, move{filepath.Join(dir, file),
+					filepath.Join(dir, newName+strings.TrimPrefix(base, name)+ext)})
+			}
 		}
-		base := strings.TrimSuffix(file, ext)
-		switch songOf(base) {
-		case newName:
-			return fmt.Errorf("the name %q is already used", newName)
-		case name:
-			moves = append(moves, move{filepath.Join(dir, file),
-				filepath.Join(dir, newName+strings.TrimPrefix(base, name)+ext)})
-		}
+		return nil
+	}
+	if err := collect(dir, entries, true); err != nil {
+		return err
 	}
 	if len(moves) == 0 {
 		return fmt.Errorf("no recording named %q", name)
+	}
+	// Its copies in the backing tracks folder follow, or they would no longer
+	// be known as this song's.
+	s.backingtrackMutex.Lock()
+	defer s.backingtrackMutex.Unlock()
+	backingDir := s.getBackingtracksDirectory()
+	copies, err := os.ReadDir(backingDir)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := collect(backingDir, copies, false); err != nil {
+		return err
 	}
 	for i, m := range moves {
 		if err := os.Rename(m.from, m.to); err != nil {
@@ -197,6 +216,16 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 				}
 			}
 			return err
+		}
+	}
+	if current, err := s.getSelectedBackingtrackName(); err == nil && current != "" {
+		for _, m := range moves {
+			if m.from != filepath.Join(backingDir, current) {
+				continue
+			}
+			if err := s.selectBackingtrackLocked(filepath.Base(m.to)); err != nil {
+				slog.Warn("Cannot keep the current backing track", "file", m.to, "error", err)
+			}
 		}
 	}
 	slog.Info("Recording renamed", "from", name, "to", newName, "files", len(moves))
