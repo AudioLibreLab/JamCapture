@@ -268,3 +268,48 @@ func TestListRecordingsBeforeTheFirstRecording(t *testing.T) {
 		t.Errorf("ListRecordings() = %v, %v; want no recording and no error", recs, err)
 	}
 }
+
+// currentBacking is the name of the backing track REC plays, "" for none.
+func currentBacking(t *testing.T, jcs *JamCaptureService) string {
+	t.Helper()
+	bt, err := jcs.GetSelectedBackingtrack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bt == nil {
+		return ""
+	}
+	return bt.Name
+}
+
+// When the current backing track goes, the most recent other one takes over.
+func TestTrashCurrentBackingtrackFallsBack(t *testing.T) {
+	cfg := newTestConfig(t)
+	jcs := New(cfg, "", nil).(*JamCaptureService)
+	dir := cfg.BackingtracksDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"New.flac", "Mid.flac", "Old.flac"} {
+		writeFile(t, dir, name)
+		at := time.Now().Add(-time.Duration(i+1) * time.Hour)
+		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct{ current, trash, want string }{
+		{"New.flac", "New.flac", "Mid.flac"},
+		{"Old.flac", "Mid.flac", "Old.flac"}, // not the current one: nothing changes
+		{"Old.flac", "Old.flac", ""},
+	} {
+		if err := jcs.SetSelectedBackingtrack(step.current); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := jcs.TrashBackingtrack(step.trash); err != nil {
+			t.Fatal(err)
+		}
+		if got := currentBacking(t, jcs); got != step.want {
+			t.Errorf("current %s, %s trashed: now %q, want %q", step.current, step.trash, got, step.want)
+		}
+	}
+}

@@ -55,24 +55,76 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-to-trash",      // no dialog, row gone, the note says where
 		"search-hidden-for-10", // search only past 10 songs
 		"search-shown-for-11",
-		"delete-stops-player",     // no player left on a deleted file
-		"backing-list-select",     // the library, ✓ on the selected track
-		"backing-delete-to-trash", // backing tracks go to the trash too
-		"convert-recording",       // use a recording as a backing track
-		"play-local-file",         // play a file from this device
-		"remix-opens-panel",       // one slider per MKV track
-		"remix-render",            // render posts the volumes, the new mix plays
-		"remix-needs-mkv",         // no remix without the MKV
-		"rename-song",             // in place; a refusal keeps the field open
-		"progress-line",           // under the song that plays, kept on pause
-		"rename-cancel",           // Escape
-		"rename-after-remix",      // the new mix stops too
+		"delete-stops-player", // no player left on a deleted file
+		"backing-on",          // copied, current, REC plays it
+		"backing-off",         // the next one takes over
+		"backing-list-error",  // not an empty list
+		"backing-off-other",   // the current one stays
+		"backing-no-mix",      // says what to do
+		"backing-off-stops-player",
+		"backing-click-twice", // one request
+		"added-files-listed",  // in the same list, a copy is not a second row
+		"sort-backing-first",  // a take that is on counts for its song
+		"remix-from-link",     // from the Record page
+		"remix-from-stale-link",
+		"delete-keeps-backing", // its copy becomes an added file
+		"play-local-file",      // play a file from this device
+		"remix-opens-panel",    // one slider per MKV track
+		"remix-render",         // render posts the volumes, the new mix plays
+		"remix-needs-mkv",      // no remix without the MKV
+		"rename-song",          // in place; a refusal keeps the field open
+		"progress-line",        // under the song that plays, kept on pause
+		"rename-cancel",        // Escape
+		"rename-after-remix",   // the new mix stops too
 		"delete-after-remix",
-		"rename-keeps-focus",  // when the list is drawn again
-		"rename-songs-only",   // takes follow their song
-		"manage-link-scrolls", // "manage ›" on the Record page lands on Backing tracks
+		"rename-keeps-focus", // when the list is drawn again
+		"rename-songs-only",  // takes follow their song
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+func TestIconsScriptServed(t *testing.T) {
+	s := newTestServer(t)
+	w := httptest.NewRecorder()
+	s.handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/icons.js", nil))
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("GET /static/icons.js = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, page := range []string{"index.html", "recordings.html"} {
+		data, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `src="/static/icons.js"`) {
+			t.Errorf("%s does not load icons.js", page)
+		}
+	}
+}
+
+// The icon buttons shared by the Record and Recordings pages
+// (testdata/icons_harness.js).
+func TestIconButtons(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"order",      // download, remix, backing track, delete
+		"on-off",     // the tooltip says what a click does
+		"no-mkv",     // no remix
+		"no-mix",     // cannot be a backing track yet
+		"remix-link", // from the Record page
+		"escaping",   // quotes, # and % in names
+		"added",      // a file added by hand
+	} {
+		out, err := exec.Command(node, "testdata/icons_harness.js", "../../web/static/icons.js", scenario).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
 		}
@@ -219,17 +271,29 @@ func TestRecordPageBehaviour(t *testing.T) {
 	}
 	for _, scenario := range []string{
 		"backing-restarts",     // a track that ended in READY plays again on RECORDING
-		"backing-locked",       // no backing change mid-take
-		"no-overlapping-polls", // a slow /status does not pile up requests
-		"hung-status-recovers", // a /status that never answers does not stop polling
-		"rec-refresh-not-lost", // the refresh asked by REC is not dropped
-		"latest-after-stop",    // latest takes show the mix written by STOP
-		"song-name-saved",      // the typed name is saved and comes back after STOP
-		"progress-line",        // under what plays, even with two files of the same name
-		"rename-latest",        // click a latest take's name to rename its song
-		"rename-during-stop",   // the refresh after the mix keeps the field
-		"song-suggestions",     // names of the existing songs, for the song field
-		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
+		"latest-actions",       // the icons of the Recordings page
+		"latest-backing-on",    // copied, current, switch on, REC plays it
+		"latest-backing-off",   // the next one takes over, the player stops
+		"latest-backing-twice", // one request
+		"latest-delete",
+		"backing-search-hidden",         // not for 5 tracks
+		"backing-search",                // filters, Enter picks the first match
+		"backing-search-keys",           // Escape closes, Space does not record
+		"backing-refreshed-after-error", // REC is possible then
+		"backing-list-error",            // not an empty list
+		"latest-rename-backing",
+		"backing-refreshed-on-return", // changed from another device
+		"backing-locked",              // no backing change mid-take
+		"no-overlapping-polls",        // a slow /status does not pile up requests
+		"hung-status-recovers",        // a /status that never answers does not stop polling
+		"rec-refresh-not-lost",        // the refresh asked by REC is not dropped
+		"latest-after-stop",           // latest takes show the mix written by STOP
+		"song-name-saved",             // the typed name is saved and comes back after STOP
+		"progress-line",               // under what plays, even with two files of the same name
+		"rename-latest",               // click a latest take's name to rename its song
+		"rename-during-stop",          // the refresh after the mix keeps the field
+		"song-suggestions",            // names of the existing songs, for the song field
+		"rec-dates-the-name",          // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()
 		if err != nil {

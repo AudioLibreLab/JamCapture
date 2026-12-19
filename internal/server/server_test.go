@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -219,5 +220,33 @@ func TestStatusJSONCarriesSignal(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"signal":{"guitar":true}`) {
 		t.Fatalf("status JSON misses the signal: %s", b)
+	}
+}
+
+// A name with %, + or # is streamed and downloaded as it is on the disk.
+func TestBackingtrackURLsWithSpecialCharacters(t *testing.T) {
+	s := newTestServer(t)
+	dir := s.currentConfig().BackingtracksDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	const name = "C+G #1 100%.mp3"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("sound"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.currentConfig().Output.Directory, name), []byte("sound"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.service.ListBackingtracks()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListBackingtracks = %v, %v", list, err)
+	}
+	mux := s.routes()
+	for _, u := range []string{list[0].StreamURL, list[0].DownloadURL, "/api/recording/" + url.PathEscape(name)} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, u, nil))
+		if w.Code != http.StatusOK || w.Body.String() != "sound" {
+			t.Errorf("GET %s = %d %q", u, w.Code, w.Body.String())
+		}
 	}
 }

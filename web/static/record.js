@@ -8,6 +8,8 @@
     const STATUS_POLL_MS = 500;
     const BACKING_APPS_POLL_MS = 2000;
     const BACKING_COUNTDOWN_MS = 2000;
+    const BACKING_SEARCH_FROM = 6; // search only past 5 tracks
+    const NOTE_MS = 6000;
 
     const $ = id => document.getElementById(id);
     const player = $('player');
@@ -23,6 +25,9 @@
     let sourceNames = {};       // backing app id -> display name
     let backingTracks = [];
     let selectedTrack = null;
+    let backingBusy = false;    // a change of the backing tracks is in flight
+    let recordings = [];        // every song and take, for the icons of the latest ones
+    let noteTimer = null;
     let playingUrl = null;      // what the inline player plays (two files can share a name)
     let lastError = '';
     let durationProbes = [];  // metadata loads of the latest takes
@@ -99,6 +104,32 @@
     function showError(message) {
         lastError = message || '';
         render();
+    }
+
+    // Under the latest takes: what a click on an icon did.
+    function showNote(text) {
+        const note = $('note');
+        note.textContent = text;
+        note.classList.remove('hidden');
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(() => note.classList.add('hidden'), NOTE_MS);
+    }
+
+    async function postJSON(url, body) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (!data.success) {
+            throw new Error(data.error || 'Request failed');
+        }
+        return data;
+    }
+
+    function withoutExt(file) {
+        return file.replace(/\.[^.]+$/, '');
     }
 
     // The server dates every take (Jam -> Jam_20261209_195837) to keep
@@ -458,6 +489,15 @@
         }
     }
 
+    // Stops the player if it plays one of these addresses.
+    function stopIfPlaying(urls) {
+        if (urls.includes(playingUrl)) {
+            player.pause();
+            player.removeAttribute('src');
+            playingUrl = null;
+        }
+    }
+
     function renderPlayButtons() {
         let row = null;
         document.querySelectorAll('[data-file]').forEach(btn => {
@@ -474,54 +514,152 @@
 
     // ===== backing track section =====
 
-    async function loadBackingTracks() {
-        try {
-            const data = await getJSON('/api/backingtracks');
-            backingTracks = data.backingtracks || [];
-            selectedTrack = backingTracks.find(bt => bt.is_selected) || null;
-        } catch (e) {
-            backingTracks = [];
-            selectedTrack = null;
+    // The backing tracks, or an error: a list that cannot be read is not empty.
+    async function fetchBackingTracks() {
+        const data = await getJSON('/api/backingtracks');
+        if (data.success === false) {
+            throw new Error(data.error || 'Could not list the backing tracks');
         }
+        return data.backingtracks || [];
+    }
+
+    async function loadBackingTracks() {
+        applyBackingTracks(await fetchBackingTracks());
+    }
+
+    function applyBackingTracks(tracks) {
+        backingTracks = tracks;
+        selectedTrack = backingTracks.find(bt => bt.is_selected) || null;
         renderBacking();
+        if (!renaming) { // drawing the list again would close the field
+            renderLatest();
+        }
+    }
+
+    // Changed from another device or tab: this page follows, at rest only.
+    async function refreshBackingTracks() {
+        const atRest = () => status !== 'READY' && status !== 'RECORDING' && !busy && !backingBusy;
+        if (!atRest()) {
+            return;
+        }
+        try {
+            const tracks = await fetchBackingTracks();
+            if (atRest() && JSON.stringify(tracks) !== JSON.stringify(backingTracks)) {
+                applyBackingTracks(tracks);
+            }
+        } catch (e) {
+            // Keep the last known list.
+        }
     }
 
     function renderBacking() {
         const on = isOn($('backing-switch'));
         $('backing-chooser').classList.toggle('hidden', !on);
         if (!on) {
-            $('backing-list').classList.add('hidden');
+            openBackingList(false);
         }
         const play = $('backing-play');
-        $('backing-name').textContent = selectedTrack ? selectedTrack.name.replace(/\.[^.]+$/, '') : 'No track selected';
+        $('backing-name').textContent = selectedTrack ? withoutExt(selectedTrack.name) : 'No track selected';
         play.classList.toggle('hidden', !selectedTrack);
         if (selectedTrack) {
             play.dataset.file = selectedTrack.name;
             play.dataset.url = selectedTrack.stream_url;
         }
-        $('backing-list').innerHTML = backingTracks.length
-            ? backingTracks.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
-                `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('')
-            : '<div class="row sub">No backing track yet: add one on the Recordings page</div>';
+        renderBackingList();
         renderPlayButtons();
+    }
+
+    // ----- the list opened by "change" -----
+
+    let backingListOpen = false;
+
+    function openBackingList(open) {
+        if (open && !backingListOpen) {
+            $('backing-search').value = '';
+        }
+        backingListOpen = open;
+        renderBackingList();
+        // With a finger, the keyboard would hide the list.
+        if (open && backingTracks.length >= BACKING_SEARCH_FROM && window.matchMedia('(pointer: fine)').matches) {
+            $('backing-search').focus();
+        }
+    }
+
+    // The tracks that match the search: the current one, then the most recent.
+    function foundTracks() {
+        const query = backingTracks.length >= BACKING_SEARCH_FROM ? ($('backing-search').value || '').trim().toLowerCase() : '';
+        return backingTracks.filter(bt => withoutExt(bt.name).toLowerCase().includes(query));
+    }
+
+    function renderBackingList() {
+        $('backing-list').classList.toggle('hidden', !backingListOpen);
+        $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < BACKING_SEARCH_FROM);
+        const found = foundTracks();
+        $('backing-list').innerHTML = !backingTracks.length
+            ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings</div>'
+            : !found.length ? '<div class="row sub">No match</div>'
+                : found.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
+                    `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
     }
 
     async function selectBackingTrack(name) {
         try {
-            const response = await fetch('/api/backingtracks/select', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name }),
-            });
-            const data = await response.json();
-            if (!data.success) {
-                throw new Error(data.error || 'Could not select the track');
-            }
-            $('backing-list').classList.add('hidden');
+            await postJSON('/api/backingtracks/select', { name });
+            openBackingList(false);
             await loadBackingTracks();
         } catch (e) {
             showError(e.message);
         }
+    }
+
+    // ----- the icons of the latest takes -----
+
+    // Runs one change at a time: a second click while the first one is on its
+    // way does nothing.
+    async function change(action) {
+        if (backingBusy) {
+            return;
+        }
+        backingBusy = true;
+        try {
+            await action();
+            showError('');
+        } catch (e) {
+            showError(e.message);
+        } finally {
+            backingBusy = false;
+        }
+    }
+
+    function currentText() {
+        return selectedTrack ? 'REC will play ' + withoutExt(selectedTrack.name) : 'No track selected';
+    }
+
+    // Copies the mix to the backing tracks; REC plays it from now on.
+    async function backingOn(file) {
+        await postJSON('/api/backingtracks/convert', { recording_name: file });
+        setSwitch($('backing-switch'), true);
+        saveFlag(BACKING_ON_KEY, true);
+        await loadBackingTracks();
+        showNote(currentText());
+    }
+
+    // Moves the copy to the trash; the take stays.
+    async function backingOff(file) {
+        const track = backingTracks.find(bt => bt.name === file);
+        const wasCurrent = !!track && track === selectedTrack;
+        stopIfPlaying([track && track.stream_url]);
+        await postJSON('/api/backingtracks/trash', { name: file });
+        await loadBackingTracks();
+        showNote(wasCurrent ? currentText() : withoutExt(file) + ' removed from the backing tracks');
+    }
+
+    async function deleteTake(name) {
+        const gone = recordings.filter(r => r.name === name || songOf(r.name) === name);
+        stopIfPlaying(gone.map(r => '/api/recording/' + encodeURIComponent(r.mixed || r.mkv)));
+        await postJSON('/api/recordings/delete', { name });
+        await loadLatest();
+        showNote(`Moved ${name} to the trash`);
     }
 
     // ===== backing apps playing (at rest and READY) =====
@@ -530,6 +668,7 @@
         if (document.hidden) {
             return;
         }
+        refreshBackingTracks();
         try {
             const data = await getJSON('/api/backing-sources');
             const sources = data.sources || [];
@@ -598,10 +737,13 @@
         return name.replace(/-take\d{2}$/, '');
     }
 
-    // Suggests the names of the existing songs while typing one, the latest first.
-    async function loadSongNames() {
+    // Reads the recordings: their files for the icons, and their names, suggested
+    // while typing one, the latest first.
+    async function loadRecordings() {
         try {
             const data = await getJSON('/api/recordings');
+            recordings = [];
+            (data.recordings || []).forEach(r => recordings.push(r, ...(r.takes || [])));
             const names = (data.recordings || []).map(r => songLabel(r.name.replace(/_take\d+$/, '')));
             $('song-names').innerHTML = Array.from(new Set(names)).filter(Boolean)
                 .map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
@@ -611,7 +753,7 @@
     }
 
     async function loadLatest() {
-        loadSongNames();
+        const known = loadRecordings();
         try {
             const response = await fetch('/api/latest-recording', { cache: 'no-store' });
             const data = await response.json();
@@ -620,6 +762,7 @@
         } catch (e) {
             latestFiles = [];
         }
+        await known;
         // Drawn once the rename is over: the field would lose the focus, and
         // the next Space would start a recording.
         if (!renaming) {
@@ -633,6 +776,7 @@
             list.innerHTML = '<div class="row sub">No recording yet</div>';
             return;
         }
+        const backing = new Set(backingTracks.map(bt => bt.name));
         list.innerHTML = latestFiles.map(file => {
             const url = '/api/recording/' + encodeURIComponent(file);
             const name = file.replace(/\.[^.]+$/, '');
@@ -641,10 +785,13 @@
                     `spellcheck="false" aria-label="New song name" value="${escapeHtml(renaming.value)}">` +
                     '<span class="acts"><a data-rename-save="1">save</a><a data-rename-cancel="1">cancel</a></span></div>';
             }
+            const recording = recordings.find(r => r.name === name);
+            const icons = recording
+                ? `<span class="acts">${window.JCIcons.actions(recording, { backing, remixLink: true })}</span>` : '';
             return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(file)}" ` +
                 `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ` +
                 `<a class="name" data-rename="${escapeHtml(name)}" title="Rename the song and its takes">${escapeHtml(name)}</a></span>` +
-                `<span class="v" data-duration="${escapeHtml(url)}"></span></div>`;
+                `<span class="v" data-duration="${escapeHtml(url)}"></span>${icons}</div>`;
         }).join('');
         // Keep the probes referenced until they answer, or the browser may drop them.
         durationProbes = [];
@@ -707,7 +854,7 @@
             }
         }
         renaming = null;
-        await loadLatest();
+        await Promise.all([loadLatest(), loadBackingTracks()]); // its copy is renamed too
     }
 
     async function postRename(song, newName) {
@@ -799,9 +946,20 @@
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
         } else if (target.closest('#backing-change')) {
-            $('backing-list').classList.toggle('hidden');
+            openBackingList(!backingListOpen);
         } else if (target.closest('[data-select]')) {
             selectBackingTrack(target.closest('[data-select]').dataset.select);
+        } else if (target.closest('[data-backing-on]')) {
+            const file = target.closest('[data-backing-on]').dataset.backingOn;
+            change(() => backingOn(file));
+        } else if (target.closest('[data-backing-off]')) {
+            const file = target.closest('[data-backing-off]').dataset.backingOff;
+            change(() => backingOff(file));
+        } else if (target.closest('[data-backing-nomix]')) {
+            showNote('Mix this take first');
+        } else if (target.closest('[data-delete]')) {
+            const name = target.closest('[data-delete]').dataset.delete;
+            change(() => deleteTake(name));
         } else if (target.closest('#backing-play')) {
             if (selectedTrack) {
                 togglePlay(selectedTrack.stream_url);
@@ -840,7 +998,16 @@
             }
             return; // typing: Space must not start a recording
         }
+        if (event.target && event.target.id === 'backing-search' && event.key === 'Enter') {
+            event.preventDefault();
+            const first = foundTracks()[0];
+            if (first) {
+                selectBackingTrack(first.name);
+            }
+            return;
+        }
         if (event.key === 'Escape') {
+            openBackingList(false);
             closeHelp(null);
             return;
         }
@@ -875,13 +1042,19 @@
         });
         document.addEventListener('click', onClick);
         document.addEventListener('keydown', onKey);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                refreshBackingTracks();
+            }
+        });
+        $('backing-search').addEventListener('input', renderBackingList);
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();
         pollStatus();
         loadProfile();
         loadTakesMode();
-        loadBackingTracks();
+        loadBackingTracks().catch(e => showError(e.message));
         loadLatest();
         pollBackingApps();
         setInterval(pollStatus, STATUS_POLL_MS);

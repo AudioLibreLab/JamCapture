@@ -15,7 +15,11 @@ trap cleanup EXIT
 
 (cd "$ROOT" && go build -o "$WORK/jamcapture" .)
 long="$WORK/recordings_of_my_jam_sessions_with_a_name_that_has_no_space/Recordings"
-mkdir -p "$long"
+backing="$WORK/BackingTracks"
+mkdir -p "$long" "$backing"
+# A recording that is a backing track, and a file added by hand (empty: only listed).
+take="A_song_with_a_rather_long_name_20261219_083109"
+touch "$long/$take.mkv" "$long/$take.flac" "$backing/$take.flac" "$backing/An_added_backing_track_with_a_long_name_100bpm.mp3"
 cat > "$WORK/config.yaml" <<YAML
 version: 2
 active_config: phone
@@ -23,6 +27,7 @@ audio: {backend: pipewire, sample_rate: 48000}
 globals:
   output:
     recordings_directory: $long
+    backingtracks_directory: $backing
 definitions:
   channels:
     - {id: guitar, name: guitar, type: hardware, sources: ["in:capture_FL"], audiomode: mono, volume: 1}

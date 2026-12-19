@@ -249,12 +249,21 @@ func (s *JamCaptureService) CurrentSongName() string {
 }
 
 // recordingExists reports whether a recording already exists for songName,
-// either the full recording or takes split from it (auto takes).
+// either the full recording or takes split from it (auto takes), or a backing
+// track: the copy of a deleted song may be all that is left of it, and the mix
+// of a new song with its name would replace it.
 func (s *JamCaptureService) recordingExists(songName string) bool {
 	dir := s.GetConfig().Output.Directory
 	name := util.CleanFileName(songName)
 	if _, err := os.Stat(filepath.Join(dir, name+".mkv")); err == nil {
 		return true
+	}
+	copies, _ := os.ReadDir(s.getBackingtracksDirectory()) // missing: no backing track yet
+	for _, e := range copies {
+		ext := filepath.Ext(e.Name())
+		if !e.IsDir() && mixedExts[strings.ToLower(ext)] && songOf(strings.TrimSuffix(e.Name(), ext)) == name {
+			return true
+		}
 	}
 	// The name stays taken while any of its takes remains
 	entries, err := os.ReadDir(dir)
@@ -500,6 +509,18 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 	return svcStatus, svcSession
 }
 
+// mixed follows every successful mix of a song: its file is the last one mixed,
+// and the backing track copied from the song becomes the new mix.
+func (s *JamCaptureService) mixed(songName string) {
+	file := songName + "." + s.getOutputExtension()
+	if err := s.updateLastMixedFile(file); err != nil {
+		slog.Error("Failed to update last mixed file", "error", err, "filename", file)
+	}
+	if err := s.refreshBackingCopy(file); err != nil {
+		slog.Warn("Cannot update the backing track with the new mix", "error", err, "filename", file)
+	}
+}
+
 // Mix mixes recorded tracks using configuration defaults
 func (s *JamCaptureService) Mix(songName string) error {
 	defer s.mixing(songName)()
@@ -508,13 +529,7 @@ func (s *JamCaptureService) Mix(songName string) error {
 		return err
 	}
 
-	// Update last mixed file with the generated output filename (FLAC/WAV)
-	outputExtension := s.getOutputExtension()
-	outputFilename := songName + "." + outputExtension
-	if err := s.updateLastMixedFile(outputFilename); err != nil {
-		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
-	}
-
+	s.mixed(songName)
 	return nil
 }
 
@@ -526,13 +541,7 @@ func (s *JamCaptureService) MixWithOptions(songName string, guitarVolume, backin
 		return err
 	}
 
-	// Update last mixed file with the generated output filename (FLAC/WAV)
-	outputExtension := s.getOutputExtension()
-	outputFilename := songName + "." + outputExtension
-	if err := s.updateLastMixedFile(outputFilename); err != nil {
-		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
-	}
-
+	s.mixed(songName)
 	return nil
 }
 
@@ -765,7 +774,12 @@ func (s *JamCaptureService) getBackingtracksDirectory() string {
 func (s *JamCaptureService) ListBackingtracks() ([]BackingtrackInfo, error) {
 	s.backingtrackMutex.RLock()
 	defer s.backingtrackMutex.RUnlock()
+	return s.listBackingtracksLocked()
+}
 
+// listBackingtracksLocked is ListBackingtracks for a caller that holds
+// backingtrackMutex.
+func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error) {
 	backingDir := s.getBackingtracksDirectory()
 
 	// Create directory if it doesn't exist
@@ -815,8 +829,10 @@ func (s *JamCaptureService) ListBackingtracks() ([]BackingtrackInfo, error) {
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
 			Extension:    strings.TrimPrefix(ext, "."),
 			IsSelected:   file.Name() == selected,
-			StreamURL:    fmt.Sprintf("/api/backingtracks/stream/%s", file.Name()),
-			DownloadURL:  fmt.Sprintf("/api/backingtracks/download/%s", file.Name()),
+			// The date makes another address for another content under the
+			// same name (remix): an open page must not go on with the old one.
+			StreamURL:   fmt.Sprintf("/api/backingtracks/stream/%s?v=%d", url.PathEscape(file.Name()), info.ModTime().UnixNano()),
+			DownloadURL: "/api/backingtracks/download/" + url.PathEscape(file.Name()),
 		}
 
 		backingtracks = append(backingtracks, backing)
@@ -870,12 +886,16 @@ func (s *JamCaptureService) SetSelectedBackingtrack(name string) error {
 	}
 
 	// Update configuration
-	config := &BackingtrackConfig{
+	return s.selectBackingtrackLocked(name)
+}
+
+// selectBackingtrackLocked remembers the track REC plays, "" for none. The
+// caller holds backingtrackMutex.
+func (s *JamCaptureService) selectBackingtrackLocked(name string) error {
+	return s.saveBackingtrackConfig(&BackingtrackConfig{
 		SelectedBackingtrack: name,
 		LastUpdated:          time.Now().Format(time.RFC3339),
-	}
-
-	return s.saveBackingtrackConfig(config)
+	})
 }
 
 // ConvertRecordingToBackingtrack copies a recording file to the backingtracks
@@ -914,12 +934,43 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	slog.Info("Converted recording to backing track", "recording", recordingName, "dest", destPath)
 
 	// Set as selected backing track (without additional locking)
-	config := &BackingtrackConfig{
-		SelectedBackingtrack: recordingName,
-		LastUpdated:          time.Now().Format(time.RFC3339),
-	}
+	return s.selectBackingtrackLocked(recordingName)
+}
 
-	return s.saveBackingtrackConfig(config)
+// refreshBackingCopy replaces the backing track copied from a recording by its
+// new mix, if there is one. The song stays the current backing track if it was.
+func (s *JamCaptureService) refreshBackingCopy(mixed string) error {
+	s.backingtrackMutex.Lock()
+	defer s.backingtrackMutex.Unlock()
+	dir, recordings := s.getBackingtracksDirectory(), s.GetConfig().Output.Directory
+	exists := func(dir, file string) bool {
+		_, err := os.Stat(filepath.Join(dir, file))
+		return err == nil
+	}
+	newMix := filepath.Join(recordings, mixed)
+	if exists(dir, mixed) {
+		return copyFile(newMix, filepath.Join(dir, mixed))
+	}
+	// Mixed in another format before: the copy has the name of that older mix.
+	base := strings.TrimSuffix(mixed, filepath.Ext(mixed))
+	for ext := range mixedExts {
+		old := base + ext
+		if old == mixed || !exists(dir, old) || !exists(recordings, old) {
+			continue
+		}
+		if err := copyFile(newMix, filepath.Join(dir, mixed)); err != nil {
+			return err
+		}
+		if selected, err := s.getSelectedBackingtrackName(); err == nil && selected == old {
+			if err := s.selectBackingtrackLocked(mixed); err != nil {
+				return err
+			}
+		}
+		if _, err := moveToTrash(dir, old); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyFile copies src to dst through a temp file, so a failed copy never
@@ -1060,7 +1111,7 @@ func (s *JamCaptureService) ListMKVFiles() ([]MKVFileInfo, error) {
 			SizeHuman:    util.FormatBytes(info.Size()),
 			ModTime:      info.ModTime(),
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
-			StreamURL:    fmt.Sprintf("/api/backingtracks/stream/%s", file.Name()),
+			StreamURL:    "/api/backingtracks/stream/" + url.PathEscape(file.Name()),
 			AnalyzeURL:   fmt.Sprintf("/api/mix/analyze/%s", file.Name()),
 			DownloadURL:  "/api/files/download/" + url.PathEscape(file.Name()),
 		}
@@ -1108,13 +1159,7 @@ func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes ma
 
 	slog.Info("Custom mix completed successfully", "filename", filename, "song_name", songName)
 
-	// Update last mixed file with the generated output filename (FLAC/WAV)
-	outputExtension := s.getOutputExtension()
-	outputFilename := songName + "." + outputExtension
-	if err := s.updateLastMixedFile(outputFilename); err != nil {
-		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
-	}
-
+	s.mixed(songName)
 	return nil
 }
 
@@ -1137,12 +1182,6 @@ func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackV
 
 	slog.Info("Custom mix with global volume completed successfully", "filename", filename, "song_name", songName)
 
-	// Update last mixed file with the generated output filename (FLAC/WAV)
-	outputExtension := s.getOutputExtension()
-	outputFilename := songName + "." + outputExtension
-	if err := s.updateLastMixedFile(outputFilename); err != nil {
-		slog.Error("Failed to update last mixed file", "error", err, "filename", outputFilename)
-	}
-
+	s.mixed(songName)
 	return nil
 }
