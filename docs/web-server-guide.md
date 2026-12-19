@@ -76,18 +76,26 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - **Record** page, *Latest takes*: the last session's mix, or every take of an auto takes
   session.
 - **Recordings** page (`/recordings`): every song, newest first, with its takes under it.
-  Per row: ▶ play, **download**, **remix**, **use as backing** (copies the mix to the
-  backing tracks and selects it for REC) and **delete**. Search and sort show up past 10 songs.
+  Per row: ▶ play, then four icons, also on *Latest takes*: download, remix, backing track
+  (the record) and delete. Search and sort (newest, oldest, name, backing tracks first) show
+  up past 10 rows.
 - While a song plays, the line under it shows the time; drag it to move in the song.
 - **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the
   multitrack MKV and the takes of the song are renamed together. Not while the song is
   being recorded or mixed.
-- **remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
+- **Remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
   **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.
-- **Backing tracks** (bottom of the Recordings page, or *manage ›* on the Record page): play
-  a track, click its name to have REC start it (✓), delete it, or play a file from this
-  computer.
+- **Backing track** (the record icon): filled, the take is a backing track; outline, it is
+  not. Turning it on copies the mix to the backing tracks and makes it the *current* one,
+  which REC plays; turning it off moves that copy to the trash, the recording stays. If it was
+  the current one, the most recent other backing track takes over. A renamed or remixed song
+  keeps its backing track up to date; a deleted one leaves it.
+- **Current backing track**: *change ›* on the Record page picks another one, with a search
+  past 5 tracks. It is kept until you choose or turn on another one.
+- Files you put in the backing tracks folder yourself are in the list too: they are always
+  backing tracks, until you delete them.
+- **Play a file from this device**: at the bottom of the Recordings page.
 
 Profiles and channels are described in [configuration.md](configuration.md).
 

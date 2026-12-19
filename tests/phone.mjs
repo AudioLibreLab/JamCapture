@@ -1,5 +1,6 @@
 // Opens each page of the web UI in headless Chrome at a phone's size and
-// fails when something is wider than the screen (the page scrolls sideways).
+// fails when something is wider than the screen (the page scrolls sideways), or
+// when an icon button is too small for a finger.
 // Usage: node tests/phone.mjs http://localhost:8098   (Node 22+, Chrome)
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -62,7 +63,9 @@ const tooWide = `(() => {
     .filter(e => e.getBoundingClientRect().right > w + 1 && getComputedStyle(e).position !== 'fixed')
     .map(e => e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).trim().split(/\\s+/).join('.') : '') +
       ' "' + (e.textContent || '').trim().slice(0, 40) + '": ' + Math.round(e.getBoundingClientRect().right) + 'px');
-  return { width: w, scroll: document.documentElement.scrollWidth, wide: wide.slice(0, 5) };
+  const icons = [...document.querySelectorAll('.icon')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+  const small = icons.filter(r => r.width < 40 || r.height < 40).length;
+  return { icons: icons.length, small, width: w, scroll: document.documentElement.scrollWidth, wide: wide.slice(0, 5) };
 })()`;
 
 let failed = 0;
@@ -82,6 +85,9 @@ try {
     if (r.scroll > r.width) {
       failed++;
       console.log(`FAIL ${page}: ${r.scroll}px wide on a ${r.width}px screen\n  ${r.wide.join('\n  ')}`);
+    } else if (['/', '/recordings'].includes(page) && (!r.icons || r.small)) {
+      failed++;
+      console.log(`FAIL ${page}: ${r.icons} icon buttons, ${r.small} under 40 x 40 px`);
     } else {
       console.log(`ok   ${page} fits a ${r.width}px phone screen`);
     }
