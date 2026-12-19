@@ -82,6 +82,50 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 	}
 }
 
+func TestIconsScriptServed(t *testing.T) {
+	s := newTestServer(t)
+	w := httptest.NewRecorder()
+	s.handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/icons.js", nil))
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("GET /static/icons.js = %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, page := range []string{"index.html", "recordings.html"} {
+		data, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `src="/static/icons.js"`) {
+			t.Errorf("%s does not load icons.js", page)
+		}
+	}
+}
+
+// The icon buttons shared by the Record and Recordings pages
+// (testdata/icons_harness.js).
+func TestIconButtons(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"order",      // download, remix, backing track, delete
+		"on-off",     // the tooltip says what a click does
+		"no-mkv",     // no remix
+		"no-mix",     // cannot be a backing track yet
+		"remix-link", // from the Record page
+		"escaping",   // quotes, # and % in names
+		"added",      // a file added by hand
+	} {
+		out, err := exec.Command(node, "testdata/icons_harness.js", "../../web/static/icons.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
 func TestStylesheetServed(t *testing.T) {
 	s := newTestServer(t)
 	w := httptest.NewRecorder()

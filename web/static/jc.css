@@ -5,6 +5,7 @@
     --bg: #fafafa; --card: #fff; --line: #e5e5ea; --text: #1d1d1f; --muted: #6e6e73; --faint: #c7c7cc;
     --red: #ff3b30; --green: #34c759; --blue: #007aff; --orange: #ff9500;
     --on-accent: #fff; --found: #007aff;
+    --icon-line: 1.6; --icon-cap: butt;
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
 }
 :root[data-theme="dark"] {
@@ -22,6 +23,7 @@
 :root[data-style="jazzy"] {
     --bg: #f5efe3; --card: #fffaf0; --line: #e6dcc8; --text: #2b2118; --muted: #7a6a55; --faint: #cdbfa6;
     --blue: #9a6b1f; --on-accent: #ffffff;
+    --icon-line: 1.4; --icon-cap: round;
     --font: Georgia, "Palatino Linotype", "Book Antiqua", serif;
 }
 :root[data-style="jazzy"][data-theme="dark"] {
@@ -37,6 +39,7 @@
 :root[data-style="funky"] {
     --bg: #fff3e0; --card: #ffffff; --line: #ffd3a1; --text: #2a1036; --muted: #7a4f86; --faint: #e7c6ef;
     --blue: #8a2be2; --on-accent: #ffffff;
+    --icon-line: 2.6; --icon-cap: round;
     --font: "Trebuchet MS", "Arial Rounded MT Bold", "Comic Neue", system-ui, sans-serif;
 }
 :root[data-style="funky"][data-theme="dark"] {
@@ -144,6 +147,21 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .note.about { margin-top: 12px; }
 .note.about a { color: inherit; text-decoration: none; }
 .note.about a:hover { text-decoration: underline; }
+
+/* Icon buttons (icons.js): 40px wide for a finger. The style sets the line and the colours. */
+.icon { width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+        border: none; border-radius: 8px; background: none; padding: 0; }
+.row .icon { color: var(--muted); }
+.icon svg { display: block; fill: none; stroke: currentColor; stroke-width: var(--icon-line);
+            stroke-linecap: var(--icon-cap); stroke-linejoin: round; }
+.row a.icon:hover, .row button.icon:hover, .row .icon.on { color: var(--blue); }
+.row button.icon.del:hover { color: var(--red); }
+button.icon { cursor: pointer; }
+.icon:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.icon .hole { fill: currentColor; stroke: none; }
+.icon.on .disc { fill: currentColor; }
+.icon.on .label { fill: var(--card); stroke: none; }
+.row .acts:has(.icon) { gap: 0; flex: none; margin: -8px -8px -8px 0; }
 
 /* Remix panel */
 .row input[type="range"] { flex: 1; max-width: 60%; accent-color: var(--blue); }

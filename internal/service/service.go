@@ -823,8 +823,8 @@ func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
 			Extension:    strings.TrimPrefix(ext, "."),
 			IsSelected:   file.Name() == selected,
-			StreamURL:    fmt.Sprintf("/api/backingtracks/stream/%s", file.Name()),
-			DownloadURL:  fmt.Sprintf("/api/backingtracks/download/%s", file.Name()),
+			StreamURL:    "/api/backingtracks/stream/" + url.PathEscape(file.Name()),
+			DownloadURL:  "/api/backingtracks/download/" + url.PathEscape(file.Name()),
 		}
 
 		backingtracks = append(backingtracks, backing)
@@ -1081,7 +1081,7 @@ func (s *JamCaptureService) ListMKVFiles() ([]MKVFileInfo, error) {
 			SizeHuman:    util.FormatBytes(info.Size()),
 			ModTime:      info.ModTime(),
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
-			StreamURL:    fmt.Sprintf("/api/backingtracks/stream/%s", file.Name()),
+			StreamURL:    "/api/backingtracks/stream/" + url.PathEscape(file.Name()),
 			AnalyzeURL:   fmt.Sprintf("/api/mix/analyze/%s", file.Name()),
 			DownloadURL:  "/api/files/download/" + url.PathEscape(file.Name()),
 		}

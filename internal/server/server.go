@@ -427,6 +427,7 @@ func readWebPage(name string) ([]byte, error) {
 var staticAssetTypes = map[string]string{
 	"jc.css":        "text/css; charset=utf-8",
 	"theme.js":      "text/javascript; charset=utf-8",
+	"icons.js":      "text/javascript; charset=utf-8",
 	"record.js":     "text/javascript; charset=utf-8",
 	"progress.js":   "text/javascript; charset=utf-8",
 	"settings.js":   "text/javascript; charset=utf-8",
@@ -1919,12 +1920,7 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// URL decode the filename
-	fileName, err := url.QueryUnescape(path)
-	if err != nil {
-		http.Error(w, "Invalid filename encoding", http.StatusBadRequest)
-		return
-	}
+	fileName := path // the path is already decoded: % and + are part of the name
 
 	// Get the output directory from current config
 	outputDir := s.currentConfig().Output.Directory
@@ -2488,12 +2484,7 @@ func (s *Server) handleBackingtrackStreamNew(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// URL decode the filename
-	fileName, err := url.QueryUnescape(path)
-	if err != nil {
-		http.Error(w, "Invalid filename encoding", http.StatusBadRequest)
-		return
-	}
+	fileName := path // the path is already decoded: % and + are part of the name
 
 	// Get the backingtracks directory
 	backingDir := s.getBackingtracksDirectory()
@@ -2565,12 +2556,7 @@ func (s *Server) handleBackingtrackDownload(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// URL decode the filename
-	fileName, err := url.QueryUnescape(filename)
-	if err != nil {
-		http.Error(w, "Invalid filename encoding", http.StatusBadRequest)
-		return
-	}
+	fileName := filename // the path is already decoded: % and + are part of the name
 
 	// Validate filename (prevent path traversal)
 	if strings.Contains(fileName, "..") || strings.Contains(fileName, "/") || strings.Contains(fileName, "\\") {
@@ -2850,17 +2836,7 @@ func (s *Server) handleMixAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// URL decode the filename
-	decodedFilename, err := url.QueryUnescape(filename)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(GenericResponse{
-			Success: false,
-			Error:   "Invalid filename encoding",
-		})
-		return
-	}
+	decodedFilename := filename // the path is already decoded: % and + are part of the name
 
 	// Analyze MKV file
 	analysis, err := s.service.AnalyzeMKVFile(decodedFilename)
@@ -2976,12 +2952,7 @@ func (s *Server) handleMixStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// URL decode the filename
-	decodedFilename, err := url.QueryUnescape(filename)
-	if err != nil {
-		http.Error(w, "Invalid filename encoding", http.StatusBadRequest)
-		return
-	}
+	decodedFilename := filename // the path is already decoded: % and + are part of the name
 
 	// Use the recordings directory as the source for generated mixes (where they are actually saved)
 	recordingDir := s.currentConfig().Output.Directory
