@@ -144,7 +144,7 @@ In `jc.css`, `--icon-line` and `--icon-cap` in each style: classic `1.6` / `butt
 
 **Interfaces:**
 - Consumes: `JCIcons.actions`, `JCIcons.addedActions` and their attributes (Task 3).
-- Produces: `/recordings?sort=backing` and `/recordings?remix=<mkv>`, used by the Record page.
+- Produces: `/recordings?remix=<mkv>`, used by the Record page.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -156,7 +156,7 @@ The harness loads `icons.js` first, gives backing items a `mod_time`, gets a `lo
 - `backing-off-stops-player`: added file `A.wav` is playing, click `trash-backing`: the player has no source.
 - `backing-click-twice`: two clicks before the answer: one post.
 - `added-files-listed`: `A.wav`, with no recording, is a row with its date; `Blues.flac`, a copy of a recording, is not a second row.
-- `sort-backing-first`: `?sort=backing`, songs `New` (off), `Split` (only its take 1 is on) and `Old` (off), added file `A.wav`, oldest of all: order `Split`, `A`, `New`, `Old`. The sort menu is shown although there are fewer than 11 rows, with `backing` chosen.
+- `sort-backing-first`: sort menu on `backing`, songs `New` (off), `Split` (only its take 1 is on) and `Old` (off), added file `A.wav`, oldest of all: order `Split`, `A`, `New`, `Old`.
 - `remix-from-link`: `?remix=Blues.mkv` opens the remix panel; `?remix=Gone.mkv` opens nothing.
 - `delete-keeps-backing`: deleting `Blues` while it is on shows `Blues` as an added file.
 
@@ -177,11 +177,11 @@ The harness loads `icons.js` first, gives backing items a `mod_time`, gets a `lo
 ### Task 5: Record page, buttons on the latest takes
 
 **Files:**
-- Modify: `web/static/record.js`, `web/static/index.html`
+- Modify: `web/static/record.js`, `web/static/index.html`, `web/static/jc.css`
 - Test: `internal/server/testdata/record_harness.js`, `internal/server/pages_test.go`
 
 **Interfaces:**
-- Consumes: `JCIcons.actions(r, { backing, remixLink: true })` (Task 3); `/recordings?sort=backing` (Task 4).
+- Consumes: `JCIcons.actions(r, { backing, remixLink: true })` (Task 3); `/recordings?remix=<mkv>` (Task 4).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -191,14 +191,18 @@ The harness loads `icons.js` first and gets fake routes for convert, trash and `
 - `latest-backing-off`: the current one is turned off: `backing-name` is the fallback, and so is the note; the player stops if it was playing it.
 - `latest-backing-twice`: two clicks, one post.
 - `latest-delete`: posts the delete, and the row goes.
+- `backing-search-hidden`: 5 tracks, "change": no search field. `backing-search`: 6 tracks, "change": the field is shown, empty; typing `blu` leaves only the names that hold it, whatever the case; `zzz` shows `No match`; Enter selects the first match and closes the list; with no match, Enter does nothing.
+- `backing-search-keys`: Escape closes the list; Space in the field does not start a recording.
 - `backing-refreshed-on-return`: the server's current track changes, then `visibilitychange` with the page visible: `backing-name` is the new one. During READY or RECORDING, nothing is read again.
 
 - [ ] **Step 2: Run** `go test ./internal/server -run TestRecordPage -v`. Expected: FAIL on `latest-actions`.
 
 - [ ] **Step 3: Implement**
 
-- `index.html`: `<div class="note flash hidden" id="note"></div>` in `#latest-group`; "manage" links to `/recordings?sort=backing`; the help of "Latest takes" also says: `The record icon makes a take a backing track: REC then plays it.`
+- `index.html`: `<div class="note flash hidden" id="note"></div>` in `#latest-group`; remove the "manage" link; add `<input type="search" id="backing-search" class="field" placeholder="Search" aria-label="Search backing tracks">` above `#backing-list`, hidden with it; the help of "Latest takes" also says: `The record icon makes a take a backing track: REC then plays it.`
 - `record.js`: `loadSongNames` already reads `/api/recordings`: keep its answer, and find the `{ name, mixed, mkv }` of each latest file there, songs and takes. Until it is in, the row shows the play button and the name only.
+- The search field is outside `#backing-list`, so drawing the list again keeps the focus. It is emptied each time the list opens, and takes the focus only with a mouse (`matchMedia('(pointer: fine)')`), so the phone keyboard does not hide the list. `#backing-list` gets `max-height: 260px; overflow-y: auto` in `jc.css`.
+- With no backing track, the list says `No backing track yet: press the record icon of a take, here or in Recordings`.
 - Draw the latest takes again when the backing tracks are read, but not during a rename (as `loadLatest` does).
 - Keep the duration of each take. Messages use `showNote`; errors keep `showError`.
 
@@ -215,7 +219,7 @@ The harness loads `icons.js` first and gets fake routes for convert, trash and `
 
 - [ ] **Step 2: Run** `./tests/phone.sh`. Expected: `ok` for every page. To see the check fail, set `.icon` to 30 px once, then put it back.
 
-- [ ] **Step 3: Update `docs/web-server-guide.md`**: the Recordings list (icons, on/off, current, sort), the former "Backing tracks" paragraph, and the trash paragraph (turning a track off moves the copy to the trash).
+- [ ] **Step 3: Update `docs/web-server-guide.md`**: the Recordings list (icons, on/off, current, sort), the search when changing the track, the former "Backing tracks" paragraph, and the trash paragraph (turning a track off moves the copy to the trash).
 
 - [ ] **Step 4: Look at both pages in Chrome**, on a test server with its own folders (never the user's recordings): three styles, light and dark, at desktop and phone widths. Check that on and off differ without the colour, and that keyboard focus is visible.
 
