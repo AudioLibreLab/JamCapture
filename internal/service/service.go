@@ -765,7 +765,12 @@ func (s *JamCaptureService) getBackingtracksDirectory() string {
 func (s *JamCaptureService) ListBackingtracks() ([]BackingtrackInfo, error) {
 	s.backingtrackMutex.RLock()
 	defer s.backingtrackMutex.RUnlock()
+	return s.listBackingtracksLocked()
+}
 
+// listBackingtracksLocked is ListBackingtracks for a caller that holds
+// backingtrackMutex.
+func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error) {
 	backingDir := s.getBackingtracksDirectory()
 
 	// Create directory if it doesn't exist
@@ -870,12 +875,16 @@ func (s *JamCaptureService) SetSelectedBackingtrack(name string) error {
 	}
 
 	// Update configuration
-	config := &BackingtrackConfig{
+	return s.selectBackingtrackLocked(name)
+}
+
+// selectBackingtrackLocked remembers the track REC plays, "" for none. The
+// caller holds backingtrackMutex.
+func (s *JamCaptureService) selectBackingtrackLocked(name string) error {
+	return s.saveBackingtrackConfig(&BackingtrackConfig{
 		SelectedBackingtrack: name,
 		LastUpdated:          time.Now().Format(time.RFC3339),
-	}
-
-	return s.saveBackingtrackConfig(config)
+	})
 }
 
 // ConvertRecordingToBackingtrack copies a recording file to the backingtracks
@@ -914,12 +923,7 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 	slog.Info("Converted recording to backing track", "recording", recordingName, "dest", destPath)
 
 	// Set as selected backing track (without additional locking)
-	config := &BackingtrackConfig{
-		SelectedBackingtrack: recordingName,
-		LastUpdated:          time.Now().Format(time.RFC3339),
-	}
-
-	return s.saveBackingtrackConfig(config)
+	return s.selectBackingtrackLocked(recordingName)
 }
 
 // copyFile copies src to dst through a temp file, so a failed copy never

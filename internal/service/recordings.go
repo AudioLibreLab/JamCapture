@@ -247,11 +247,14 @@ func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 	return moved, nil
 }
 
-// TrashBackingtrack moves a backing track file to the trash of the library.
+// TrashBackingtrack moves a backing track file to the trash of the library. If
+// REC was to play it, the most recent other one takes over.
 func (s *JamCaptureService) TrashBackingtrack(name string) (string, error) {
 	if err := checkTrashName(name); err != nil {
 		return "", err
 	}
+	s.backingtrackMutex.Lock()
+	defer s.backingtrackMutex.Unlock()
 	dir := s.getBackingtracksDirectory()
 	if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.IsDir() {
 		return "", fmt.Errorf("no backing track named %q", name)
@@ -261,5 +264,18 @@ func (s *JamCaptureService) TrashBackingtrack(name string) (string, error) {
 		return "", err
 	}
 	slog.Info("Backing track moved to trash", "file", name, "to", dest)
+	if selected, err := s.getSelectedBackingtrackName(); err != nil || selected != name {
+		return dest, nil
+	}
+	next := ""
+	others, err := s.listBackingtracksLocked()
+	if err != nil {
+		slog.Warn("Cannot list the other backing tracks", "error", err)
+	} else if len(others) > 0 {
+		next = others[0].Name // newest first
+	}
+	if err := s.selectBackingtrackLocked(next); err != nil {
+		slog.Warn("Cannot change the current backing track", "to", next, "error", err)
+	}
 	return dest, nil
 }
