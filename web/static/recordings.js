@@ -1,10 +1,13 @@
 // JamCapture Recordings page: every song, newest first, with the takes
-// split from it. Play, download, rename, delete (to the trash folder, no undo).
+// split from it, and the files put by hand in the backing tracks folder. Play,
+// rename, and the icon buttons (icons.js): download, remix, backing track
+// on/off, delete (to the trash folder, no undo).
 (function () {
     'use strict';
 
     const SEARCH_FROM = 11; // search and sort only past 10 songs
     const NOTE_MS = 6000;
+    const BACKING_ON_KEY = 'jamcapture-backing-on'; // the switch of the Record page
 
     const $ = id => document.getElementById(id);
     const player = $('player');
@@ -12,6 +15,7 @@
 
     let recordings = [];
     let backingTracks = [];
+    let backingBusy = false; // a change of the backing tracks is in flight
     let remix = null; // { file, song, tracks, volumes, global } while the panel is open
     const TRACK_VOLUME = 1.0;   // default per track, as the old Mix page
     const GLOBAL_VOLUME = 1.5;
@@ -43,7 +47,13 @@
 
     // ===== list =====
 
+    // Reads the recordings and the backing tracks, then draws them together.
     async function load() {
+        await Promise.all([loadRecordings(), loadBacking()]);
+        render();
+    }
+
+    async function loadRecordings() {
         try {
             const response = await fetch('/api/recordings', { cache: 'no-store' });
             const data = await response.json();
@@ -55,20 +65,60 @@
             recordings = [];
             showNote(e.message);
         }
-        render();
     }
 
-    function sorted() {
+    async function loadBacking() {
+        try {
+            const response = await fetch('/api/backingtracks', { cache: 'no-store' });
+            const data = await response.json();
+            if (data.success === false) {
+                throw new Error(data.error || 'Cannot list the backing tracks');
+            }
+            backingTracks = data.backingtracks || [];
+        } catch (e) {
+            backingTracks = [];
+            showNote(e.message);
+        }
+    }
+
+    function withoutExt(file) {
+        return file.replace(/\.[^.]+$/, '');
+    }
+
+    const songAndTakes = r => [r].concat(r.takes || []);
+
+    // The songs, and the backing tracks that are not the copy of a recording,
+    // newest first.
+    function entries() {
+        const mixes = new Set();
+        recordings.forEach(r => songAndTakes(r).forEach(x => mixes.add(x.mixed)));
+        const added = backingTracks.filter(bt => !mixes.has(bt.name))
+            .map(bt => ({ name: withoutExt(bt.name), mod_time: bt.mod_time, added: bt }));
+        return recordings.concat(added).sort((a, b) => new Date(b.mod_time) - new Date(a.mod_time));
+    }
+
+    function isBacking(r) {
+        return !!r.added || songAndTakes(r).some(x => backingTracks.some(bt => bt.name === x.mixed));
+    }
+
+    // The backing track REC plays.
+    function currentBacking() {
+        return backingTracks.find(bt => bt.is_selected) || null;
+    }
+
+    function sorted(all) {
         const query = ($('search').value || '').trim().toLowerCase();
-        const list = recordings.filter(r => !query || r.name.toLowerCase().includes(query) ||
+        const list = all.filter(r => !query || r.name.toLowerCase().includes(query) ||
             (r.takes || []).some(t => t.name.toLowerCase().includes(query)));
         switch ($('sort').value) {
         case 'old':
             return list.slice().reverse();
         case 'name':
             return list.slice().sort((a, b) => a.name.localeCompare(b.name));
+        case 'backing':
+            return list.filter(isBacking).concat(list.filter(r => !isBacking(r)));
         default:
-            return list; // the server sends newest first
+            return list;
         }
     }
 
@@ -78,20 +128,13 @@
         return m ? 'take ' + Number(m[1]) : name;
     }
 
-    // One row: play what can be played (the mix, else the MKV), download, delete.
+    const CURRENT = ' <span class="current">current</span>';
+
+    // One row: play what can be played (the mix, else the MKV), then the icons.
     function rowHtml(r, label, sub) {
         const file = r.mixed || r.mkv;
         const play = file
             ? `<button type="button" class="play" data-play="${escapeHtml(file)}" aria-label="Play">▶</button> `
-            : '';
-        const download = file
-            ? `<a href="/api/files/download/${encodeURIComponent(file)}" download>download</a>`
-            : '';
-        const convert = r.mixed
-            ? `<a data-convert="${escapeHtml(r.mixed)}" title="Copy the mix to the backing tracks">use as backing</a>`
-            : '';
-        const remixLink = r.mkv
-            ? `<a data-remix="${escapeHtml(r.mkv)}" title="Mix the tracks again">remix</a>`
             : '';
         if (!sub && renaming && renaming.name === r.name) {
             return '<div class="row"><input class="field rename" id="rename-input" maxlength="100" autocomplete="off" ' +
@@ -101,19 +144,30 @@
         // A take keeps its number and follows its song.
         const name = sub ? `<span>${escapeHtml(label)}</span>`
             : `<a class="name" data-rename="${escapeHtml(r.name)}" title="Rename the song and its takes">${escapeHtml(label)}</a>`;
-        return `<div class="row${sub ? ' sub' : ''}"><span>${play}${name}` +
+        const selected = currentBacking();
+        const current = selected && selected.name === r.mixed ? CURRENT : '';
+        return `<div class="row${sub ? ' sub' : ''}"><span>${play}${name}${current}` +
             (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + '</span>' +
-            `<span class="acts">${download}${remixLink}${convert}` +
-            `<a class="del" data-delete="${escapeHtml(r.name)}" title="Move to the trash">delete</a></span></div>`;
+            `<span class="acts">${window.JCIcons.actions(r, { backing: new Set(backingTracks.map(bt => bt.name)) })}</span></div>`;
+    }
+
+    // The row of a file put by hand in the backing tracks folder.
+    function addedRowHtml(r) {
+        const bt = r.added;
+        return `<div class="row"><span><button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" ` +
+            `data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> <span>${escapeHtml(r.name)}</span>` +
+            `${bt.is_selected ? CURRENT : ''} <span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span>` +
+            `<span class="acts">${window.JCIcons.addedActions(bt)}</span></div>`;
     }
 
     function render() {
-        $('search-row').classList.toggle('hidden', recordings.length < SEARCH_FROM);
+        const all = entries();
+        $('search-row').classList.toggle('hidden', all.length < SEARCH_FROM);
         const field = document.activeElement && document.activeElement.id === 'rename-input'
             ? document.activeElement : null;
-        const list = sorted();
+        const list = sorted(all);
         $('list').innerHTML = list.length
-            ? list.map(r => '<div class="group">' + rowHtml(r, r.name, false) +
+            ? list.map(r => '<div class="group">' + (r.added ? addedRowHtml(r) : rowHtml(r, r.name, false)) +
                 (r.takes || []).map(t => rowHtml(t, takeLabel(t.name), true)).join('') + '</div>').join('')
             : '<div class="group"><div class="row sub">No recording yet</div></div>';
         const input = field && renaming && $('rename-input');
@@ -378,46 +432,59 @@
         }
     }
 
-    async function loadBacking() {
-        try {
-            const response = await fetch('/api/backingtracks', { cache: 'no-store' });
-            const data = await response.json();
-            backingTracks = data.backingtracks || [];
-        } catch (e) {
-            backingTracks = [];
+    // Says which track REC plays now.
+    function currentText() {
+        const current = currentBacking();
+        return current ? 'REC will play ' + withoutExt(current.name) : 'No track selected';
+    }
+
+    // Runs one change of the backing tracks at a time: a second click while
+    // the first one is on its way does nothing.
+    async function changeBacking(change) {
+        if (backingBusy) {
+            return;
         }
-        renderBacking();
+        backingBusy = true;
+        try {
+            await change();
+        } finally {
+            backingBusy = false;
+        }
     }
 
-    function renderBacking() {
-        $('backing-list').innerHTML = backingTracks.length
-            ? backingTracks.map(bt => `<div class="row sub"><span><button type="button" class="play" ` +
-                `data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> ` +
-                `<a data-select="${escapeHtml(bt.name)}" title="Play it with REC">${escapeHtml(bt.name)}</a>` +
-                `${bt.is_selected ? ' ✓' : ''}</span>` +
-                `<span class="acts"><a class="del" data-trash-backing="${escapeHtml(bt.name)}" title="Move to the trash">delete</a></span></div>`).join('')
-            : '<div class="row sub">No backing track yet: use a recording, or add files to the backing tracks folder</div>';
-        renderPlayButtons();
+    // Copies the mix to the backing tracks; REC plays it from now on.
+    async function backingOn(file) {
+        if (!await postJSON('/api/backingtracks/convert', { recording_name: file })) {
+            return;
+        }
+        try {
+            localStorage.setItem(BACKING_ON_KEY, 'true');
+        } catch (e) {
+            // Private browsing: the switch stays as it is on the Record page.
+        }
+        await load();
+        showNote(currentText());
     }
 
-    async function trashBacking(name) {
+    // Moves a backing track to the trash: the copy of a recording, or a file
+    // added by hand.
+    async function backingOff(name, added) {
+        const wasCurrent = (currentBacking() || {}).name === name;
         if (playing === 'bt:' + name) {
             stopPlayer();
         }
         const data = await postJSON('/api/backingtracks/trash', { name });
-        if (data) {
+        if (!data) {
+            return;
+        }
+        await load();
+        if (added) {
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
-            showNote(`Moved ${name} to the trash${folder ? ' (' + folder + ')' : ''}`);
-            await loadBacking();
-        }
-    }
-
-    async function convertRecording(file) {
-        const data = await postJSON('/api/backingtracks/convert', { recording_name: file });
-        if (data) {
-            showNote(`${file} added to the backing tracks`);
-            await loadBacking();
+            showNote(`Moved ${name} to the trash${folder ? ' (' + folder + ')' : ''}` +
+                (wasCurrent ? '. ' + currentText() : ''));
+        } else {
+            showNote(wasCurrent ? currentText() : withoutExt(name) + ' removed from the backing tracks');
         }
     }
 
@@ -458,22 +525,23 @@
             closeRemix();
             return;
         }
-        const select = target.closest('[data-select]');
-        if (select) {
-            event.preventDefault();
-            postJSON('/api/backingtracks/select', { name: select.dataset.select }).then(loadBacking);
+        const on = target.closest('[data-backing-on]');
+        if (on) {
+            changeBacking(() => backingOn(on.dataset.backingOn));
+            return;
+        }
+        const off = target.closest('[data-backing-off]');
+        if (off) {
+            changeBacking(() => backingOff(off.dataset.backingOff, false));
             return;
         }
         const trash = target.closest('[data-trash-backing]');
         if (trash) {
-            event.preventDefault();
-            trashBacking(trash.dataset.trashBacking);
+            changeBacking(() => backingOff(trash.dataset.trashBacking, true));
             return;
         }
-        const convert = target.closest('[data-convert]');
-        if (convert) {
-            event.preventDefault();
-            convertRecording(convert.dataset.convert);
+        if (target.closest('[data-backing-nomix]')) {
+            showNote('Mix this take first');
             return;
         }
         const rename = target.closest('[data-rename]');
@@ -510,11 +578,11 @@
             }
         });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
-        Promise.all([load(), loadBacking()]).then(() => {
-            // "manage ›" on the Record page links to #backing; the browser jumped
-            // there before the lists were in, and the recordings pushed it down.
-            if (window.location.hash === '#backing') {
-                $('backing').scrollIntoView();
+        load().then(() => {
+            // The remix icon of the Record page leads here.
+            const file = new URLSearchParams(window.location.search).get('remix');
+            if (file && recordings.some(r => songAndTakes(r).some(x => x.mkv === file))) {
+                openRemix(file);
             }
         });
     }

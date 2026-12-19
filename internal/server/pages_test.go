@@ -55,22 +55,29 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-to-trash",      // no dialog, row gone, the note says where
 		"search-hidden-for-10", // search only past 10 songs
 		"search-shown-for-11",
-		"delete-stops-player",     // no player left on a deleted file
-		"backing-list-select",     // the library, ✓ on the selected track
-		"backing-delete-to-trash", // backing tracks go to the trash too
-		"convert-recording",       // use a recording as a backing track
-		"play-local-file",         // play a file from this device
-		"remix-opens-panel",       // one slider per MKV track
-		"remix-render",            // render posts the volumes, the new mix plays
-		"remix-needs-mkv",         // no remix without the MKV
-		"rename-song",             // in place; a refusal keeps the field open
-		"progress-line",           // under the song that plays, kept on pause
-		"rename-cancel",           // Escape
-		"rename-after-remix",      // the new mix stops too
+		"delete-stops-player", // no player left on a deleted file
+		"backing-on",          // copied, current, REC plays it
+		"backing-off",         // the next one takes over
+		"backing-off-other",   // the current one stays
+		"backing-no-mix",      // says what to do
+		"backing-off-stops-player",
+		"backing-click-twice", // one request
+		"added-files-listed",  // in the same list, a copy is not a second row
+		"sort-backing-first",  // a take that is on counts for its song
+		"remix-from-link",     // from the Record page
+		"remix-from-stale-link",
+		"delete-keeps-backing", // its copy becomes an added file
+		"play-local-file",      // play a file from this device
+		"remix-opens-panel",    // one slider per MKV track
+		"remix-render",         // render posts the volumes, the new mix plays
+		"remix-needs-mkv",      // no remix without the MKV
+		"rename-song",          // in place; a refusal keeps the field open
+		"progress-line",        // under the song that plays, kept on pause
+		"rename-cancel",        // Escape
+		"rename-after-remix",   // the new mix stops too
 		"delete-after-remix",
-		"rename-keeps-focus",  // when the list is drawn again
-		"rename-songs-only",   // takes follow their song
-		"manage-link-scrolls", // "manage ›" on the Record page lands on Backing tracks
+		"rename-keeps-focus", // when the list is drawn again
+		"rename-songs-only",  // takes follow their song
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {

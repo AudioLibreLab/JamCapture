@@ -3,6 +3,7 @@
 // Prints "ok" or the reason it failed.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 const [, , scriptPath, scenario] = process.argv;
 
@@ -42,9 +43,10 @@ player.removeAttribute = k => { if (k === 'src') player.src = ''; };
 player.load = () => {};
 
 // A click on an element carrying data-<key>=<value>.
-function clickOn(key, value) {
+function clickOn(key, value, more) {
     // data-trash-backing -> dataset.trashBacking, as a browser does
-    const el = { dataset: { [key.replace(/-(\w)/g, (_, c) => c.toUpperCase())]: value } };
+    const el = { dataset: { [key.replace(/-(\w)/g, (_, c) => c.toUpperCase())]: value }, closest: () => null };
+    Object.assign(el.dataset, more);
     const target = { closest: sel => (sel === `[data-${key}]` ? el : null) };
     document.on_click({ target, preventDefault() {} });
 }
@@ -53,8 +55,8 @@ function clickOn(key, value) {
 let recordings = [];
 const posts = [];
 let backing = [
-    { name: 'A.wav', is_selected: true, stream_url: '/api/backingtracks/stream/A.wav' },
-    { name: 'B.mp3', is_selected: false, stream_url: '/api/backingtracks/stream/B.mp3' },
+    { name: 'A.wav', is_selected: true, stream_url: '/api/backingtracks/stream/A.wav', mod_time: '2026-12-01T10:00:00Z' },
+    { name: 'B.mp3', is_selected: false, stream_url: '/api/backingtracks/stream/B.mp3', mod_time: '2026-11-30T10:00:00Z' },
 ];
 function song(name, minute, extra) {
     return Object.assign({ name, mixed: name + '.flac', mkv: name + '.mkv',
@@ -101,12 +103,15 @@ function fetch(url, options) {
     } else if (url === '/api/backingtracks/trash') {
         const name = JSON.parse(options.body).name;
         posts.push('trash ' + name);
+        const gone = backing.find(b => b.name === name);
         backing = backing.filter(b => b.name !== name);
+        if (gone && gone.is_selected && backing.length) backing[0].is_selected = true; // as the service
         body = { success: true, files: [`/music/bt/.trash/${name}`] };
     } else if (url === '/api/backingtracks/convert') {
         const name = JSON.parse(options.body).recording_name;
         posts.push('convert ' + name);
-        backing.push({ name, is_selected: false, stream_url: '/api/backingtracks/stream/' + name });
+        backing.forEach(b => { b.is_selected = false; });
+        backing.push({ name, is_selected: true, mod_time: '2026-12-10T10:00:00Z', stream_url: '/api/backingtracks/stream/' + name });
         body = { success: true, message: 'converted' };
     } else if (url === '/api/upload-local-file') {
         posts.push('upload ' + options.body.get('audio_file').name);
@@ -119,27 +124,24 @@ function fetch(url, options) {
 let progressRow = null;
 const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: () => row });
 
+const stored = {};
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     decodeURIComponent,
     document, fetch, console, JSON, Promise, Object, Array, String, Math, Date, isFinite, encodeURIComponent,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
-    localStorage: { getItem: () => null, setItem: () => {} },
+    localStorage: { getItem: () => null, setItem: (k, v) => { stored[k] = v; } },
     Audio: function () { return makeEl('probe', 'AUDIO'); },
     JCProgress: () => ({ show: row => { progressRow = row; } }),
-    location: { hash: scenario === 'manage-link-scrolls' ? '#backing' : '' },
+    URLSearchParams,
+    location: { search: { 'remix-from-link': '?remix=Blues.mkv', 'remix-from-stale-link': '?remix=Gone.mkv' }[scenario] || '' },
 };
 context.window = context;
-let scrolledTo = null;
-document.getElementById('backing').scrollIntoView = () => {
-    // Only once both lists are in: earlier, the recordings push it down again.
-    if (!document.getElementById('list').innerHTML.includes('Blues') ||
-        !document.getElementById('backing-list').innerHTML.includes('A.wav')) scrolledTo = 'too early';
-    else if (scrolledTo === null) scrolledTo = 'backing';
-};
-
 function fail(msg) { console.log(msg); process.exit(0); }
 const list = () => document.getElementById('list').innerHTML;
+const note = () => document.getElementById('note').textContent;
+// The row of a song or an added file, by the name shown.
+const rowOf = name => list().split('<div class="row').find(row => row.includes('>' + name + '<')) || '';
 
 (async () => {
     if (scenario === 'list-newest-first' || scenario === 'rename-songs-only') {
@@ -153,6 +155,20 @@ const list = () => document.getElementById('list').innerHTML;
     } else {
         recordings = [song('Blues', 20), song('Old', 1)];
     }
+    if (scenario.startsWith('search-')) {
+        backing = [];
+    } else if (scenario === 'added-files-listed' || scenario.startsWith('backing-off') || scenario === 'delete-keeps-backing') {
+        backing[0].is_selected = scenario === 'backing-off-other';
+        backing.unshift({ name: 'Blues.flac', is_selected: scenario !== 'backing-off-other',
+            stream_url: '/api/backingtracks/stream/Blues.flac', mod_time: '2026-12-10T10:00:00Z' });
+    } else if (scenario === 'sort-backing-first') {
+        recordings = [song('New', 30), song('Split', 20, { mixed: '', mkv: 'Split.mkv',
+            takes: [song('Split-take01', 19), song('Split-take02', 20)] }), song('Old', 1)];
+        backing = [backing[0], { name: 'Split-take01.flac', is_selected: false, stream_url: '/x', mod_time: '2026-12-10T10:00:00Z' }];
+    } else if (scenario === 'backing-no-mix') {
+        recordings = [song('Raw', 20, { mixed: '' })];
+    }
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
 
@@ -172,25 +188,63 @@ const list = () => document.getElementById('list').innerHTML;
         if (!document.getElementById('search-row').classList.contains('hidden')) fail('search shown for 10 songs');
     } else if (scenario === 'search-shown-for-11') {
         if (document.getElementById('search-row').classList.contains('hidden')) fail('search hidden for 11 songs');
-    } else if (scenario === 'backing-list-select') {
-        const html = () => document.getElementById('backing-list').innerHTML;
-        if (!html().includes('A.wav') || !html().includes('B.mp3')) fail('backing tracks not listed: ' + html());
-        if (!/A\.wav[^]*✓/.test(html()) || /B\.mp3[^]*✓/.test(html())) fail('✓ not on A.wav only: ' + html());
-        clickOn('select', 'B.mp3');
+    } else if (scenario === 'backing-on' || scenario === 'backing-click-twice') {
+        clickOn('backing-on', 'Blues.flac');
+        if (scenario === 'backing-click-twice') clickOn('backing-on', 'Blues.flac'); // before the answer
         await flush();
-        if (!posts.includes('select B.mp3')) fail('select not posted: ' + posts);
-        if (!/B\.mp3[^]*✓/.test(html())) fail('✓ not moved to B.mp3: ' + html());
-    } else if (scenario === 'backing-delete-to-trash') {
+        if (posts.join() !== 'convert Blues.flac') fail('posted ' + posts);
+        if (!rowOf('Blues').includes('data-backing-off="Blues.flac"')) fail('icon not on: ' + rowOf('Blues'));
+        if (!rowOf('Blues').includes('>current<') || rowOf('A').includes('>current<')) fail('wrong current: ' + list());
+        if (note() !== 'REC will play Blues') fail('note: ' + note());
+        if (stored['jamcapture-backing-on'] !== 'true') fail('backing switch not turned on');
+    } else if (scenario === 'backing-off') {
+        clickOn('backing-off', 'Blues.flac');
+        await flush();
+        if (posts.join() !== 'trash Blues.flac') fail('posted ' + posts);
+        if (!rowOf('Blues').includes('data-backing-on="Blues.flac"')) fail('icon not off: ' + rowOf('Blues'));
+        if (!rowOf('A').includes('>current<')) fail('no new current: ' + list());
+        if (note() !== 'REC will play A') fail('note: ' + note());
+        clickOn('trash-backing', 'A.wav');
+        await flush();
+        if (!note().includes('/music/bt/.trash') || !note().includes('REC will play B')) fail('note: ' + note());
         clickOn('trash-backing', 'B.mp3');
         await flush();
-        if (!posts.includes('trash B.mp3')) fail('trash not posted: ' + posts);
-        if (document.getElementById('backing-list').innerHTML.includes('B.mp3')) fail('B.mp3 still listed');
-        if (!document.getElementById('note').textContent.includes('/music/bt/.trash')) fail('note does not say where it went');
-    } else if (scenario === 'convert-recording') {
-        clickOn('convert', 'Blues.flac');
+        if (!note().includes('No track selected')) fail('note: ' + note());
+        if (list().includes('>B<')) fail('B still listed: ' + list());
+    } else if (scenario === 'backing-off-other') {
+        clickOn('backing-off', 'Blues.flac');
         await flush();
-        if (!posts.includes('convert Blues.flac')) fail('convert not posted: ' + posts);
-        if (!document.getElementById('backing-list').innerHTML.includes('Blues.flac')) fail('library not refreshed');
+        if (!rowOf('A').includes('>current<')) fail('current moved: ' + list());
+        if (note() !== 'Blues removed from the backing tracks') fail('note: ' + note());
+    } else if (scenario === 'backing-no-mix') {
+        clickOn('backing-nomix', 'Raw');
+        await flush();
+        if (note() !== 'Mix this take first' || posts.length) fail('note: ' + note() + ', posted ' + posts);
+    } else if (scenario === 'backing-off-stops-player') {
+        clickOn('play', 'bt:A.wav', { url: '/api/backingtracks/stream/A.wav' });
+        if (player.paused || player.src !== '/api/backingtracks/stream/A.wav') fail('A does not play: ' + player.src);
+        clickOn('trash-backing', 'A.wav');
+        await flush();
+        if (!player.paused || player.src) fail('player still on a deleted file: ' + player.src);
+    } else if (scenario === 'added-files-listed') {
+        if (!rowOf('A').includes('data-play="bt:A.wav"') || !rowOf('A').includes('2026-12-01')) fail('A.wav not listed: ' + list());
+        if (rowOf('A').includes('data-rename')) fail('an added file cannot be renamed: ' + rowOf('A'));
+        if (list().split('>Blues<').length !== 2) fail('the copy of Blues is a second row: ' + list());
+    } else if (scenario === 'sort-backing-first') {
+        const sort = document.getElementById('sort');
+        sort.value = 'backing';
+        sort.fire('change');
+        const at = ['Split', 'A', 'New', 'Old'].map(n => list().indexOf('>' + n + '<'));
+        if (at.some((x, i) => x < 0 || (i && x < at[i - 1]))) fail('wrong order: ' + at + ' ' + list());
+    } else if (scenario === 'remix-from-link') {
+        if (!posts.includes('analyze Blues.mkv')) fail('panel not opened: ' + posts);
+        if (document.getElementById('remix').classList.contains('hidden')) fail('remix panel hidden');
+    } else if (scenario === 'remix-from-stale-link') {
+        if (posts.length) fail('a missing file was opened: ' + posts);
+    } else if (scenario === 'delete-keeps-backing') {
+        clickOn('delete', 'Blues');
+        await flush();
+        if (!rowOf('Blues').includes('data-trash-backing="Blues.flac"')) fail('copy not shown as an added file: ' + list());
     } else if (scenario === 'play-local-file') {
         const input = document.getElementById('local-file');
         input.files = [{ name: 'mine.mp3' }];
@@ -221,8 +275,6 @@ const list = () => document.getElementById('list').innerHTML;
     } else if (scenario === 'remix-needs-mkv') {
         if (!list().includes('data-remix="Blues.mkv"')) fail('no remix for a song with its MKV');
         if (/data-remix="(Old[^"]*)?"/.test(list())) fail('remix offered for Old, which has no MKV');
-    } else if (scenario === 'manage-link-scrolls') {
-        if (scrolledTo !== 'backing') fail('Backing tracks not scrolled into view after loading: ' + scrolledTo);
     } else if (scenario === 'rename-song') {
         if (!/<a [^>]*data-rename="Blues"[^>]*>Blues<\/a>/.test(list())) fail('the name itself is not clickable: ' + list());
         clickOn('play', 'Blues.flac');
