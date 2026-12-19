@@ -37,6 +37,9 @@ Record something, then play and record over it at once, without a detour through
 ## Icons
 
 - Same icons, same order on both pages: download, remix, backing track, delete (last, muted: the risky one).
+- One set of shapes for all styles; a style only sets the colour and the line (classic: thin; jazzy: thin, soft
+  ends; funky: thick, rounded), through CSS variables, so a later style (#16, music styles) has nothing to redraw.
+- The backing track icon is a vinyl record: outline when off, filled when on.
 - SVG in the colours of the current style, with a tooltip. The tooltip says what a click does: "Use as
   backing track" / "Remove from backing tracks".
 - On and off differ by shape (filled / outline), not only by colour.
