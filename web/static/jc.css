@@ -10,19 +10,21 @@
 }
 :root[data-theme="dark"] {
     --bg: #1c1c1e; --card: #2c2c2e; --line: #3a3a3c; --text: #f5f5f7; --muted: #98989d; --faint: #48484a;
+    --blue: #64b0ff; --on-accent: #1c1c1e; --found: #3d9bff;
 }
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
         --bg: #1c1c1e; --card: #2c2c2e; --line: #3a3a3c; --text: #f5f5f7; --muted: #98989d; --faint: #48484a;
+        --blue: #64b0ff; --on-accent: #1c1c1e; --found: #3d9bff;
     }
 }
 /* Music styles (issue #16), picked with the style switch (theme.js). Each one
    sets the page colours, the accent (links, play, primary buttons) and the
    font, in light and dark. Red (REC), green (sound) and the blue of a found
-   input (--found) never change. */
+   input (--found) are the same in all of them. */
 :root[data-style="jazzy"] {
     --bg: #f5efe3; --card: #fffaf0; --line: #e6dcc8; --text: #2b2118; --muted: #7a6a55; --faint: #cdbfa6;
-    --blue: #9a6b1f; --on-accent: #ffffff;
+    --blue: #8a5e18; --on-accent: #ffffff;
     --icon-line: 1.4; --icon-cap: round;
     --font: Georgia, "Palatino Linotype", "Book Antiqua", serif;
 }
@@ -52,6 +54,54 @@
         --blue: #ff9a2e; --on-accent: #1b0f26;
     }
 }
+:root[data-style="bluesy"] {
+    --bg: #e9eff5; --card: #fbfdff; --line: #c9d6e3; --text: #14273a; --muted: #52677c; --faint: #a9bccf;
+    --blue: #24598c; --on-accent: #ffffff;
+    --icon-line: 1.8; --icon-cap: round;
+    --font: Rockwell, "Roboto Slab", "Bitstream Charter", "DejaVu Serif", serif;
+}
+:root[data-style="bluesy"][data-theme="dark"] {
+    --bg: #0d1826; --card: #17273a; --line: #2a3f57; --text: #e3edf7; --muted: #93a9c0; --faint: #3d546d;
+    --blue: #86b9ee; --on-accent: #0d1826;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-style="bluesy"]:not([data-theme]) {
+        --bg: #0d1826; --card: #17273a; --line: #2a3f57; --text: #e3edf7; --muted: #93a9c0; --faint: #3d546d;
+        --blue: #86b9ee; --on-accent: #0d1826;
+    }
+}
+:root[data-style="hiphop"] {
+    --bg: #e8e8e6; --card: #ffffff; --line: #cfcfcb; --text: #161616; --muted: #5e5e5a; --faint: #b9b9b4;
+    --blue: #b8005f; --on-accent: #ffffff;
+    --icon-line: 2.4; --icon-cap: butt;
+    --font: "Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "DejaVu Sans Condensed", sans-serif;
+}
+:root[data-style="hiphop"][data-theme="dark"] {
+    --bg: #131313; --card: #212121; --line: #383838; --text: #f4f4f0; --muted: #a3a39d; --faint: #4c4c4c;
+    --blue: #ff6db3; --on-accent: #131313;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-style="hiphop"]:not([data-theme]) {
+        --bg: #131313; --card: #212121; --line: #383838; --text: #f4f4f0; --muted: #a3a39d; --faint: #4c4c4c;
+        --blue: #ff6db3; --on-accent: #131313;
+    }
+}
+:root[data-style="electro"] {
+    --bg: #eef4f7; --card: #ffffff; --line: #cddde4; --text: #0b1b24; --muted: #4f6671; --faint: #a9c0ca;
+    --blue: #006b84; --on-accent: #ffffff;
+    --icon-line: 1.2; --icon-cap: butt;
+    --font: "JetBrains Mono", "Ubuntu Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+}
+:root[data-style="electro"][data-theme="dark"] {
+    --bg: #05080f; --card: #0e1420; --line: #1f2b3f; --text: #dff6ff; --muted: #86a0b3; --faint: #33445a;
+    --blue: #2fe0ff; --on-accent: #05080f;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-style="electro"]:not([data-theme]) {
+        --bg: #05080f; --card: #0e1420; --line: #1f2b3f; --text: #dff6ff; --muted: #86a0b3; --faint: #33445a;
+        --blue: #2fe0ff; --on-accent: #05080f;
+    }
+}
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -66,6 +116,16 @@ a { color: var(--blue); }
 .nav a.on { color: var(--text); font-weight: 600; }
 .nav button { background: none; border: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); margin-left: 14px; padding: 0; }
 .nav button svg { display: block; }
+/* The menu of the styles (theme.js), under its button */
+.nav { position: relative; }
+.style-menu { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; min-width: 170px; padding: 6px;
+              display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
+              border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.style-menu[hidden] { display: none; }
+.nav .style-menu button { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 40px; padding: 0 10px;
+                          border-radius: 8px; color: var(--text); text-align: left; }
+.nav .style-menu button:hover, .nav .style-menu button:focus-visible { background: var(--bg); }
+.nav .style-menu [aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--blue); }
 @media (max-width: 460px) {
     /* Phone: the name on its own row, or the switches leave the screen. */
     .nav { flex-wrap: wrap; row-gap: 8px; }
@@ -115,6 +175,7 @@ a { color: var(--blue); }
 .row .v { color: var(--muted); text-align: right; }
 .row a, .row .play { color: var(--blue); cursor: pointer; text-decoration: none; background: none; border: none;
                      font: inherit; padding: 0; }
+#backing-change { white-space: nowrap; } /* in a wide font too */
 .row select { font: inherit; color: var(--muted); background: none; border: none; text-align: right; max-width: 60%; }
 .switch { width: 38px; height: 22px; border-radius: 11px; background: var(--faint); position: relative; cursor: pointer;
           border: none; padding: 0; flex: none; }

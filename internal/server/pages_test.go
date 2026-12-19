@@ -427,10 +427,12 @@ func TestStyleSwitch(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
-		"style-default",    // classic: no data-style
-		"style-cycles",     // classic -> jazzy -> funky -> classic, remembered
-		"style-saved",      // a saved style applies at load
-		"style-no-storage", // blocked localStorage: the switch still works
+		"style-default",     // classic: no data-style
+		"style-menu",        // every style, its icon, the choice remembered
+		"style-menu-closes", // a click elsewhere, or on the switch again
+		"style-menu-keys",   // arrows, Escape, and Space does not record
+		"style-saved",       // a saved style applies at load
+		"style-no-storage",  // blocked localStorage: the switch still works
 	} {
 		out, err := exec.Command(node, "testdata/theme_harness.js", "../../web/static/theme.js", scenario).CombinedOutput()
 		if err != nil {
@@ -441,6 +443,8 @@ func TestStyleSwitch(t *testing.T) {
 		}
 	}
 }
+
+var musicStyles = []string{"jazzy", "funky", "bluesy", "hiphop", "electro"}
 
 // Each style sets all its colours in light, dark and auto, and leaves the
 // signal colours alone: red (REC), green (sound) and the blue of a found input.
@@ -459,7 +463,7 @@ func TestStylesInStylesheet(t *testing.T) {
 		}
 		return strings.Join(strings.Fields(m[1]), " ")
 	}
-	for _, style := range []string{"jazzy", "funky"} {
+	for _, style := range musicStyles {
 		root := `:root\[data-style="` + style + `"\]`
 		light := block(root)
 		dark := block(root + `\[data-theme="dark"\]`)
@@ -517,9 +521,10 @@ func TestNavWrapsOnPhone(t *testing.T) {
 	}
 }
 
-// Text on an accent button stays readable in every music style: white on the
-// light gold and orange of the dark variants was not (contrast 2.1).
-func TestStylesAccentButtonContrast(t *testing.T) {
+// Text stays readable in every style, in light, dark and auto: links and grey
+// text on the cards and on the page, and text on an accent button. The blue of
+// the classic style was too dark on its dark cards (3.5).
+func TestStylesContrast(t *testing.T) {
 	data, err := os.ReadFile("../../web/static/jc.css")
 	if err != nil {
 		t.Fatal(err)
@@ -528,29 +533,38 @@ func TestStylesAccentButtonContrast(t *testing.T) {
 	if !regexp.MustCompile(`button\.primary \{[^}]*color: var\(--on-accent\)`).MatchString(css) {
 		t.Error("primary button text does not use --on-accent")
 	}
-	token := func(block, name string) string {
-		m := regexp.MustCompile(name + `: (#[0-9a-f]{6});`).FindStringSubmatch(block)
-		if m == nil {
-			return ""
-		}
-		return m[1]
+	var selectors []string
+	for _, style := range musicStyles {
+		root := `:root[data-style="` + style + `"]`
+		selectors = append(selectors, root+" {", root+`[data-theme="dark"] {`, root+":not([data-theme]) {")
 	}
-	for _, style := range []string{"jazzy", "funky"} {
-		for _, suffix := range []string{`"] {`, `"][data-theme="dark"] {`, `"]:not([data-theme]) {`} {
-			sel := `:root[data-style="` + style + suffix
-			i := strings.Index(css, sel)
-			if i < 0 {
-				t.Errorf("jc.css lacks %s", sel)
+	// Classic in light is the blue everyone knows, kept on purpose (4.0).
+	selectors = append(selectors, "\n"+`:root[data-theme="dark"] {`, "\n    :root:not([data-theme]) {")
+	for _, sel := range selectors {
+		i := strings.Index(css, sel)
+		if i < 0 {
+			t.Errorf("jc.css lacks %s", sel)
+			continue
+		}
+		block := css[i : i+strings.Index(css[i:], "}")]
+		for _, pair := range [][2]string{{"--blue", "--card"}, {"--blue", "--bg"}, {"--blue", "--on-accent"},
+			{"--muted", "--card"}, {"--muted", "--bg"}, {"--text", "--card"}} {
+			var colour [2]string
+			for k, name := range pair {
+				if m := regexp.MustCompile(name + `: (#[0-9a-f]{6}|#[0-9a-f]{3});`).FindStringSubmatch(block); m != nil {
+					colour[k] = m[1]
+				}
+				if len(colour[k]) == 4 { // #fff
+					c := colour[k]
+					colour[k] = "#" + c[1:2] + c[1:2] + c[2:3] + c[2:3] + c[3:4] + c[3:4]
+				}
+			}
+			if colour[0] == "" || colour[1] == "" {
+				t.Errorf("%s lacks %s or %s", sel, pair[0], pair[1])
 				continue
 			}
-			block := css[i : i+strings.Index(css[i:], "}")]
-			accent, text := token(block, "--blue"), token(block, "--on-accent")
-			if accent == "" || text == "" {
-				t.Errorf("%s lacks --blue or --on-accent", sel)
-				continue
-			}
-			if c := contrast(t, accent, text); c < 4.5 {
-				t.Errorf("%s button contrast is %.1f, want at least 4.5", sel, c)
+			if c := contrast(t, colour[0], colour[1]); c < 4.5 {
+				t.Errorf("%s %s on %s: contrast %.1f, want at least 4.5", sel, pair[0], pair[1], c)
 			}
 		}
 	}

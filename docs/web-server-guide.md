@@ -97,6 +97,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   backing tracks, until you delete them.
 - **Play a file from this device**: at the bottom of the Recordings page.
 
+The icons at the top right change the look of every page, in this browser only: the music
+style (classic, jazzy, funky, bluesy, hip-hop, electro), and light, dark or automatic.
+
 Profiles and channels are described in [configuration.md](configuration.md).
 
 ### Deleted recordings: the trash
