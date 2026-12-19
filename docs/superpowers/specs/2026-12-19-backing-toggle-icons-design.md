@@ -6,33 +6,51 @@ Issue: #32 (Backing track on/off and icon buttons). The looper is separate: #33 
 
 Record something, then play and record over it at once, without a detour through the Recordings page.
 
-## Goals
+## Two notions, never mixed up
 
-- **Icons.** Download, remix, backing track and delete are SVG icons with a tooltip and an accessible
-  name, drawn in the colours of the current style. They must be clear without the tooltip: a phone has no hover.
-- **Backing icon, on/off.** Lit when the recording has a copy in the backing tracks folder.
-  - On: copies the mix and selects it for the next REC.
-  - Off: moves the copy to the trash, and clears the selection if it was selected. The recording stays.
-  - Only on rows that have a mix.
-- **Single list on the Recordings page.** The "Backing tracks" section goes away. A file of the backing
-  tracks folder that matches no recording is a row of the main list: play, download, lit icon, delete.
-  Its icon cannot be turned off; delete moves the file to the trash.
-- **Sort.** "Backing tracks first" is added to newest, oldest and name. Newest first inside each half. A song
-  counts as a backing track when it or one of its takes is one.
-- **Rename and delete.** Renaming a song also renames its backing copies and keeps the selection. Deleting a
-  recording keeps its backing copy, which then shows as an added file.
-- **Record page.** Latest takes get the same icons. Turning backing on also turns the backing switch on.
-  Remix opens the Recordings page on that take. "change" still picks the track; "manage" opens
-  Recordings with backing tracks first.
+- **Backing track, on or off**: the song is in the list of backing tracks. Many can be on. Set with the
+  icon, on the Recordings page and on the latest takes of the Record page (an extract of the recordings).
+- **Current backing track**: the one REC plays. Only one. Chosen in the "Backing track" section of the
+  Record page, and remembered by the server until the user sets another one.
+
+## Behaviour
+
+- **Turn on**: copies the mix to the backing tracks folder (as today), makes it the current one and turns the
+  backing switch on. Message: "REC will play <name>".
+- **Turn off**: moves the copy to the trash; the recording stays. If it was the current one, the most recent
+  other backing track becomes current, and the message names it. With none left: "No track selected".
+- **Change the current one**: "change" on the Record page lists the tracks that are on, the current one ticked.
+- **No mix** (auto_mix off, or the mix failed): the icon is there; clicking it says "Mix this take first".
+- **Rename**: renaming a song also renames its backing copies, and the current one stays current. The existing
+  "name already used" check also covers the copies.
+- **Delete a recording**: its backing copy stays, shown as an added file.
+
+## Recordings page
+
+- A single list: no more "Backing tracks" section. Files added by hand to the backing tracks folder are rows of
+  the list, always on; only delete removes them (to the trash).
+- The current backing track has a small "current" label next to its name.
+- Sort: "Backing tracks first", next to newest, oldest and name; newest first inside each half. A song counts
+  when it or one of its takes is on. "manage" on the Record page opens the page sorted this way.
+- "Play a file from this device" stays, as one line at the bottom.
+
+## Icons
+
+- Same icons, same order on both pages: download, remix, backing track, delete (last, muted: the risky one).
+- SVG in the colours of the current style, with a tooltip. The tooltip says what a click does: "Use as
+  backing track" / "Remove from backing tracks".
+- On and off differ by shape (filled / outline), not only by colour.
+- A phone has no hover: recognisable symbols, accessible names, on/off state exposed (aria-pressed), and a
+  touch area large enough for a finger.
+- Remix on the Record page opens the Recordings page on that take.
 
 ## Non-goals
 
-- Looping, tempo, editing a file.
-- Any change to recording or mixing.
+- Looping, tempo, editing a file, removing the auto_mix setting, any change to recording or mixing.
 
 ## Constraints
 
-- No latest takes (so no icons) while recording, as today.
+- No latest takes, so no icons, while recording, as today.
 - Every page still fits a phone (tests/phone.sh).
 - Existing backing tracks keep working without migration.
 
@@ -43,8 +61,6 @@ Record something, then play and record over it at once, without a detour through
 2. Only mark the recording. No copy, but deleting the recording loses the backing track, and files added
    by hand need a second mechanism anyway.
 
-## Calls made here, not discussed
+## Left to the builder
 
-- If a rename would overwrite another backing track, the rename is refused and nothing is renamed.
-- "Play a file from this device" stays, as one line at the bottom of the Recordings page.
-- The icons are shared by both pages, in one script.
+- The drawing of each icon, and the script shared by both pages.
