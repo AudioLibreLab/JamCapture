@@ -23,6 +23,7 @@ Record something, then play and record over it at once, without a detour through
 - **No mix** (auto_mix off, or the mix failed): the icon is there; clicking it says "Mix this take first".
 - **Rename**: renaming a song also renames its backing copies, and the current one stays current. The existing
   "name already used" check also covers the copies.
+- **Remix**: the backing copy of the recording is replaced by the new mix; the current track does not change.
 - **Delete a recording**: its backing copy stays, shown as an added file.
 
 ## Recordings page
