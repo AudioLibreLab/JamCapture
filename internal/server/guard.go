@@ -37,8 +37,7 @@ func guard(next http.Handler) http.Handler {
 }
 
 // localHost reports whether a Host header names this machine in a way a
-// foreign site cannot control: an IP address, localhost, a .local mDNS name or
-// the machine's own host name.
+// foreign site cannot control: an IP address, localhost or the machine's name.
 func localHost(hostport string) bool {
 	host := hostport
 	if h, _, err := net.SplitHostPort(hostport); err == nil {
@@ -48,11 +47,17 @@ func localHost(hostport string) bool {
 	if host == "" {
 		return false
 	}
-	if net.ParseIP(host) != nil || host == "localhost" || strings.HasSuffix(host, ".local") {
+	if net.ParseIP(host) != nil || host == "localhost" {
 		return true
 	}
-	name, err := os.Hostname()
-	return err == nil && host == strings.ToLower(name)
+	// The machine's name, alone or with any domain (studio.local, studio.lan,
+	// studio.fritz.box...): a foreign site cannot guess it to rebind.
+	name, err := hostname()
+	if err != nil || name == "" {
+		return false
+	}
+	short := strings.ToLower(strings.SplitN(name, ".", 2)[0])
+	return strings.SplitN(host, ".", 2)[0] == short
 }
 
 // crossSite reports whether a request was sent by a page of another site.
@@ -65,18 +70,32 @@ func crossSite(r *http.Request) bool {
 		follow := r.Method == http.MethodGet || r.Method == http.MethodHead
 		return !(follow && r.Header.Get("Sec-Fetch-Mode") == "navigate")
 	}
-	// Older browsers: no Sec-Fetch-Site, but they send Origin on POST and the like.
-	origin := r.Header.Get("Origin")
-	if origin == "" || r.Method == http.MethodGet || r.Method == http.MethodHead {
+	// Older browsers: no Sec-Fetch-Site, but they send Origin (or at least
+	// Referer) on POST and the like.
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return false
 	}
-	u, err := url.Parse(origin)
+	from := r.Header.Get("Origin")
+	if from == "" {
+		from = r.Header.Get("Referer")
+	}
+	if from == "" {
+		return false
+	}
+	u, err := url.Parse(from)
 	return err != nil || u.Host == "" || !strings.EqualFold(u.Host, r.Host)
 }
 
-// SetLAN opens the web server to the network (for a phone) when on; off, it
-// listens on this computer only.
-func (s *Server) SetLAN(on bool) { s.lan = on }
+// hostname is the machine's name; tests replace it.
+var hostname = os.Hostname
+
+// ApplyLANFlag applies serve's --lan flag over the configuration when it is
+// given on the command line, so --lan=false keeps a globals.lan: true server local.
+func (s *Server) ApplyLANFlag(on, given bool) {
+	if given {
+		s.lan = on
+	}
+}
 
 // listenAddr is the address the web server listens on.
 func (s *Server) listenAddr() string {

@@ -11,6 +11,7 @@ jamcapture serve                 # port 8080, with a tray icon
 jamcapture serve --port 3000     # another port
 jamcapture serve --no-tray       # no tray icon (headless)
 jamcapture serve --lan           # open to the network, for a phone or tablet
+jamcapture serve --lan=false     # this computer only, even with lan: true in the config
 ```
 
 Open `http://localhost:8080` on the computer. By default the server listens on this
@@ -280,6 +281,8 @@ curl -X POST http://localhost:8080/api/backingtracks/select \
 1. Start the server with `--lan` (or `lan: true` under `globals:`): without it, only the
    computer can open the page.
 2. Both devices must be on the same network; use the `local_url` address the server printed.
+   A name instead of the address works only if it starts with the computer's name
+   (`studio.lan` for a computer called `studio`); others get "forbidden host".
 3. Check the firewall lets port 8080 in.
 
 **Recording fails or a track is silent**
@@ -301,6 +304,7 @@ expose it to the internet.
   network private, behind your router's firewall).
 - Other web sites can't use it through your browser: requests sent by a page of another
   site are refused (cross-site request protection), and so are host names other than
-  `localhost`, `*.local`, the computer's name or an IP address (DNS rebinding protection).
+  `localhost`, an IP address or the computer's name, with any domain (`studio.local`,
+  `studio.lan`...) (DNS rebinding protection).
 - File names sent to the API can't leave the recordings and backing tracks folders, and
   the audio player is picked from a fixed list: no request can run another program.

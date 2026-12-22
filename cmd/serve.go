@@ -40,6 +40,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 	port, _ := cmd.Flags().GetString("port")
 	noTray, _ := cmd.Flags().GetBool("no-tray")
 	lan, _ := cmd.Flags().GetBool("lan")
+	lanGiven := cmd.Flags().Changed("lan")
 
 	// Handle config file path - use default if not specified
 	configPath := cfgFile
@@ -69,12 +70,12 @@ func runServe(cmd *cobra.Command, args []string) error {
 	}
 
 	// Start server with optional system tray
-	return startServer(configPath, portInt, enableTray, lan)
+	return startServer(configPath, portInt, enableTray, lan, lanGiven)
 }
 
 // startServer starts the web server with optional system tray integration
-// lan opens it to the network; the config's globals.lan can do it too.
-func startServer(configPath string, port int, enableTray, lan bool) error {
+// lan, when given on the command line (lanGiven), overrides the config's globals.lan.
+func startServer(configPath string, port int, enableTray, lan, lanGiven bool) error {
 	portStr := fmt.Sprintf("%d", port)
 
 	if enableTray {
@@ -86,9 +87,7 @@ func startServer(configPath string, port int, enableTray, lan bool) error {
 		if err != nil {
 			return fmt.Errorf("failed to create server: %w", err)
 		}
-		if lan {
-			srv.SetLAN(true)
-		}
+		srv.ApplyLANFlag(lan, lanGiven)
 
 		// Get the service instance from the server
 		svc := srv.GetService()
@@ -147,9 +146,7 @@ func startServer(configPath string, port int, enableTray, lan bool) error {
 		if err != nil {
 			return fmt.Errorf("failed to create server: %w", err)
 		}
-		if lan {
-			srv.SetLAN(true)
-		}
+		srv.ApplyLANFlag(lan, lanGiven)
 
 		// Start server (this blocks)
 		if err := srv.Start(); err != nil {

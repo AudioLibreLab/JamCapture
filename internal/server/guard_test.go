@@ -18,6 +18,9 @@ func guardStatus(t *testing.T, req *http.Request) int {
 // A web page can make its own domain point to 127.0.0.1 (DNS rebinding) and then
 // talk to JamCapture as a same-origin page: only local names and IP addresses pass.
 func TestGuardRejectsForeignHostNames(t *testing.T) {
+	old := hostname
+	hostname = func() (string, error) { return "Studio", nil }
+	defer func() { hostname = old }()
 	tests := []struct {
 		host string
 		want int
@@ -27,7 +30,12 @@ func TestGuardRejectsForeignHostNames(t *testing.T) {
 		{"127.0.0.1:8080", http.StatusOK},
 		{"[::1]:8080", http.StatusOK},
 		{"192.168.1.14:8080", http.StatusOK},
+		{"studio:8080", http.StatusOK},
 		{"studio.local:8080", http.StatusOK},
+		{"studio.lan:8080", http.StatusOK},
+		{"studio.fritz.box:8080", http.StatusOK},
+		{"evil.local:8080", http.StatusForbidden},
+		{"studioevil.example.com:8080", http.StatusForbidden},
 		{"evil.example.com:8080", http.StatusForbidden},
 		{"evil.example.com", http.StatusForbidden},
 		{"localhost.evil.example.com:8080", http.StatusForbidden},
@@ -62,6 +70,8 @@ func TestGuardRejectsCrossSiteRequests(t *testing.T) {
 		{"old browser, foreign origin", http.MethodPost, map[string]string{"Origin": "http://evil.example.com"}, http.StatusForbidden},
 		{"old browser, null origin", http.MethodPost, map[string]string{"Origin": "null"}, http.StatusForbidden},
 		{"old browser, own origin", http.MethodPost, map[string]string{"Origin": "http://localhost:8080"}, http.StatusOK},
+		{"old browser, foreign referer", http.MethodPost, map[string]string{"Referer": "http://evil.example.com/page"}, http.StatusForbidden},
+		{"old browser, own referer", http.MethodPost, map[string]string{"Referer": "http://localhost:8080/"}, http.StatusOK},
 		{"curl", http.MethodPost, nil, http.StatusOK},
 	}
 	for _, tt := range tests {
@@ -83,7 +93,7 @@ func TestListenAddressIsLocalUnlessLAN(t *testing.T) {
 	if got := s.listenAddr(); got != "127.0.0.1:8080" {
 		t.Errorf("default listen address = %q, want 127.0.0.1:8080", got)
 	}
-	s.SetLAN(true)
+	s.ApplyLANFlag(true, true)
 	if got := s.listenAddr(); got != ":8080" {
 		t.Errorf("LAN listen address = %q, want :8080", got)
 	}
@@ -98,5 +108,19 @@ func TestServedHandlerIsGuarded(t *testing.T) {
 	s.handler().ServeHTTP(rr, req)
 	if rr.Code != http.StatusForbidden {
 		t.Errorf("status %d, want %d", rr.Code, http.StatusForbidden)
+	}
+}
+
+// The command line wins over the configuration, both ways.
+func TestLANFlagOverridesConfig(t *testing.T) {
+	s := &Server{port: "8080", lan: true}
+	s.ApplyLANFlag(false, true)
+	if got := s.listenAddr(); got != "127.0.0.1:8080" {
+		t.Errorf("--lan=false over lan: true listens on %q, want 127.0.0.1:8080", got)
+	}
+	s = &Server{port: "8080", lan: true}
+	s.ApplyLANFlag(false, false)
+	if got := s.listenAddr(); got != ":8080" {
+		t.Errorf("no --lan flag over lan: true listens on %q, want :8080", got)
 	}
 }
