@@ -12,6 +12,17 @@ everything from a web page, at your desk or from your phone.
   <img src="images/screenshot-with-backing-track.png" alt="JamCapture recording a YouTube backing track" width="800">
 </div>
 
+## What you need
+
+- A computer running Linux with PipeWire, the default sound server of recent distributions.
+- A way to get your instrument or voice into it:
+  - an audio interface (sound card) for a guitar, bass, keyboard or microphone;
+  - or a USB microphone, for singers;
+  - the built-in microphone of a laptop works too, for a quick try.
+- Optional: a phone or tablet on the same network, to control recording while you play.
+
+The backing track needs no hardware: JamCapture records what an app plays (browser, Spotify, VLC…).
+
 ## Install
 
 JamCapture runs on Linux with PipeWire, the default sound server of recent distributions.
