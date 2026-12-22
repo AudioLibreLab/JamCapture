@@ -21,23 +21,25 @@ var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Start the web server with optional system tray",
 	Long: `Start the JamCapture web server to control recording via a web interface.
-This allows you to control recording from your smartphone or any device on the same network.
+By default it listens on this computer only. Use --lan (or set lan: true under
+globals in the configuration) to control recording from a phone or tablet on the same
+network: the server then prints the local network URL to open on it.
 
 By default, if system tray is supported, it will also start a system tray icon for
-desktop control. Use --no-tray to disable the system tray and run in headless mode.
-
-The server will display the local network URL for easy access from mobile devices.`,
+desktop control. Use --no-tray to disable the system tray and run in headless mode.`,
 	RunE: runServe,
 }
 
 func init() {
 	serveCmd.Flags().String("port", "8080", "port for the web server")
 	serveCmd.Flags().Bool("no-tray", false, "disable system tray (run in headless mode)")
+	serveCmd.Flags().Bool("lan", false, "open the web server to the network, to control it from a phone (default: this computer only)")
 }
 
 func runServe(cmd *cobra.Command, args []string) error {
 	port, _ := cmd.Flags().GetString("port")
 	noTray, _ := cmd.Flags().GetBool("no-tray")
+	lan, _ := cmd.Flags().GetBool("lan")
 
 	// Handle config file path - use default if not specified
 	configPath := cfgFile
@@ -67,11 +69,12 @@ func runServe(cmd *cobra.Command, args []string) error {
 	}
 
 	// Start server with optional system tray
-	return startServer(configPath, portInt, enableTray)
+	return startServer(configPath, portInt, enableTray, lan)
 }
 
 // startServer starts the web server with optional system tray integration
-func startServer(configPath string, port int, enableTray bool) error {
+// lan opens it to the network; the config's globals.lan can do it too.
+func startServer(configPath string, port int, enableTray, lan bool) error {
 	portStr := fmt.Sprintf("%d", port)
 
 	if enableTray {
@@ -82,6 +85,9 @@ func startServer(configPath string, port int, enableTray bool) error {
 		srv, err := server.New(configPath, portStr)
 		if err != nil {
 			return fmt.Errorf("failed to create server: %w", err)
+		}
+		if lan {
+			srv.SetLAN(true)
 		}
 
 		// Get the service instance from the server
@@ -140,6 +146,9 @@ func startServer(configPath string, port int, enableTray bool) error {
 		srv, err := server.New(configPath, portStr)
 		if err != nil {
 			return fmt.Errorf("failed to create server: %w", err)
+		}
+		if lan {
+			srv.SetLAN(true)
 		}
 
 		// Start server (this blocks)

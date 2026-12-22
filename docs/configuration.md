@@ -28,6 +28,7 @@ globals:
   output:
     recordings_directory: ~/Audio/JamCapture/Recordings
     backingtracks_directory: ~/Audio/JamCapture/BackingTracks
+  lan: true      # open the web server to the network, for a phone (default: this computer only)
 definitions:
   channels:
     - id: 2i2_guitar
