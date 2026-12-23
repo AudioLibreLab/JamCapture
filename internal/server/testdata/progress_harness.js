@@ -34,7 +34,7 @@ const a = makeEl('row'), b = makeEl('row');
 progress.show(a);
 const line = a.next;
 if (!line) fail('no line under the playing row');
-const [elapsed, bar, total] = line.children;
+const [restart, elapsed, bar, total] = line.children;
 if (!bar.disabled) fail('can seek before the duration is known');
 player.duration = 144.4;
 player.fire('loadedmetadata');
@@ -47,6 +47,13 @@ bar.value = '100';
 bar.fire('input');
 if (player.currentTime !== 100) fail('moving the bar does not seek: ' + player.currentTime);
 if (elapsed.textContent !== '1:40') fail('time not updated by a seek: ' + elapsed.textContent);
+
+// From the start: plays again, also after the end of the song.
+player.paused = true;
+player.play = () => { player.paused = false; return Promise.resolve(); };
+restart.fire('click');
+if (player.currentTime !== 0 || player.paused) fail(`from the start: at ${player.currentTime}, paused ${player.paused}`);
+if (elapsed.textContent !== '0:00') fail('time not updated from the start: ' + elapsed.textContent);
 
 progress.show(b);
 if (a.next || b.next !== line || a.classList.contains('playing') || !b.classList.contains('playing')) fail('line did not move to the new row');

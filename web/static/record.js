@@ -478,6 +478,18 @@
             player.src = url;
             playingUrl = url;
         }
+        applyBackingOptions();
+    }
+
+    // Loop and speed act on the current backing track only: a take plays as
+    // it was recorded.
+    function applyBackingOptions() {
+        const backing = !!selectedTrack && playingUrl === selectedTrack.stream_url;
+        const speed = backing ? Number($('backing-speed').value) || 1 : 1;
+        player.loop = backing && isOn($('backing-loop'));
+        player.preservesPitch = true;
+        player.defaultPlaybackRate = speed; // a new source starts at this one
+        player.playbackRate = speed;
     }
 
     function togglePlay(url) {
@@ -561,6 +573,8 @@
         const play = $('backing-play');
         $('backing-name').textContent = selectedTrack ? withoutExt(selectedTrack.name) : 'No track selected';
         play.classList.toggle('hidden', !selectedTrack);
+        $('backing-options').classList.toggle('hidden', !on || !selectedTrack);
+        applyBackingOptions();
         if (selectedTrack) {
             play.dataset.file = selectedTrack.name;
             play.dataset.url = selectedTrack.stream_url;
@@ -945,6 +959,9 @@
             setSwitch(sw, !isOn(sw));
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
+        } else if (target.closest('#backing-loop')) {
+            setSwitch($('backing-loop'), !isOn($('backing-loop')));
+            applyBackingOptions();
         } else if (target.closest('#backing-change')) {
             openBackingList(!backingListOpen);
         } else if (target.closest('[data-select]')) {
@@ -1048,6 +1065,10 @@
             }
         });
         $('backing-search').addEventListener('input', renderBackingList);
+        $('backing-speed').addEventListener('change', () => {
+            applyBackingOptions();
+            $('backing-speed').blur(); // Space is REC again
+        });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();
