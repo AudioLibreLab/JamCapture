@@ -224,7 +224,7 @@ func TestChannelInputs(t *testing.T) {
 		want int
 	}{{"mono", 1}, {"stereo", 2}, {"", 1}} {
 		if got := channelInputs(config.Channel{AudioMode: tc.mode}); got != tc.want {
-			t.Errorf(fmt.Sprintf("channelInputs(%q) = %d, want %d", tc.mode, got, tc.want))
+			t.Errorf("channelInputs(%q) = %d, want %d", tc.mode, got, tc.want)
 		}
 	}
 }
