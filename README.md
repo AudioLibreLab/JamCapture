@@ -1,6 +1,7 @@
 <div align="center">
   <img src="images/logo.png" alt="JamCapture Logo" width="200" height="200">
   <h1>JamCapture</h1>
+  <p><strong>Play along with anything, press REC, get every track.</strong></p>
   <p><em>Record your jam sessions from your browser: one click, every track, mixed for you.</em></p>
 </div>
 
