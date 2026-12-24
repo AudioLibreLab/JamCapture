@@ -231,14 +231,15 @@ async function pressRec() {
         // Loop and speed act on the backing track, pitch unchanged, and
         // still hold once REC restarts it; a take plays normally.
         clickId('backing-loop');
-        el('backing-speed').value = '0.8';
-        el('backing-speed').dispatch('change');
+        el('backing-speed').value = '85';
+        el('backing-speed').dispatch('input');
+        if (el('backing-speed-value').textContent !== '85 %') fail('speed shown: ' + el('backing-speed-value').textContent);
         await pressRec();
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };
         await advance(600);
         await advance(2500);
-        if (!player.loop || player.playbackRate !== 0.8) fail(`REC plays at ${player.playbackRate}, loop ${player.loop}`);
-        if (player.defaultPlaybackRate !== 0.8) fail('a new source would play at full speed');
+        if (!player.loop || player.playbackRate !== 0.85) fail(`REC plays at ${player.playbackRate}, loop ${player.loop}`);
+        if (player.defaultPlaybackRate !== 0.85) fail('a new source would play at full speed');
         if (player.preservesPitch !== true) fail('the pitch changes with the speed');
         await pressRec(); // STOP
         await advance(600);
@@ -246,9 +247,12 @@ async function pressRec() {
         press('/api/recording/Take.flac');
         if (player.loop || player.playbackRate !== 1) fail(`a take plays at ${player.playbackRate}, loop ${player.loop}`);
         press('/bt/Blues.mp3');
-        if (!player.loop || player.playbackRate !== 0.8) fail('loop or speed lost when back on the backing track');
+        if (!player.loop || player.playbackRate !== 0.85) fail('loop or speed lost when back on the backing track');
         clickId('backing-loop'); // off while it plays
         if (player.loop) fail('still loops once switched off');
+        clickId('backing-speed-value'); // back to full speed
+        if (player.playbackRate !== 1 || Number(el('backing-speed').value) !== 100) fail(`reset: plays at ${player.playbackRate}, slider at ${el('backing-speed').value}`);
+        if (el('backing-speed-value').textContent !== '100 %') fail('speed shown after the reset: ' + el('backing-speed-value').textContent);
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();

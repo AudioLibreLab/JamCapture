@@ -44,8 +44,9 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    shows it ("Backing: Chrome playing").
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
-   **Speed** (100 % to 50 %) slows it down in the same key, and **Loop** repeats the whole
-   track until STOP; the recording holds what you hear. The sound gets rougher at low speeds.
+   The **Speed** slider (100 % to 50 %, click the value to go back to 100 %) slows it down in
+   the same key, and **Loop** repeats the whole track until STOP; the recording holds what
+   you hear. The sound gets rougher at low speeds.
    With Loop on, auto takes give one long take: the track never stops.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.

@@ -45,7 +45,7 @@
             <a id="backing-change">change ›</a>
         </div>
         <div class="row sub hidden" id="backing-options">
-            <label>Speed <select id="backing-speed" aria-label="Speed of the backing track"><option value="1" selected>100 %</option><option value="0.9">90 %</option><option value="0.8">80 %</option><option value="0.7">70 %</option><option value="0.6">60 %</option><option value="0.5">50 %</option></select></label>
+            <span class="speed">Speed <input type="range" id="backing-speed" min="50" max="100" step="5" value="100" aria-label="Speed of the backing track, in percent"> <button type="button" id="backing-speed-value" title="Back to 100 %">100 %</button></span>
             <span class="acts">Loop <button type="button" class="switch" id="backing-loop" role="switch" aria-checked="false" aria-label="Loop the backing track"></button></span>
         </div>
         <input type="search" id="backing-search" class="field hidden" placeholder="Search" aria-label="Search backing tracks" autocomplete="off">

@@ -485,7 +485,9 @@
     // it was recorded.
     function applyBackingOptions() {
         const backing = !!selectedTrack && playingUrl === selectedTrack.stream_url;
-        const speed = backing ? Number($('backing-speed').value) || 1 : 1;
+        const percent = Number($('backing-speed').value) || 100;
+        $('backing-speed-value').textContent = percent + ' %';
+        const speed = backing ? percent / 100 : 1;
         player.loop = backing && isOn($('backing-loop'));
         player.preservesPitch = true;
         player.defaultPlaybackRate = speed; // a new source starts at this one
@@ -959,6 +961,9 @@
             setSwitch(sw, !isOn(sw));
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
+        } else if (target.closest('#backing-speed-value')) {
+            $('backing-speed').value = 100;
+            applyBackingOptions();
         } else if (target.closest('#backing-loop')) {
             setSwitch($('backing-loop'), !isOn($('backing-loop')));
             applyBackingOptions();
@@ -1065,10 +1070,7 @@
             }
         });
         $('backing-search').addEventListener('input', renderBackingList);
-        $('backing-speed').addEventListener('change', () => {
-            applyBackingOptions();
-            $('backing-speed').blur(); // Space is REC again
-        });
+        $('backing-speed').addEventListener('input', applyBackingOptions);
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();
