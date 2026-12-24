@@ -1,5 +1,5 @@
-// The line under the song being played: elapsed time, a bar to move in the
-// song, total time. Shared by the Record and Recordings pages.
+// The line under the song being played: a button to play from the start,
+// elapsed time, a bar to move in the song, total time. Shared by the Record and Recordings pages.
 (function () {
     'use strict';
 
@@ -16,6 +16,11 @@
     window.JCProgress = function (player) {
         const line = document.createElement('div');
         line.classList.add('progress');
+        const restart = document.createElement('button');
+        restart.setAttribute('type', 'button');
+        restart.setAttribute('title', 'Play from the start');
+        restart.setAttribute('aria-label', 'Play from the start');
+        restart.textContent = '⏮\uFE0E'; // as text, not as an emoji
         const elapsed = document.createElement('span');
         const bar = document.createElement('input');
         bar.setAttribute('type', 'range');
@@ -23,7 +28,7 @@
         bar.setAttribute('step', 'any');
         bar.setAttribute('aria-label', 'Position in the song');
         const total = document.createElement('span');
-        line.append(elapsed, bar, total);
+        line.append(restart, elapsed, bar, total);
         let current = null;
 
         function update() {
@@ -35,6 +40,12 @@
             total.textContent = known ? formatTime(player.duration) : '–:––';
         }
 
+        restart.addEventListener('click', () => {
+            player.currentTime = 0;
+            // A song just removed cannot play: the page has already said so.
+            player.play().catch(() => {});
+            update();
+        });
         bar.addEventListener('input', () => {
             player.currentTime = Number(bar.value);
             update();

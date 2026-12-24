@@ -227,6 +227,28 @@ async function pressRec() {
         await advance(2500);
         if (player.paused) fail('backing track stays paused after the countdown');
         if (player.volume !== 1) fail('volume not restored: ' + player.volume);
+    } else if (scenario === 'backing-loop-speed') {
+        // Loop and speed act on the backing track, pitch unchanged, and
+        // still hold once REC restarts it; a take plays normally.
+        clickId('backing-loop');
+        el('backing-speed').value = '0.8';
+        el('backing-speed').dispatch('change');
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(600);
+        await advance(2500);
+        if (!player.loop || player.playbackRate !== 0.8) fail(`REC plays at ${player.playbackRate}, loop ${player.loop}`);
+        if (player.defaultPlaybackRate !== 0.8) fail('a new source would play at full speed');
+        if (player.preservesPitch !== true) fail('the pitch changes with the speed');
+        await pressRec(); // STOP
+        await advance(600);
+        const press = url => document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url } } : null) }, preventDefault() {} });
+        press('/api/recording/Take.flac');
+        if (player.loop || player.playbackRate !== 1) fail(`a take plays at ${player.playbackRate}, loop ${player.loop}`);
+        press('/bt/Blues.mp3');
+        if (!player.loop || player.playbackRate !== 0.8) fail('loop or speed lost when back on the backing track');
+        clickId('backing-loop'); // off while it plays
+        if (player.loop) fail('still loops once switched off');
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();
