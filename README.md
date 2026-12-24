@@ -1,6 +1,7 @@
 <div align="center">
   <img src="images/logo.png" alt="JamCapture Logo" width="200" height="200">
   <h1>JamCapture</h1>
+  <p><strong>Play along with anything, press REC, get every track.</strong></p>
   <p><em>Record your jam sessions from your browser: one click, every track, mixed for you.</em></p>
 </div>
 
@@ -60,7 +61,9 @@ or `go build` from source.
 
 1. Run `jamcapture serve`. On first run it detects your audio interface and writes
    `~/.config/jamcapture.yaml`.
-2. Open the URL it prints (e.g. `http://localhost:8080`).
+2. Open `http://localhost:8080`. To control it from your phone, start it with
+   `jamcapture serve --lan` and open the `local_url` address it prints: by default only this
+   computer can reach it.
 3. On the **Record** page, name your song (or keep *Jam*), press **REC** (or `Space`), play along with your backing track in the
    browser, Spotify, VLC… and press **STOP**.
 

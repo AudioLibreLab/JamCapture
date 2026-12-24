@@ -35,6 +35,8 @@ type ChannelReference struct {
 type GlobalsConfig struct {
 	Output      GlobalOutputConfig `mapstructure:"output" yaml:"output"`
 	AudioPlayer string             `mapstructure:"audio_player,omitempty" yaml:"audio_player,omitempty"`
+	// LAN opens the web server to the network (for a phone); off, it listens on this computer only.
+	LAN bool `mapstructure:"lan,omitempty" yaml:"lan,omitempty"`
 }
 
 type GlobalOutputConfig struct {
@@ -60,6 +62,7 @@ type Config struct {
 	Output      OutputConfig `mapstructure:"output" yaml:"output"`
 	AutoMix     bool         `mapstructure:"auto_mix" yaml:"auto_mix"`
 	AudioPlayer string       `mapstructure:"-" yaml:"-"` // populated from globals at load time
+	LAN         bool         `mapstructure:"-" yaml:"-"` // populated from globals at load time
 
 	// BackingSources are the apps that feed the backing track (enabled ones only)
 	BackingSources []BackingSource `mapstructure:"-" yaml:"-"`
@@ -204,6 +207,7 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 	// Propagate global audio player setting
 	if rootConfig.Globals != nil {
 		selectedConfig.AudioPlayer = rootConfig.Globals.AudioPlayer
+		selectedConfig.LAN = rootConfig.Globals.LAN
 	}
 
 	// Expand tilde in output directories

@@ -36,6 +36,7 @@ type Server struct {
 	service    service.Service
 	configFile string
 	port       string
+	lan        bool // listen on the network, not only on this computer
 
 	// cfg and activeProfile are swapped by profile selection while other
 	// handlers read them: always go through currentConfig/currentProfile/setProfile.
@@ -249,6 +250,7 @@ func New(configFile string, port string) (*Server, error) {
 		cfg:           cfg,
 		configFile:    configFile,
 		port:          port,
+		lan:           cfg.LAN,
 		activeProfile: activeProfileName,
 		ctx:           ctx,
 		cancel:        cancel,
@@ -271,6 +273,7 @@ func NewWithService(svc service.Service, configFile string, port string) (*Serve
 		cfg:           cfg,
 		configFile:    configFile,
 		port:          port,
+		lan:           cfg.LAN,
 		activeProfile: activeProfileName,
 		ctx:           ctx,
 		cancel:        cancel,
@@ -347,21 +350,22 @@ func (s *Server) routes() *http.ServeMux {
 
 // Start starts the web server
 func (s *Server) Start() error {
-	mux := s.routes()
-
-	// Get local IP address
-	localIP := getLocalIP()
-
 	// Create HTTP server with graceful shutdown
 	s.httpServer = &http.Server{
-		Addr:    ":" + s.port,
-		Handler: mux,
+		Addr:    s.listenAddr(),
+		Handler: s.handler(),
 	}
 
-	slog.Info("Starting JamCapture Web Server",
-		"port", s.port,
-		"local_url", fmt.Sprintf("http://%s:%s", localIP, s.port),
-		"localhost_url", fmt.Sprintf("http://localhost:%s", s.port))
+	if s.lan {
+		slog.Info("Starting JamCapture Web Server, open to the network",
+			"port", s.port,
+			"local_url", fmt.Sprintf("http://%s:%s", getLocalIP(), s.port),
+			"localhost_url", fmt.Sprintf("http://localhost:%s", s.port))
+	} else {
+		slog.Info("Starting JamCapture Web Server, on this computer only (for a phone: jamcapture serve --lan)",
+			"port", s.port,
+			"localhost_url", fmt.Sprintf("http://localhost:%s", s.port))
+	}
 
 	// Start server in a goroutine and handle shutdown
 	errChan := make(chan error, 1)

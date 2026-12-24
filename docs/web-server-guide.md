@@ -10,18 +10,20 @@
 jamcapture serve                 # port 8080, with a tray icon
 jamcapture serve --port 3000     # another port
 jamcapture serve --no-tray       # no tray icon (headless)
+jamcapture serve --lan           # open to the network, for a phone or tablet
+jamcapture serve --lan=false     # this computer only, even with lan: true in the config
 ```
 
-The server prints two addresses:
+Open `http://localhost:8080` on the computer. By default the server listens on this
+computer only. To control it from a phone or tablet, start it with `--lan` (or set
+`lan: true` under `globals:` in the configuration), connect the phone to the same Wi-Fi
+and open the `local_url` address the server prints:
 
 ```
-INFO Starting JamCapture Web Server port=8080
+INFO Starting JamCapture Web Server, open to the network port=8080
      local_url=http://192.168.1.15:8080
      localhost_url=http://localhost:8080
 ```
-
-Open `http://localhost:8080` on the computer. To control it from a phone or tablet, connect
-it to the same Wi-Fi and open the `local_url` address.
 
 ## Record
 
@@ -280,8 +282,12 @@ curl -X POST http://localhost:8080/api/backingtracks/select \
 ## Troubleshooting
 
 **The page doesn't open from the phone**
-1. Both devices must be on the same network; use the `local_url` address the server printed.
-2. Check the firewall lets port 8080 in.
+1. Start the server with `--lan` (or `lan: true` under `globals:`): without it, only the
+   computer can open the page.
+2. Both devices must be on the same network; use the `local_url` address the server printed.
+   A name instead of the address works only if it starts with the computer's name
+   (`studio.lan` for a computer called `studio`); others get "forbidden host".
+3. Check the firewall lets port 8080 in.
 
 **Recording fails or a track is silent**
 1. Check PipeWire and its JACK support: `pw-jack jack_lsp` (see
@@ -295,5 +301,14 @@ separated by at least 5 s of silence on it; otherwise the full recording is kept
 
 ## Security
 
-The server is meant for your local network: no password, plain HTTP. Don't expose it to
-the internet.
+JamCapture is made for one person on a private network: no password, plain HTTP. Don't
+expose it to the internet.
+
+- By default it listens on this computer only; `--lan` opens it to your network (keep that
+  network private, behind your router's firewall).
+- Other web sites can't use it through your browser: requests sent by a page of another
+  site are refused (cross-site request protection), and so are host names other than
+  `localhost`, an IP address or the computer's name, with any domain (`studio.local`,
+  `studio.lan`...) (DNS rebinding protection).
+- File names sent to the API can't leave the recordings and backing tracks folders, and
+  the audio player is picked from a fixed list: no request can run another program.
