@@ -490,11 +490,13 @@
         return isOn($('backing-switch')) && !!selectedTrack;
     }
 
-    function playedText({ loop, speed }) {
+    function playedText(settings) {
+        const { loop, speed } = settings;
         const passage = loop.enabled && loop.end > loop.start;
         const what = passage ? `Loop ${window.JCFormatMs(loop.start)} – ${window.JCFormatMs(loop.end)}`
             : loop.enabled ? 'Whole track, looped' : 'Whole track';
-        return `${what} · ${speed} %`;
+        const pitch = window.JCFormatPitch(settings);
+        return `${what} · ${speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
     }
 
     function togglePlay(url) {

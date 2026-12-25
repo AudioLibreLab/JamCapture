@@ -190,10 +190,10 @@ func TestBackingtrackSettingsEndpoint(t *testing.T) {
 		srv.handleBackingtracks(rr, httptest.NewRequest(http.MethodGet, "/api/backingtracks", nil))
 		return rr.Body.String()
 	}
-	if code := set(`{"name":"Loop.mp3","loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70}`); code != http.StatusOK {
+	if code := set(`{"name":"Loop.mp3","loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70,"transpose":-2,"tune":8}`); code != http.StatusOK {
 		t.Fatalf("settings = %d", code)
 	}
-	want := `"settings":{"loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70}`
+	want := `"settings":{"loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70,"transpose":-2,"tune":8}`
 	if got := listed(); !strings.Contains(got, want) {
 		t.Errorf("list lacks %s:\n%s", want, got)
 	}
@@ -208,7 +208,7 @@ func TestBackingtrackSettingsEndpoint(t *testing.T) {
 		t.Fatalf("delete = %d %s", rr.Code, rr.Body.String())
 	}
 	os.WriteFile(filepath.Join(dir, "Loop.mp3"), []byte("x"), 0644)
-	if got := listed(); !strings.Contains(got, `"start":0,"end":0},"speed":100}`) {
+	if got := listed(); !strings.Contains(got, `"start":0,"end":0},"speed":100,"transpose":0,"tune":0}`) {
 		t.Errorf("a new file has the settings of the deleted one:\n%s", got)
 	}
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks in a real browser that a looped backing track keeps the beat, at full
-# speed and slowed down. Needs Go, Node 22+, FFmpeg and Chrome; silent.
+# speed and slowed down, in its key or transposed. Needs Go, Node 22+, FFmpeg and Chrome; silent.
 # Usage: ./tests/loop.sh
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

@@ -1,8 +1,9 @@
 // The player of the Record and Practice pages. A take plays on the <audio>
 // element, as it was recorded. A backing track plays with its settings (loop,
-// speed) through Signalsmith Stretch, whose loop is exact; where the browser
-// has no AudioWorklet (http:// from another device), on <audio> too, which
-// jumps back a little late. Same names as <audio>, so that JCProgress takes both.
+// speed, pitch) through Signalsmith Stretch, whose loop is exact; where the
+// browser has no AudioWorklet (http:// from another device), on <audio> too,
+// which jumps back a little late and keeps the original key. Same names as
+// <audio>, so that JCProgress takes both.
 (function () {
     'use strict';
 
@@ -10,6 +11,9 @@
     // and REC relies on it. 80 dB down is under any noise floor.
     const MUTED = 0.0001;
     const PEAK_SAMPLES = 256;
+    // The library's own 120 and 30 ms play the bass up to 20 cents sharp when
+    // transposed; with these, 5, and the attacks are as sharp.
+    const ENGINE = { blockMs: 150, intervalMs: 20 };
 
     class Refused extends Error {}
 
@@ -18,6 +22,15 @@
         const ms = Math.round(seconds * 1000);
         const s = Math.floor(ms / 1000);
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+    };
+
+    // "+2", with a real minus sign.
+    window.JCFormatSigned = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+
+    // "+2 semitones −8 cents"; empty in the original key.
+    window.JCFormatPitch = function ({ transpose, tune }) {
+        const part = (n, unit) => (n ? `${window.JCFormatSigned(n)} ${unit}${Math.abs(n) > 1 ? 's' : ''}` : '');
+        return [part(transpose, 'semitone'), part(tune, 'cent')].filter(Boolean).join(' ');
     };
 
     window.JCPlayer = function (audio) {
@@ -101,7 +114,8 @@
             if (!starting) {
                 // One input, never connected: the library stays silent without.
                 starting = Promise.resolve(window.SignalsmithStretch(context(),
-                    { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] })).then(made => {
+                    { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] })).then(async made => {
+                    await made.configure(ENGINE);
                     made.connect(gain);
                     node = made;
                 }).catch(e => {
@@ -210,6 +224,7 @@
             const loop = region();
             node.schedule(Object.assign({
                 rate: speed(),
+                semitones: (settings.transpose || 0) + (settings.tune || 0) / 100,
                 loopStart: loop ? loop.start : 0,
                 loopEnd: loop ? loop.end : 0, // both 0: no loop
             }, more));
@@ -371,7 +386,7 @@
             },
             // Decodes the backing track before it is played.
             prepare: () => hold(),
-            // Loop and speed, live.
+            // Loop, speed and pitch, live.
             setSettings(newSettings) {
                 const t = position();
                 settings = newSettings;
@@ -447,8 +462,8 @@
                 audio.volume = v;
                 setGain();
             },
-            // Is the loop exact?
-            get exact() { return hasEngine() && failedUrl !== url; },
+            // Is the loop exact, and the pitch free?
+            get exact() { return hasEngine() && (!url || failedUrl !== url); },
             // The outline of the decoded track: { peaks, peakSeconds }, or null.
             get outline() { return isHeld() ? held : null; },
         };

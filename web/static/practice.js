@@ -4,6 +4,7 @@
     'use strict';
 
     const STATUS_POLL_MS = 1000;
+    const MAX_TRANSPOSE = 12; // semitones
     const MIN_LOOP = 0.05; // seconds, as the server
     const NOTE_MS = 6000;
 
@@ -37,6 +38,7 @@
     let a = null;           // the markers, in seconds; one alone does not loop
     let b = null;
     let loop = false;
+    let transpose = 0;      // semitones
     let blocked = false;    // a recording is under way
     let saving = false;
     let unsaved = false;
@@ -91,6 +93,8 @@
             loop: both() ? { enabled: loop, start: a, end: b }
                 : { enabled: loop && a === null && b === null, start: 0, end: 0 },
             speed: Number($('speed').value) || 100,
+            transpose,
+            tune: Number($('tune').value) || 0, // cents
         };
     }
 
@@ -146,6 +150,11 @@
     function clear() {
         setMarkers(null, null);
         loop = false;
+        apply();
+    }
+
+    function setTranspose(semitones) {
+        transpose = Math.max(-MAX_TRANSPOSE, Math.min(semitones, MAX_TRANSPOSE));
         apply();
     }
 
@@ -224,6 +233,9 @@
         setText($('a-time'), a);
         setText($('b-time'), b);
         $('speed-value').textContent = $('speed').value + ' %';
+        $('transpose-value').textContent = window.JCFormatSigned(transpose);
+        $('tune-value').textContent = window.JCFormatSigned(Number($('tune').value));
+        ['transpose-minus', 'transpose-value', 'transpose-plus', 'tune', 'tune-value'].forEach(id => { $(id).disabled = !player.exact; });
         $('clear').classList.toggle('hidden', a === null && b === null);
         renderPosition();
     }
@@ -257,6 +269,8 @@
         setMarkers(passage ? set.loop.start : null, passage ? set.loop.end : null);
         loop = set.loop.enabled;
         $('speed').value = set.speed;
+        transpose = set.transpose || 0;
+        $('tune').value = set.tune || 0;
         $('track-name').textContent = current.name.replace(/\.[^.]+$/, '');
         $('practice').classList.remove('hidden');
         const other = player.url !== current.stream_url;
@@ -306,15 +320,20 @@
                 }
             });
         });
-        $('speed').addEventListener('input', () => {
-            player.setSettings(settings());
-            render();
+        [['speed', 100], ['tune', 0]].forEach(([id, normal]) => {
+            $(id).addEventListener('input', () => {
+                player.setSettings(settings());
+                render();
+            });
+            $(id).addEventListener('change', apply);
+            $(id + '-value').addEventListener('click', () => {
+                $(id).value = normal;
+                apply();
+            });
         });
-        $('speed').addEventListener('change', apply);
-        $('speed-value').addEventListener('click', () => {
-            $('speed').value = 100;
-            apply();
-        });
+        $('transpose-minus').addEventListener('click', () => setTranspose(transpose - 1));
+        $('transpose-plus').addEventListener('click', () => setTranspose(transpose + 1));
+        $('transpose-value').addEventListener('click', () => setTranspose(0));
         ['in', 'out', 'loop', 'all'].forEach(what => $('zoom-' + what).addEventListener('click', () => wave.zoom(what)));
         ['play', 'pause', 'ended', 'loadedmetadata', 'fallback', 'seeked'].forEach(name => player.addEventListener(name, render));
 

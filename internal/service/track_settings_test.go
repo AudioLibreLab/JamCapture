@@ -112,6 +112,25 @@ func TestTrackSettingsFollowTheFile(t *testing.T) {
 	}
 }
 
+func TestTrackPitchRemembered(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	dir := backingDir(t, cfg, "A.mp3", "Old.mp3")
+	want := TrackSettings{Speed: 80, Transpose: -12, Tune: 50}
+	mustSet(t, s, "A.mp3", want)
+	if got := settingsOf(t, New(cfg, "", nil).(*JamCaptureService), "A.mp3"); got != want {
+		t.Errorf("after a restart: %+v, want %+v", got, want)
+	}
+	// Written before the pitch existed: the original key.
+	old := "tracks:\n  Old.mp3:\n    loop: {enabled: true, start: 1, end: 2}\n    speed: 70\n"
+	if err := os.WriteFile(filepath.Join(dir, "conf.yaml"), []byte(old), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsOf(t, s, "Old.mp3"); got != (TrackSettings{Speed: 70, Loop: TrackLoop{Enabled: true, Start: 1, End: 2}}) {
+		t.Errorf("settings of an older version: %+v", got)
+	}
+}
+
 func TestTrackSettingsRefused(t *testing.T) {
 	cfg := newTestConfig(t)
 	s := New(cfg, "", nil).(*JamCaptureService)
@@ -122,6 +141,8 @@ func TestTrackSettingsRefused(t *testing.T) {
 	}
 	for name, set := range map[string]TrackSettings{
 		"speed 45": {Speed: 45}, "speed 101": {Speed: 101}, "speed 72": {Speed: 72}, "no speed": {},
+		"13 semitones": {Speed: 100, Transpose: 13}, "-13 semitones": {Speed: 100, Transpose: -13},
+		"51 cents": {Speed: 100, Tune: 51}, "-51 cents": {Speed: 100, Tune: -51},
 		"start < 0": loop(-1, 5), "too short": loop(5, 5.04), "reversed": loop(5, 3), "endless": loop(5, math.Inf(1)), "not a number": loop(math.NaN(), 5),
 	} {
 		if err := s.SetTrackSettings("A.mp3", set); err == nil {

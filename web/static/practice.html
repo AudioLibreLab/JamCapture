@@ -38,12 +38,19 @@
             <div class="row">
                 <span class="speed">Speed <input type="range" id="speed" min="50" max="100" step="5" value="100" aria-label="Speed, in percent"> <button type="button" id="speed-value" title="Back to 100 %">100 %</button></span>
             </div>
+            <div class="row marker">
+                <span>Transpose <small>semitones</small></span>
+                <span class="acts"><button type="button" class="step" id="transpose-minus" aria-label="One semitone lower">−</button><button type="button" class="value" id="transpose-value" title="Back to the original key">0</button><button type="button" class="step" id="transpose-plus" aria-label="One semitone higher">+</button></span>
+            </div>
+            <div class="row">
+                <span class="speed">Tuning <small>cents</small> <input type="range" id="tune" min="-50" max="50" step="1" value="0" aria-label="Fine tuning, in cents"> <button type="button" id="tune-value" title="Back to 0">0</button></span>
+            </div>
             <div class="row">
                 <span class="acts zoom">Zoom <button type="button" class="step" id="zoom-out" aria-label="Zoom out">−</button><button type="button" class="step" id="zoom-in" aria-label="Zoom in">+</button><button type="button" class="step" id="zoom-loop">loop</button><button type="button" class="step" id="zoom-all">all</button></span>
                 <a id="clear" role="button" tabindex="0">clear A and B</a>
             </div>
         </div>
-        <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late. It is exact on the computer that runs JamCapture.</div>
+        <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.</div>
         <div class="note">
             Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. Or drag across the picture, then drag A or B.
             Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.

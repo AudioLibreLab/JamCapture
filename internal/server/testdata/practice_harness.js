@@ -16,7 +16,7 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^speed$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' ? 'range' : 'text',
+    return { id, tagName: /-time$|^speed$|^tune$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' || id === 'tune' ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
@@ -58,7 +58,8 @@ const context = { document, Math, Number, Object, String, JSON, Promise, Error, 
         fail('unexpected request ' + url);
     } };
 context.window = context;
-if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70 };
+if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70, transpose: -3, tune: 8 };
+if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transpose = 2; }
 if (scenario === 'no-track') track = null;
 const fakePlayer = context.JCPlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
@@ -84,7 +85,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('A and B', loop(), 'on 10.123 14');
         await flush();
         const last = saved[saved.length - 1];
-        expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100}');
+        expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100,"transpose":0,"tune":0}');
     } else if (scenario === 'loop-off-past-b') {
         type('a-time', '10'); type('b-time', '14');
         key('l');
@@ -149,6 +150,30 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('saved', saved.map(s => s.speed).join(), '70');
         $('speed-value').fire('click');
         expect('back', player.set.speed, 100);
+    } else if (scenario === 'pitch') {
+        for (let i = 0; i < 14; i++) $('transpose-plus').fire('click');
+        expect('at most an octave', player.set.transpose, 12);
+        $('transpose-value').fire('click');
+        expect('original key', player.set.transpose, 0);
+        $('transpose-minus').fire('click');
+        await flush();
+        expect('saved key', saved[saved.length - 1].transpose, -1);
+        const before = saved.length;
+        $('tune').value = '-20'; $('tune').fire('input');
+        expect('live', player.set.tune, -20);
+        await flush();
+        expect('requests while sliding', saved.length, before);
+        $('tune').fire('change');
+        await flush();
+        expect('saved tuning', saved[saved.length - 1].tune + ' ' + saved[saved.length - 1].transpose, '-20 -1');
+        $('tune-value').fire('click');
+        expect('tuning back', player.set.tune + ' ' + player.set.transpose, '0 -1');
+    } else if (scenario === 'pitch-not-here') {
+        if (!['transpose-minus', 'transpose-plus', 'transpose-value', 'tune', 'tune-value'].every(id => $(id).disabled)) fail('offered without effect');
+        if ($('approx').classList.contains('hidden')) fail('not said');
+        key('l');
+        await flush();
+        expect('kept for the computer', saved[0].transpose, 2);
     } else if (scenario === 'last-save-wins') {
         let release;
         hold = new Promise(r => { release = r; });
@@ -182,6 +207,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('keys on the slider', loop(), 'on 0 0');
     } else if (scenario === 'saved-passage') {
         expect('loaded', loop() + ' ' + player.set.speed, 'on 12.5 20.25 70');
+        expect('pitch', player.set.transpose + ' ' + player.set.tune, '-3 8');
+        expect('pitch shown', $('transpose-value').textContent + ' ' + $('tune-value').textContent, '−3 +8');
         expect('starts at A', player.currentTime, 12.5);
         expect('requests', saved.length, 0);
     } else if (scenario === 'no-track') {

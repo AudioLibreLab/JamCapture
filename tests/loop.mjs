@@ -1,5 +1,5 @@
 // Plays a test signal through web/static/player.js in headless Chrome and
-// measures the loop: a click every pass, a steady 440 Hz tone. Node 22+.
+// measures the loop: a click every pass, a steady tone of the right pitch. Node 22+.
 // Usage: node loop.mjs <JamCapture address> <name of the test track>
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -38,8 +38,8 @@ const send = (method, params, sessionId) => new Promise((resolve, reject) => {
 
 // In the page: plays 1 s to 3 s in a loop at that speed, records the output
 // and returns the time of each click, the silences and the tone.
-async function measure(url, percent) {
-  const settings = p => ({ loop: { enabled: true, start: 1, end: 3 }, speed: p });
+async function measure(url, percent, transpose, tune) {
+  const settings = p => ({ loop: { enabled: true, start: 1, end: 3 }, speed: p, transpose, tune });
   let out = null;
   const connect = AudioNode.prototype.connect; // listen where the sound goes out
   const RealContext = AudioContext;
@@ -97,17 +97,22 @@ async function measure(url, percent) {
   let silence = 0, run = 0;
   for (const v of x) { run = Math.abs(v) < 0.002 ? run + 1 : 0; silence = Math.max(silence, run / sr * 1000); }
   const from = Math.round(start + 0.5 * sr);
-  let tone = 0, top = 0;
-  for (let f = 300; f < 700; f += 1) {
-    let re = 0, im = 0;
-    for (let i = 0; i < sr * 0.4; i++) { const w = 2 * Math.PI * f * i / sr; re += x[from + i] * Math.cos(w); im += x[from + i] * Math.sin(w); }
-    if (re * re + im * im > top) { top = re * re + im * im; tone = f; }
+  let tone = 500;
+  for (const [reach, step] of [[200, 1], [1.5, 0.05]]) {
+    const middle = tone;
+    let top = 0;
+    for (let f = middle - reach; f <= middle + reach; f += step) {
+      let re = 0, im = 0;
+      for (let i = 0; i < sr * 0.4; i++) { const w = 2 * Math.PI * f * i / sr; re += x[from + i] * Math.cos(w); im += x[from + i] * Math.sin(w); }
+      if (re * re + im * im > top) { top = re * re + im * im; tone = f; }
+    }
   }
   return { exact: player.exact, outline, clicks, silence, tone };
 }
 
 let failed = 0;
-async function check(percent) {
+async function check([percent, transpose, tune]) {
+  const want = 440 * 2 ** ((transpose + tune / 100) / 12);
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Page.enable', {}, sessionId);
@@ -121,17 +126,18 @@ async function check(percent) {
   for (const script of ['stretch.js', 'player.js']) {
     await evaluate(`new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/static/${script}'; s.onload = () => ok(); s.onerror = no; document.documentElement.append(s); })`);
   }
-  const r = await evaluate(`(${measure})('/api/backingtracks/stream/${encodeURIComponent(track)}', ${percent})`);
+  const r = await evaluate(`(${measure})('/api/backingtracks/stream/${encodeURIComponent(track)}', ${percent}, ${transpose}, ${tune})`);
   const period = 2000 / (percent / 100);
   const errors = r.clicks.slice(1).map((c, i) => c - r.clicks[i] - period);
   const worst = Math.max(...errors.map(Math.abs));
-  const good = r.exact && r.outline > 0 && errors.length >= 3 && worst < 5 && r.silence < 2 && Math.abs(r.tone - 440) <= 3;
+  const off = 1200 * Math.log2(r.tone / want); // cents
+  const good = r.exact && r.outline > 0 && errors.length >= 3 && worst < 5 && r.silence < 2 && Math.abs(off) <= 3;
   if (!good) failed++;
-  console.log(`${good ? 'ok  ' : 'FAIL'} ${percent} %: ${errors.length} repeats, ${worst.toFixed(1)} ms off at most, ` +
-    `longest silence ${r.silence.toFixed(1)} ms, tone ${r.tone} Hz (440)${r.exact ? '' : ', not on the engine'}`);
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${percent} %, ${transpose} semitones, ${tune} cents: ${errors.length} repeats, ${worst.toFixed(1)} ms off at most, ` +
+    `longest silence ${r.silence.toFixed(1)} ms, tone ${want.toFixed(1)} Hz, ${off.toFixed(1)} cents off${r.exact ? '' : ', not on the engine'}`);
 }
 try {
-  await Promise.all([100, 70].map(check));
+  await Promise.all([[100, 0, 0], [70, 0, 0], [100, 3, 50], [70, -5, 0]].map(check));
 } catch (e) {
   failed++;
   console.log('FAIL', e.stack);

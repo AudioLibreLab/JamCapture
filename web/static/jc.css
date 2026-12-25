@@ -302,4 +302,7 @@ button.icon { cursor: pointer; }
              min-width: 40px; min-height: 40px; padding: 0 8px; cursor: pointer; }
 .row.marker .acts, .row .acts.zoom { gap: 8px; }
 .row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.row.marker .value { font: inherit; color: var(--blue); background: none; border: none; width: 48px; min-height: 40px; padding: 0;
+                     cursor: pointer; font-variant-numeric: tabular-nums; }
+.row .step:disabled, .row .value:disabled, .row .speed :disabled { opacity: .4; cursor: default; }
 .row button.primary:disabled { opacity: .4; cursor: default; }
