@@ -25,14 +25,16 @@ window.JCIcons = (function () {
         `<button type="button" class="icon${cls || ''}" data-${attr}="${escapeHtml(value)}" ${named(text)}${extra || ''}>${icon}</button>`;
 
     // r: { name, mixed, mkv } from /api/recordings. options.backing: the file
-    // names of the backing tracks; options.remixLink: remix on the Recordings page.
+    // names of the backing tracks; options.remixLink: remix on the Recordings page;
+    // options.mixing: its mixer is open.
     function actions(r, options) {
         const file = r.mixed || r.mkv;
         let html = file ? link('/api/files/download/' + encodeURIComponent(file), 'Download', DOWNLOAD, ' download') : '';
         if (r.mkv) {
             html += options.remixLink
                 ? link('/recordings?remix=' + encodeURIComponent(r.mkv), 'Remix', REMIX)
-                : button('remix', r.mkv, 'Remix', REMIX);
+                : button('remix', r.mkv, options.mixing ? 'Close the mixer' : 'Remix', REMIX, options.mixing ? ' on' : '',
+                    ` aria-expanded="${options.mixing ? 'true' : 'false'}"`);
         }
         if (r.mixed && options.backing.has(r.mixed)) {
             html += button('backing-off', r.mixed, 'Remove from backing tracks', VINYL, ' on', ' aria-pressed="true"');
