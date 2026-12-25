@@ -264,6 +264,9 @@ func (s *JamCaptureService) TrashBackingtrack(name string) (string, error) {
 		return "", err
 	}
 	slog.Info("Backing track moved to trash", "file", name, "to", dest)
+	if err := s.forgetTrackSettingsLocked(name); err != nil {
+		slog.Warn("Cannot forget the settings of a backing track", "file", name, "error", err)
+	}
 	if selected, err := s.getSelectedBackingtrackName(); err != nil || selected != name {
 		return dest, nil
 	}

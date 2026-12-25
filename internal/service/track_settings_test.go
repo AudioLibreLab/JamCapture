@@ -1,0 +1,215 @@
+package service
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func settingsOf(t *testing.T, s *JamCaptureService, name string) TrackSettings {
+	t.Helper()
+	list, err := s.ListBackingtracks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range list {
+		if b.Name == name {
+			return b.Settings
+		}
+	}
+	t.Fatalf("no backing track %q", name)
+	return TrackSettings{}
+}
+
+var passage = TrackSettings{Loop: TrackLoop{Enabled: true, Start: 33.505, End: 77.039}, Speed: 70}
+
+func mustSet(t *testing.T, s *JamCaptureService, name string, set TrackSettings) {
+	t.Helper()
+	if err := s.SetTrackSettings(name, set); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTrackSettingsSavedAndKept(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	backingDir(t, cfg, "A.mp3", "B.mp3")
+	if got := settingsOf(t, s, "A.mp3"); got != (TrackSettings{Speed: 100}) {
+		t.Errorf("default settings = %+v, want no loop at 100 %%", got)
+	}
+	mustSet(t, s, "A.mp3", passage)
+	if err := s.SetSelectedBackingtrack("B.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	// Read again by another process.
+	again := New(cfg, "", nil).(*JamCaptureService)
+	if got := settingsOf(t, again, "A.mp3"); got != passage {
+		t.Errorf("after choosing another track: %+v, want %+v", got, passage)
+	}
+	if got := settingsOf(t, again, "B.mp3"); got != (TrackSettings{Speed: 100}) {
+		t.Errorf("other track = %+v, want the default", got)
+	}
+	if got := currentBacking(t, again); got != "B.mp3" {
+		t.Errorf("current = %q, want B.mp3", got)
+	}
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 90})
+	if got := currentBacking(t, s); got != "B.mp3" {
+		t.Errorf("current after a setting = %q, want B.mp3", got)
+	}
+}
+
+func TestTrackSettingsOldFile(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	dir := backingDir(t, cfg, "A.mp3")
+	os.WriteFile(filepath.Join(dir, "conf.yaml"), []byte("selected_backingtrack: A.mp3\nlast_updated: x\n"), 0644)
+	if got := currentBacking(t, s); got != "A.mp3" {
+		t.Errorf("current = %q, want A.mp3", got)
+	}
+	if got := settingsOf(t, s, "A.mp3"); got != (TrackSettings{Speed: 100}) {
+		t.Errorf("settings = %+v, want the default", got)
+	}
+}
+
+func TestTrackSettingsFollowTheFile(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	for _, f := range []string{"Jam.mkv", "Jam.flac", "Jam-take01.flac"} {
+		writeFile(t, cfg.Output.Directory, f)
+	}
+	dir := backingDir(t, cfg, "Jam.flac", "Jam-take01.flac")
+	mustSet(t, s, "Jam-take01.flac", passage)
+	mustSet(t, s, "Jam.flac", TrackSettings{Speed: 80})
+	if err := s.RenameRecording("Jam", "Blues"); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsOf(t, s, "Blues-take01.flac"); got != passage {
+		t.Errorf("after a rename: %+v, want %+v", got, passage)
+	}
+	// Mixed again, in another format.
+	writeFile(t, cfg.Output.Directory, "Blues.wav")
+	if err := s.refreshBackingCopy("Blues.wav"); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsOf(t, s, "Blues.wav"); got.Speed != 80 {
+		t.Errorf("after a remix in another format: %+v, want 80 %%", got)
+	}
+	// The trash forgets them: another file of that name starts afresh.
+	if _, err := s.TrashBackingtrack("Blues-take01.flac"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "Blues-take01.flac")
+	if got := settingsOf(t, s, "Blues-take01.flac"); got != (TrackSettings{Speed: 100}) {
+		t.Errorf("after the trash: %+v, want the default", got)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "conf.yaml"))
+	if strings.Contains(string(data), "Jam") || strings.Contains(string(data), "Blues.flac") {
+		t.Errorf("conf.yaml keeps old names:\n%s", data)
+	}
+}
+
+func TestTrackSettingsRefused(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	backingDir(t, cfg, "A.mp3")
+	mustSet(t, s, "A.mp3", passage)
+	loop := func(start, end float64) TrackSettings {
+		return TrackSettings{Speed: 100, Loop: TrackLoop{Start: start, End: end}}
+	}
+	for name, set := range map[string]TrackSettings{
+		"speed 45": {Speed: 45}, "speed 101": {Speed: 101}, "speed 72": {Speed: 72}, "no speed": {},
+		"start < 0": loop(-1, 5), "too short": loop(5, 5.04), "reversed": loop(5, 3),
+	} {
+		if err := s.SetTrackSettings("A.mp3", set); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	for _, name := range []string{"No.mp3", "../A.mp3", "", "conf.yaml"} {
+		if err := s.SetTrackSettings(name, passage); err == nil {
+			t.Errorf("file %q accepted", name)
+		}
+	}
+	if got := settingsOf(t, s, "A.mp3"); got != passage {
+		t.Errorf("settings changed by a refused one: %+v", got)
+	}
+	if err := s.SetTrackSettings("A.mp3", loop(5, 5.05)); err != nil {
+		t.Errorf("50 ms refused: %v", err)
+	}
+}
+
+// A file damaged by hand is set aside, never silently overwritten.
+func TestDamagedBackingConfigSetAside(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	dir := backingDir(t, cfg, "A.mp3")
+	os.WriteFile(filepath.Join(dir, "conf.yaml"), []byte("tracks: [oops"), 0644)
+	if got := settingsOf(t, s, "A.mp3"); got.Speed != 100 {
+		t.Errorf("settings = %+v, want the default", got)
+	}
+	if err := s.SetSelectedBackingtrack("A.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "conf.yaml.broken")); string(data) != "tracks: [oops" {
+		t.Errorf("damaged file not kept: %q", data)
+	}
+	if got := currentBacking(t, s); got != "A.mp3" {
+		t.Errorf("current = %q, want A.mp3", got)
+	}
+}
+
+func TestConcurrentTrackSettingsAllKept(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	var names []string
+	for i := range 8 {
+		names = append(names, fmt.Sprintf("T%d.mp3", i))
+	}
+	backingDir(t, cfg, names...)
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.SetTrackSettings(name, TrackSettings{Speed: 50 + 5*i}); err != nil {
+				t.Error(err)
+			}
+			s.ListBackingtracks()
+		}()
+	}
+	wg.Wait()
+	for i, name := range names {
+		if got := settingsOf(t, s, name); got.Speed != 50+5*i {
+			t.Errorf("%s at %d %%, want %d", name, got.Speed, 50+5*i)
+		}
+	}
+}
+
+// A loop never stops: its session is one recording, and the saved Auto takes
+// setting is left alone.
+func TestLoopedSessionIsNotSplit(t *testing.T) {
+	armed := func(s *JamCaptureService) [2]bool {
+		s.takesMu.Lock()
+		defer s.takesMu.Unlock()
+		return [2]bool{s.armedAuto, s.armedKeepFull}
+	}
+	s, _, _ := newSessionServiceRec(t)
+	s.SetTakesMode(true, true)
+	if _, err := s.StartReadyLooped("Blues"); err != nil {
+		t.Fatal(err)
+	}
+	if got := armed(s); got != [2]bool{} {
+		t.Errorf("looped session armed %v, want nothing", got)
+	}
+	if auto, keep := s.TakesMode(); !auto || !keep {
+		t.Errorf("saved mode = %v, %v; want on, on", auto, keep)
+	}
+	if _, err := s.StartReady("Blues"); err != nil {
+		t.Fatal(err)
+	}
+	if got := armed(s); got != [2]bool{true, true} {
+		t.Errorf("next session armed %v, want both", got)
+	}
+}
