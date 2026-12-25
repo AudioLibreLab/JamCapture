@@ -140,12 +140,12 @@ func ids(sources []BackingSource) string {
 }
 
 func TestEnabledBackingSources(t *testing.T) {
-	all := "chrome,chromium,firefox,brave,edge,opera,vlc,spotify,rhythmbox,fluidsynth"
+	all := "chrome,chromium,firefox,brave,edge,opera,vlc,spotify,rhythmbox,slowplay,fluidsynth"
 	if got := ids((&RootConfig{}).EnabledBackingSources()); got != all {
 		t.Fatalf("defaults = %s, want %s", got, all)
 	}
 	r := &RootConfig{BackingSources: &BackingSourcesConfig{Disabled: []string{"spotify"}}}
-	if got := ids(r.EnabledBackingSources()); strings.Contains(got, "spotify") || strings.Count(got, ",") != 8 {
+	if got := ids(r.EnabledBackingSources()); strings.Contains(got, "spotify") || strings.Count(got, ",") != 9 {
 		t.Fatalf("disabled spotify = %s", got)
 	}
 	r = &RootConfig{BackingSources: &BackingSourcesConfig{
@@ -191,8 +191,8 @@ func TestBackingSourceList(t *testing.T) {
 		},
 	}}
 	list := r.BackingSourceList()
-	if len(list) != 11 {
-		t.Fatalf("%d entries, want 10 built-ins + myapp", len(list))
+	if len(list) != 12 {
+		t.Fatalf("%d entries, want 11 built-ins + myapp", len(list))
 	}
 	byID := map[string]BackingSourceEntry{}
 	for _, e := range list {
@@ -204,7 +204,7 @@ func TestBackingSourceList(t *testing.T) {
 	if e := byID["spotify"]; e.Enabled || e.Custom {
 		t.Errorf("spotify = %+v, want built-in, disabled", e)
 	}
-	if e := byID["myapp"]; e.Enabled || !e.Custom || list[10].ID != "myapp" {
+	if e := byID["myapp"]; e.Enabled || !e.Custom || list[11].ID != "myapp" {
 		t.Errorf("myapp = %+v, want custom, disabled, last", e)
 	}
 	if e := byID["fluidsynth"]; !e.Verified {

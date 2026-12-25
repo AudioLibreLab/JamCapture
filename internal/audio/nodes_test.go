@@ -108,6 +108,20 @@ func TestBuiltinChromiumIgnoresElectronApps(t *testing.T) {
 	}
 }
 
+// SlowPlay's official build, as PipeWire shows it (version 0.3.2).
+func TestBuiltinSlowPlay(t *testing.T) {
+	nodes := []OutputNode{{Name: "slowplay", Binary: "slowplay", AppName: "slowplay"}}
+	for _, b := range config.BuiltinBackingSources() {
+		if got := names(MatchNodes(nodes, criteria(t, b.Match...))); (got != "") != (b.ID == "slowplay") {
+			t.Errorf("%s matched %q", b.ID, got)
+		}
+		if b.ID == "slowplay" {
+			return
+		}
+	}
+	t.Error("no built-in slowplay source")
+}
+
 func TestMatchNodes(t *testing.T) {
 	nodes := sampleNodes(t)
 	for _, tc := range []struct {

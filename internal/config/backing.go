@@ -59,6 +59,7 @@ func BuiltinBackingSources() []BackingSource {
 		{ID: "vlc", Name: "VLC", Match: []string{"binary:vlc", "flatpak:org.videolan.VLC"}},
 		{ID: "spotify", Name: "Spotify", Match: []string{"binary:spotify", "flatpak:com.spotify.Client"}},
 		{ID: "rhythmbox", Name: "Rhythmbox", Match: []string{"binary:rhythmbox", "flatpak:org.gnome.Rhythmbox3"}},
+		{ID: "slowplay", Name: "SlowPlay", Match: []string{"binary:slowplay"}, Verified: true},
 		{ID: "fluidsynth", Name: "FluidSynth (JJazzLab)", Match: []string{"jack:^fluidsynth$"}, Verified: true},
 	}
 }
