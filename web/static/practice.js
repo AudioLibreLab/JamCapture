@@ -10,7 +10,12 @@
     const $ = id => document.getElementById(id);
     const player = window.JCPlayer($('player'));
     const wave = window.JCWaveform($('wave'), {
-        select: (a, b) => { setMarkers(a, Math.max(b, a + MIN_LOOP)); loop = true; render(); },
+        select: (start, end) => {
+            start = Math.max(0, Math.min(start, player.duration - MIN_LOOP));
+            setMarkers(start, Math.max(end, start + MIN_LOOP));
+            loop = true;
+            render();
+        },
         move: (which, t) => {
             if (which === 'a') {
                 setMarkers(b === null ? t : Math.min(t, b - MIN_LOOP), b);
@@ -39,11 +44,7 @@
 
     // ===== small helpers =====
 
-    function formatTime(seconds) {
-        const ms = Math.round(seconds * 1000);
-        const s = Math.floor(ms / 1000);
-        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
-    }
+    const formatTime = window.JCFormatMs;
 
     // "1:02.5", "62.5" or "62,5"; null if it is not a time.
     function parseTime(text) {

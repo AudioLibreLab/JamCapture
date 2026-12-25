@@ -3,6 +3,7 @@
 // Prints "ok" or the reason it failed.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 const [, , scriptPath, scenario] = process.argv;
 function fail(msg) { console.log(msg); process.exit(0); }
@@ -59,6 +60,9 @@ const context = { document, Math, Number, Object, String, JSON, Promise, Error, 
 context.window = context;
 if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70 };
 if (scenario === 'no-track') track = null;
+const fakePlayer = context.JCPlayer;
+vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
+context.JCPlayer = fakePlayer;
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 
 const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });
@@ -132,6 +136,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         expect('A stops before B', loop(), 'on 29.95 30');
         expect('requests', saved.length, 2);
+        hooks.select(60, 60); hooks.done(true);
+        expect('at the very end', loop(), 'on 59.95 60');
     } else if (scenario === 'speed') {
         $('speed').value = '85'; $('speed').fire('input');
         $('speed').value = '70'; $('speed').fire('input');

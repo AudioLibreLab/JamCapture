@@ -13,6 +13,13 @@
 
     class Refused extends Error {}
 
+    // "1:02.500", for the markers.
+    window.JCFormatMs = function (seconds) {
+        const ms = Math.round(seconds * 1000);
+        const s = Math.floor(ms / 1000);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+    };
+
     window.JCPlayer = function (audio) {
         const listeners = {};
         let url = null;
@@ -58,8 +65,8 @@
                 return null;
             }
             const length = trackLength();
-            return length > 0 && loop.end > length + 0.05 ? null
-                : { start: loop.start, end: length > 0 ? Math.min(loop.end, length) : loop.end };
+            const end = length > 0 ? Math.min(loop.end, length) : loop.end;
+            return loop.end > end + 0.05 || end - loop.start < 0.01 ? null : { start: loop.start, end };
         }
 
         // What repeats now, or null.

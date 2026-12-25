@@ -14,6 +14,9 @@ import (
 // minLoop is the shortest passage a loop repeats, in seconds.
 const minLoop = 0.05
 
+// maxEnd is past any track, in seconds: refuses infinity, which JSON lacks.
+const maxEnd = 1e6
+
 // TrackLoop repeats a passage of a backing track, in seconds of the original
 // file. No passage (both 0) stands for the whole track.
 type TrackLoop struct {
@@ -38,7 +41,7 @@ func (t TrackSettings) validate() error {
 		return nil
 	}
 	// Written so that NaN is refused; a hair of tolerance for 5.05 - 5.
-	if !(t.Loop.Start >= 0 && t.Loop.End-t.Loop.Start >= minLoop-1e-9) {
+	if !(t.Loop.Start >= 0 && t.Loop.End-t.Loop.Start >= minLoop-1e-9 && t.Loop.End < maxEnd) {
 		return fmt.Errorf("invalid loop: %g to %g s", t.Loop.Start, t.Loop.End)
 	}
 	return nil

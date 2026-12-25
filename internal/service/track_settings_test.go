@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,7 +122,7 @@ func TestTrackSettingsRefused(t *testing.T) {
 	}
 	for name, set := range map[string]TrackSettings{
 		"speed 45": {Speed: 45}, "speed 101": {Speed: 101}, "speed 72": {Speed: 72}, "no speed": {},
-		"start < 0": loop(-1, 5), "too short": loop(5, 5.04), "reversed": loop(5, 3),
+		"start < 0": loop(-1, 5), "too short": loop(5, 5.04), "reversed": loop(5, 3), "endless": loop(5, math.Inf(1)), "not a number": loop(math.NaN(), 5),
 	} {
 		if err := s.SetTrackSettings("A.mp3", set); err == nil {
 			t.Errorf("%s accepted", name)
