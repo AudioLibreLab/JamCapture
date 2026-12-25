@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JamCapture · Practice</title>
+    <script src="/static/theme.js"></script>
+    <link rel="stylesheet" href="/static/jc.css">
+</head>
+<body>
+<div class="wrap">
+    <nav class="nav nav-header">
+        <span class="brand">JamCapture</span>
+        <span>
+            <a href="/">Record</a><a href="/recordings">Recordings</a><a href="/config">Settings</a>
+        </span>
+    </nav>
+
+    <div class="label"><a href="/">‹ Record</a></div>
+    <h1 class="track" id="track-name">Loading…</h1>
+
+    <div id="practice" class="hidden">
+        <div class="note hidden" id="blocked" role="status">Recording: the track plays from the Record page.</div>
+        <canvas class="wave" id="wave" role="img" aria-label="The track: drag to choose a passage"></canvas>
+        <div class="group">
+            <div class="row">
+                <span class="acts"><button type="button" class="primary" id="play">▶ Play</button><span class="pos" id="pos">0:00.000</span></span>
+                <span class="acts">Loop <button type="button" class="switch" id="loop" role="switch" aria-checked="false" aria-label="Loop"></button></span>
+            </div>
+            <div class="row marker">
+                <button type="button" class="here a" id="a-here">A here</button>
+                <span class="acts"><button type="button" class="step" id="a-minus" aria-label="A earlier">‹</button><input class="field" id="a-time" placeholder="–" inputmode="decimal" autocomplete="off" aria-label="Start of the passage"><button type="button" class="step" id="a-plus" aria-label="A later">›</button></span>
+            </div>
+            <div class="row marker">
+                <button type="button" class="here b" id="b-here">B here</button>
+                <span class="acts"><button type="button" class="step" id="b-minus" aria-label="B earlier">‹</button><input class="field" id="b-time" placeholder="–" inputmode="decimal" autocomplete="off" aria-label="End of the passage"><button type="button" class="step" id="b-plus" aria-label="B later">›</button></span>
+            </div>
+            <div class="row">
+                <span class="speed">Speed <input type="range" id="speed" min="50" max="100" step="5" value="100" aria-label="Speed, in percent"> <button type="button" id="speed-value" title="Back to 100 %">100 %</button></span>
+            </div>
+            <div class="row">
+                <span class="acts zoom">Zoom <button type="button" class="step" id="zoom-out" aria-label="Zoom out">−</button><button type="button" class="step" id="zoom-in" aria-label="Zoom in">+</button><button type="button" class="step" id="zoom-loop">loop</button><button type="button" class="step" id="zoom-all">all</button></span>
+                <a id="clear" role="button" tabindex="0">clear A and B</a>
+            </div>
+        </div>
+        <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late. It is exact on the computer that runs JamCapture.</div>
+        <div class="note">
+            Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. Or drag across the picture, then drag A or B.
+            Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.
+        </div>
+        <div class="note"><kbd>space</kbd> play <kbd>A</kbd> <kbd>B</kbd> set <kbd>L</kbd> loop</div>
+    </div>
+    <div class="note flash hidden" id="note" role="status"></div>
+    <div class="note about"><a href="/about">JamCapture {{version}}</a></div>
+</div>
+<audio id="player" preload="none"></audio>
+<script src="/static/stretch.js"></script>
+<script src="/static/player.js"></script>
+<script src="/static/waveform.js"></script>
+<script src="/static/practice.js"></script>
+</body>
+</html>

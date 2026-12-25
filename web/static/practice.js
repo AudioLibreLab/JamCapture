@@ -1,0 +1,363 @@
+// JamCapture Practice page: the passage and the speed of the current backing
+// track. What is set here is saved for the track, and REC plays the same.
+(function () {
+    'use strict';
+
+    const STATUS_POLL_MS = 1000;
+    const MIN_LOOP = 0.05; // seconds, as the server
+    const NOTE_MS = 6000;
+
+    const $ = id => document.getElementById(id);
+    const player = window.JCPlayer($('player'));
+    const wave = window.JCWaveform($('wave'), {
+        select: (start, end) => {
+            start = Math.max(0, Math.min(start, player.duration - MIN_LOOP));
+            setMarkers(start, Math.max(end, start + MIN_LOOP));
+            loop = true;
+            render();
+        },
+        move: (which, t) => {
+            if (which === 'a') {
+                setMarkers(b === null ? t : Math.min(t, b - MIN_LOOP), b);
+            } else {
+                setMarkers(a, a === null ? t : Math.max(t, a + MIN_LOOP));
+            }
+            render();
+        },
+        done: chosen => {
+            apply();
+            if (chosen) {
+                player.currentTime = a;
+            }
+        },
+        seek: t => { player.currentTime = t; render(); },
+    });
+
+    let track = null;
+    let a = null;           // the markers, in seconds; one alone does not loop
+    let b = null;
+    let loop = false;
+    let blocked = false;    // a recording is under way
+    let saving = false;
+    let unsaved = false;
+    let noteTimer = null;
+
+    // ===== small helpers =====
+
+    const formatTime = window.JCFormatMs;
+
+    // "1:02.5", "62.5" or "62,5"; null if it is not a time.
+    function parseTime(text) {
+        const parts = text.trim().replace(',', '.').split(':');
+        if (parts.length > 3 || !parts.every(p => /^\d+(\.\d*)?$/.test(p))) {
+            return null;
+        }
+        return parts.reduce((total, p) => total * 60 + Number(p), 0);
+    }
+
+    function say(text) {
+        $('note').textContent = text;
+        $('note').classList.remove('hidden');
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(() => $('note').classList.add('hidden'), NOTE_MS);
+    }
+
+    async function ask(url, body) {
+        const response = await fetch(url, body && {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (data.success === false) {
+            throw new Error(data.error || 'Request refused');
+        }
+        return data;
+    }
+
+    // ===== the passage =====
+
+    const toMs = t => (t === null ? null : Math.round(t * 1000) / 1000);
+    const both = () => a !== null && b !== null;
+
+    function setMarkers(newA, newB) {
+        a = toMs(newA);
+        b = toMs(newB);
+    }
+
+    function settings() {
+        return {
+            // One marker alone is not a passage: nothing loops yet.
+            loop: both() ? { enabled: loop, start: a, end: b }
+                : { enabled: loop && a === null && b === null, start: 0, end: 0 },
+            speed: Number($('speed').value) || 100,
+        };
+    }
+
+    // Sets A or B. The loop starts once both are there.
+    function setMarker(which, t) {
+        if (!(player.duration > 0)) {
+            return;
+        }
+        t = Math.max(0, Math.min(t, player.duration));
+        const had = both();
+        if (which === 'a') {
+            // Past B: a new passage begins.
+            setMarkers(t, b !== null && b - t < MIN_LOOP ? null : b);
+        } else {
+            const start = a === null ? 0 : a;
+            if (t - start < MIN_LOOP) {
+                say('B must come after A');
+                render();
+                return;
+            }
+            setMarkers(start, t);
+        }
+        if (both() && !had) {
+            loop = true;
+        } else if (!both()) {
+            loop = false;
+        }
+        apply();
+    }
+
+    function step(which, e) {
+        const t = which === 'a' ? a : b;
+        if (t === null) {
+            return;
+        }
+        const size = e.shiftKey ? 0.1 : e.altKey ? 0.001 : 0.01;
+        const next = toMs(t + (e.dir === '-' ? -size : size));
+        const tooClose = both() && (which === 'a' ? b - next : next - a) < MIN_LOOP - 1e-9;
+        if (!tooClose) {
+            setMarker(which, next);
+        }
+    }
+
+    function toggleLoop() {
+        if ((a === null) !== (b === null)) {
+            say(a === null ? 'Set A first' : 'Set B first');
+            return;
+        }
+        loop = !loop;
+        apply();
+    }
+
+    function clear() {
+        setMarkers(null, null);
+        loop = false;
+        apply();
+    }
+
+    // Heard now, saved for the next time.
+    function apply() {
+        player.setSettings(settings());
+        render();
+        save();
+    }
+
+    // One request at a time; only the last state matters.
+    async function save() {
+        unsaved = true;
+        if (saving) {
+            return;
+        }
+        saving = true;
+        while (unsaved) {
+            unsaved = false;
+            try {
+                await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings()));
+            } catch (e) {
+                say('Not saved: ' + e.message);
+            }
+        }
+        saving = false;
+    }
+
+    // ===== playing =====
+
+    function togglePlay() {
+        if (!player.paused) {
+            player.pause();
+        } else if (blocked) {
+            say('A recording is under way');
+        } else {
+            const set = settings().loop;
+            const t = player.currentTime;
+            if (set.enabled && set.end > 0 && (t < set.start || t >= set.end)) {
+                player.currentTime = set.start;
+            }
+            player.play().catch(e => say('Could not play: ' + e.message));
+        }
+    }
+
+    async function pollStatus() {
+        try {
+            const data = await ask('/status');
+            blocked = data.status === 'READY' || data.status === 'RECORDING';
+        } catch (e) {
+            // Keep the last known state.
+        }
+        if (blocked && !player.paused) {
+            player.pause(); // it would be recorded
+        }
+        render();
+        setTimeout(pollStatus, STATUS_POLL_MS);
+    }
+
+    // ===== the page =====
+
+    function setText(input, t) {
+        if (document.activeElement !== input) {
+            input.value = t === null ? '' : formatTime(t);
+        }
+    }
+
+    function render() {
+        const playing = !player.paused;
+        $('play').textContent = playing ? '❚❚ Pause' : '▶ Play';
+        $('play').disabled = blocked;
+        $('blocked').classList.toggle('hidden', !blocked);
+        $('approx').classList.toggle('hidden', player.exact);
+        $('loop').classList.toggle('on', loop);
+        $('loop').setAttribute('aria-checked', loop ? 'true' : 'false');
+        setText($('a-time'), a);
+        setText($('b-time'), b);
+        $('speed-value').textContent = $('speed').value + ' %';
+        $('clear').classList.toggle('hidden', a === null && b === null);
+        renderPosition();
+    }
+
+    function renderPosition() {
+        const t = player.currentTime || 0;
+        $('pos').textContent = formatTime(t);
+        wave.set({ outline: player.outline, duration: player.duration || 0, a, b, loop, position: t });
+    }
+
+    function animate() {
+        if (!player.paused) {
+            renderPosition();
+        }
+        requestAnimationFrame(animate);
+    }
+
+    async function loadTrack() {
+        const list = (await ask('/api/backingtracks')).backingtracks || [];
+        const current = list.find(t => t.is_selected);
+        if (!current) {
+            player.unload();
+            track = null;
+            $('practice').classList.add('hidden');
+            $('track-name').textContent = 'No track selected: choose one on the Record page';
+            return;
+        }
+        track = current;
+        const set = current.settings;
+        const passage = set.loop.end > set.loop.start;
+        setMarkers(passage ? set.loop.start : null, passage ? set.loop.end : null);
+        loop = set.loop.enabled;
+        $('speed').value = set.speed;
+        $('track-name').textContent = current.name.replace(/\.[^.]+$/, '');
+        $('practice').classList.remove('hidden');
+        const other = player.url !== current.stream_url;
+        player.load(current.stream_url, settings());
+        if (other) {
+            player.currentTime = player.startPoint();
+        }
+        render();
+        try {
+            await player.prepare();
+        } catch (e) {
+            say('No picture of this track: ' + e.message);
+        }
+        render();
+    }
+
+    // Changed from another device: this page follows, at rest only.
+    async function refresh() {
+        if (document.hidden || !player.paused || saving || wave.dragging ||
+            document.activeElement === $('a-time') || document.activeElement === $('b-time')) {
+            return;
+        }
+        try {
+            await loadTrack();
+        } catch (e) {
+            // Keep what is shown.
+        }
+    }
+
+    function bind() {
+        $('play').addEventListener('click', togglePlay);
+        $('loop').addEventListener('click', toggleLoop);
+        $('clear').addEventListener('click', clear);
+        ['a', 'b'].forEach(which => {
+            $(which + '-here').addEventListener('click', () => setMarker(which, player.currentTime));
+            $(which + '-minus').addEventListener('click', e => step(which, { dir: '-', shiftKey: e.shiftKey, altKey: e.altKey }));
+            $(which + '-plus').addEventListener('click', e => step(which, { dir: '+', shiftKey: e.shiftKey, altKey: e.altKey }));
+            const field = $(which + '-time');
+            field.addEventListener('change', () => {
+                const t = parseTime(field.value);
+                field.blur();
+                if (t === null) {
+                    say('A time looks like 1:02.500');
+                    render();
+                } else {
+                    setMarker(which, t);
+                }
+            });
+        });
+        $('speed').addEventListener('input', () => {
+            player.setSettings(settings());
+            render();
+        });
+        $('speed').addEventListener('change', apply);
+        $('speed-value').addEventListener('click', () => {
+            $('speed').value = 100;
+            apply();
+        });
+        ['in', 'out', 'loop', 'all'].forEach(what => $('zoom-' + what).addEventListener('click', () => wave.zoom(what)));
+        ['play', 'pause', 'ended', 'loadedmetadata', 'fallback', 'seeked'].forEach(name => player.addEventListener(name, render));
+
+        const keys = {
+            ' ': togglePlay,
+            a: () => setMarker('a', player.currentTime),
+            b: () => setMarker('b', player.currentTime),
+            l: toggleLoop,
+        };
+        const typing = el => el && el.tagName === 'INPUT' && el.type !== 'range';
+        document.addEventListener('keydown', e => {
+            if (!track || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) {
+                return;
+            }
+            const act = keys[e.key.toLowerCase()];
+            if (act) {
+                e.preventDefault();
+                if (!e.repeat) {
+                    act();
+                }
+            } else if (e.key === 'Enter' && e.target === $('clear')) {
+                clear();
+            }
+        });
+        // Space on a button that has the focus would press it as well.
+        document.addEventListener('keyup', e => {
+            if (e.key === ' ' && !typing(e.target)) {
+                e.preventDefault();
+            }
+        });
+        document.addEventListener('visibilitychange', refresh);
+    }
+
+    async function init() {
+        bind();
+        pollStatus();
+        requestAnimationFrame(animate);
+        try {
+            await loadTrack();
+        } catch (e) {
+            $('track-name').textContent = 'Could not load the backing track: ' + e.message;
+        }
+    }
+
+    init();
+})();

@@ -12,7 +12,7 @@
     const NOTE_MS = 6000;
 
     const $ = id => document.getElementById(id);
-    const player = $('player');
+    const player = window.JCPlayer($('player'));
     const progress = window.JCProgress(player);
 
     let status = 'STANDBY';
@@ -28,7 +28,6 @@
     let backingBusy = false;    // a change of the backing tracks is in flight
     let recordings = [];        // every song and take, for the icons of the latest ones
     let noteTimer = null;
-    let playingUrl = null;      // what the inline player plays (two files can share a name)
     let lastError = '';
     let durationProbes = [];  // metadata loads of the latest takes
     let sourceStatus = {};      // channel -> available/unavailable (GET /sources)
@@ -260,8 +259,7 @@
             $('apps-playing').textContent = apps.length ? apps.map(id => sourceNames[id] || id).join(', ') : 'none';
         }
         $('backing-switch').disabled = active;
-        $('auto-takes').disabled = active;
-        $('keep-full').disabled = active;
+        renderTakes();
     }
 
     // Light of each track: 'missing' (grey: input not found), 'found' (blue:
@@ -382,6 +380,8 @@
             dated: 'true',
             auto_takes: autoTakes ? 'true' : 'false',
             keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
+            // One recording; the auto takes setting stays as it is.
+            looped: looping() ? 'true' : 'false',
         });
         if (!data.success) {
             throw new Error(data.error || 'Could not start');
@@ -413,7 +413,7 @@
     // The browser's stream is only linked to the backing track while it
     // plays. So REC plays the track muted to bring the stream up, then, once
     // recording has started and the stream is linked, gives the musician 2
-    // seconds and restarts the track from the top at full volume.
+    // seconds and restarts the track, or its passage, from the top at full volume.
     let backingRun = null;
 
     // Starts a run when the switch is on and a track is selected; returns it.
@@ -428,7 +428,7 @@
         loadTrack(selectedTrack.stream_url);
         backingRun = { volume: player.volume, timer: null, active: false, armed: false, songName };
         player.volume = 0;
-        player.currentTime = 0;
+        player.currentTime = player.startPoint();
         // Called from the click or key handler, so autoplay is allowed.
         player.play().catch(e => showError('Could not start the backing track: ' + e.message));
         return backingRun;
@@ -447,7 +447,7 @@
                 if (!backingRun) {
                     return;
                 }
-                player.currentTime = 0;
+                player.currentTime = player.startPoint();
                 player.volume = backingRun.volume;
                 // The track may have ended or been paused while waiting in READY.
                 player.play().catch(e => showError('Could not play the backing track: ' + e.message));
@@ -473,29 +473,31 @@
 
     // ===== inline player =====
 
+    // The current backing track plays with its loop and speed (Practice
+    // page), from the start of its passage; a take plays as it was recorded.
     function loadTrack(url) {
-        if (playingUrl !== url) {
-            player.src = url;
-            playingUrl = url;
+        const settings = selectedTrack && url === selectedTrack.stream_url ? selectedTrack.settings : null;
+        const other = player.url !== url;
+        player.load(url, settings);
+        if (other && settings) {
+            player.currentTime = player.startPoint();
         }
-        applyBackingOptions();
     }
 
-    // Loop and speed act on the current backing track only: a take plays as
-    // it was recorded.
-    function applyBackingOptions() {
-        const backing = !!selectedTrack && playingUrl === selectedTrack.stream_url;
-        const percent = Number($('backing-speed').value) || 100;
-        $('backing-speed-value').textContent = percent + ' %';
-        const speed = backing ? percent / 100 : 1;
-        player.loop = backing && isOn($('backing-loop'));
-        player.preservesPitch = true;
-        player.defaultPlaybackRate = speed; // a new source starts at this one
-        player.playbackRate = speed;
+    // A looping backing track never stops: nothing to cut into takes.
+    function looping() {
+        return isOn($('backing-switch')) && !!selectedTrack && selectedTrack.settings.loop.enabled;
+    }
+
+    function playedText({ loop, speed }) {
+        const passage = loop.enabled && loop.end > loop.start;
+        const what = passage ? `Loop ${window.JCFormatMs(loop.start)} – ${window.JCFormatMs(loop.end)}`
+            : loop.enabled ? 'Whole track, looped' : 'Whole track';
+        return `${what} · ${speed} %`;
     }
 
     function togglePlay(url) {
-        if (playingUrl === url && !player.paused) {
+        if (player.url === url && !player.paused) {
             player.pause();
         } else {
             loadTrack(url);
@@ -505,17 +507,15 @@
 
     // Stops the player if it plays one of these addresses.
     function stopIfPlaying(urls) {
-        if (urls.includes(playingUrl)) {
-            player.pause();
-            player.removeAttribute('src');
-            playingUrl = null;
+        if (urls.includes(player.url)) {
+            player.unload();
         }
     }
 
     function renderPlayButtons() {
         let row = null;
         document.querySelectorAll('[data-file]').forEach(btn => {
-            const current = btn.dataset.url === playingUrl;
+            const current = btn.dataset.url === player.url;
             if (current) {
                 row = btn.closest('.row');
             }
@@ -576,11 +576,15 @@
         $('backing-name').textContent = selectedTrack ? withoutExt(selectedTrack.name) : 'No track selected';
         play.classList.toggle('hidden', !selectedTrack);
         $('backing-options').classList.toggle('hidden', !on || !selectedTrack);
-        applyBackingOptions();
         if (selectedTrack) {
+            $('backing-played').textContent = playedText(selectedTrack.settings);
+            if (player.url === selectedTrack.stream_url) {
+                player.load(player.url, selectedTrack.settings); // changed on the Practice page
+            }
             play.dataset.file = selectedTrack.name;
             play.dataset.url = selectedTrack.stream_url;
         }
+        renderTakes();
         renderBackingList();
         renderPlayButtons();
     }
@@ -721,6 +725,10 @@
     }
 
     function renderTakes() {
+        const active = status === 'READY' || status === 'RECORDING';
+        $('auto-takes').disabled = active || looping();
+        $('keep-full').disabled = active || looping();
+        $('takes-looped').classList.toggle('hidden', !looping());
         $('keep-full-row').classList.toggle('hidden', !isOn($('auto-takes')));
         if (!isOn($('auto-takes'))) {
             $('help-keep').classList.add('hidden');
@@ -861,12 +869,10 @@
         }
         showError('');
         // The player works on the old file name.
-        if (playingUrl && playingUrl.startsWith('/api/recording/')) {
-            const file = decodeURIComponent(playingUrl.slice('/api/recording/'.length));
+        if (player.url && player.url.startsWith('/api/recording/')) {
+            const file = decodeURIComponent(player.url.slice('/api/recording/'.length));
             if (songOf(file.replace(/\.[^.]+$/, '')) === song) {
-                player.pause();
-                player.removeAttribute('src');
-                playingUrl = null;
+                player.unload();
             }
         }
         renaming = null;
@@ -961,12 +967,6 @@
             setSwitch(sw, !isOn(sw));
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
-        } else if (target.closest('#backing-speed-value')) {
-            $('backing-speed').value = 100;
-            applyBackingOptions();
-        } else if (target.closest('#backing-loop')) {
-            setSwitch($('backing-loop'), !isOn($('backing-loop')));
-            applyBackingOptions();
         } else if (target.closest('#backing-change')) {
             openBackingList(!backingListOpen);
         } else if (target.closest('[data-select]')) {
@@ -1069,8 +1069,13 @@
                 refreshBackingTracks();
             }
         });
+        // Back from the Practice page, this page may come as it was left.
+        window.addEventListener('pageshow', e => {
+            if (e.persisted) {
+                refreshBackingTracks();
+            }
+        });
         $('backing-search').addEventListener('input', renderBackingList);
-        $('backing-speed').addEventListener('input', applyBackingOptions);
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();

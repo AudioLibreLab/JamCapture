@@ -218,14 +218,15 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 			return err
 		}
 	}
-	if current, err := s.getSelectedBackingtrackName(); err == nil && current != "" {
-		for _, m := range moves {
-			if m.from != filepath.Join(backingDir, current) {
-				continue
-			}
-			if err := s.selectBackingtrackLocked(filepath.Base(m.to)); err != nil {
-				slog.Warn("Cannot keep the current backing track", "file", m.to, "error", err)
-			}
+	copiesMoved := map[string]string{}
+	for _, m := range moves {
+		if filepath.Dir(m.from) == filepath.Clean(backingDir) {
+			copiesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
+		}
+	}
+	if len(copiesMoved) > 0 {
+		if err := s.renameInBackingtrackConfig(copiesMoved); err != nil {
+			slog.Warn("Cannot keep the current backing track and its settings", "song", newName, "error", err)
 		}
 	}
 	slog.Info("Recording renamed", "from", name, "to", newName, "files", len(moves))

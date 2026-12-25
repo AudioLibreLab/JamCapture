@@ -175,3 +175,40 @@ func TestBackingtrackStreamFollowsTheFile(t *testing.T) {
 		t.Errorf("GET %s = %q, Cache-Control %q, ETag %q", old, w.Body.String(), w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
 	}
 }
+
+func TestBackingtrackSettingsEndpoint(t *testing.T) {
+	srv := newTestServer(t)
+	dir := srv.cfg.BackingtracksDir()
+	os.MkdirAll(dir, 0755)
+	os.WriteFile(filepath.Join(dir, "Loop.mp3"), []byte("x"), 0644)
+	set := func(body string) int {
+		code, _ := postJSON(t, srv.handleBackingtrackSettings, "/api/backingtracks/settings", body)
+		return code
+	}
+	listed := func() string {
+		rr := httptest.NewRecorder()
+		srv.handleBackingtracks(rr, httptest.NewRequest(http.MethodGet, "/api/backingtracks", nil))
+		return rr.Body.String()
+	}
+	if code := set(`{"name":"Loop.mp3","loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70}`); code != http.StatusOK {
+		t.Fatalf("settings = %d", code)
+	}
+	want := `"settings":{"loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70}`
+	if got := listed(); !strings.Contains(got, want) {
+		t.Errorf("list lacks %s:\n%s", want, got)
+	}
+	for _, body := range []string{`{`, `{"name":"Loop.mp3","speed":10}`, `{"name":"No.mp3","speed":100}`, `{"name":"../x.mp3","speed":100}`} {
+		if code := set(body); code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", body, code)
+		}
+	}
+	rr := httptest.NewRecorder()
+	srv.handleDeleteBackingtrack(rr, httptest.NewRequest(http.MethodDelete, "/api/backingtracks/delete/Loop.mp3", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("delete = %d %s", rr.Code, rr.Body.String())
+	}
+	os.WriteFile(filepath.Join(dir, "Loop.mp3"), []byte("x"), 0644)
+	if got := listed(); !strings.Contains(got, `"start":0,"end":0},"speed":100}`) {
+		t.Errorf("a new file has the settings of the deleted one:\n%s", got)
+	}
+}

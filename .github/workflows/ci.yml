@@ -84,3 +84,9 @@ jobs:
 
     - name: Open each page at a phone's size
       run: ./tests/phone.sh
+
+    - name: Install FFmpeg (makes the test signal)
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+    - name: A looped backing track keeps the beat
+      run: ./tests/loop.sh

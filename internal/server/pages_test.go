@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -284,7 +286,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"latest-rename-backing",
 		"backing-refreshed-on-return", // changed from another device
 		"backing-locked",              // no backing change mid-take
-		"backing-loop-speed",          // on the backing track only, also with REC
+		"backing-passage",             // loop and speed of the Practice page, also with REC
 		"no-overlapping-polls",        // a slow /status does not pile up requests
 		"hung-status-recovers",        // a /status that never answers does not stop polling
 		"rec-refresh-not-lost",        // the refresh asked by REC is not dropped
@@ -618,6 +620,104 @@ func TestProgressLine(t *testing.T) {
 		if !strings.Contains(string(data), `src="/static/progress.js"`) {
 			t.Errorf("%s does not load progress.js", page)
 		}
+	}
+}
+
+// The player shared by the Record and Practice pages (testdata/player_harness.js).
+func TestPlayer(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"take",                 // as recorded, on <audio>
+		"loop",                 // from A, exact, the context rests after pause
+		"whole-track-loop",     // no markers
+		"end",                  // loop off: plays past B, ends, starts again
+		"live",                 // speed and markers while it plays
+		"markers-past-the-end", // the file got shorter
+		"last-chosen-wins",     // track changed while the first one loads
+		"rec-before-loaded",    // REC does not wait for the track
+		"pause-while-loading",
+		"impatient-start",
+		"change-while-filling",
+		"outline-before-click", // no sound allowed yet
+		"no-worklet",           // http:// from a phone
+		"engine-fails",
+		"cannot-decode",
+	} {
+		out, err := exec.Command(node, "testdata/player_harness.js", "../../web/static/player.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+func TestPracticePageServed(t *testing.T) {
+	s := newTestServer(t)
+	w := httptest.NewRecorder()
+	s.handlePracticePage(w, httptest.NewRequest(http.MethodGet, "/practice", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /practice = %d", w.Code)
+	}
+	for _, script := range []string{"stretch.js", "player.js", "waveform.js", "practice.js"} {
+		if !strings.Contains(w.Body.String(), `src="/static/`+script+`"`) {
+			t.Errorf("Practice page does not load %s", script)
+		}
+		a := httptest.NewRecorder()
+		s.handleStaticAsset(a, httptest.NewRequest(http.MethodGet, "/static/"+script, nil))
+		if a.Code != http.StatusOK || !strings.HasPrefix(a.Header().Get("Content-Type"), "text/javascript") {
+			t.Errorf("GET /static/%s = %d %q", script, a.Code, a.Header().Get("Content-Type"))
+		}
+	}
+}
+
+// Practice page behaviour (testdata/practice_harness.js).
+func TestPracticePageBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"by-ear",          // A then B while it plays: it loops, saved
+		"loop-off-past-b", // to set B further
+		"typed-times",
+		"steps", // 10 ms, 100 and 1 with a key; never crossed
+		"whole-track",
+		"drag", // saved once, at the end
+		"speed",
+		"last-save-wins",
+		"save-error",
+		"recording", // its sound would be recorded
+		"typing",    // the keys do not act in a field
+		"saved-passage",
+		"no-track",
+		"other-device", // followed at rest only
+	} {
+		out, err := exec.Command(node, "testdata/practice_harness.js", "../../web/static/practice.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
+// The library is the published one, served with its licence.
+func TestStretchLibrary(t *testing.T) {
+	w := httptest.NewRecorder()
+	newTestServer(t).handleStaticAsset(w, httptest.NewRequest(http.MethodGet, "/static/stretch.js", nil))
+	notice, code, found := strings.Cut(w.Body.String(), " */\n")
+	if !found || !strings.Contains(notice, "Copyright (c) 2022 Geraint Luff") || !strings.Contains(notice, "Permission is hereby granted") {
+		t.Error("stretch.js lacks its licence")
+	}
+	const want = "fe0e23b6bb5dbffb231a91e7dc39f9d2a7d10c7f793fb0237d819ca748f7f778"
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(code))); got != want {
+		t.Errorf("stretch.js is not SignalsmithStretch.js 1.3.2: sha256 %s", got)
 	}
 }
 

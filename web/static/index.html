@@ -39,14 +39,14 @@
             <span><b>Backing track</b> <button type="button" class="help" data-help="help-backing" aria-label="Help">ⓘ</button></span>
             <button type="button" class="switch" id="backing-switch" role="switch" aria-label="Backing track"></button>
         </div>
-        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Speed slows it down in the same key, Loop repeats it until STOP; both are recorded that way. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
+        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. With adjust, loop a passage of it and play it slower, in the same key: REC then plays it that way, until STOP. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
         <div class="row sub" id="backing-chooser">
             <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">No track selected</span></span>
             <a id="backing-change">change ›</a>
         </div>
         <div class="row sub hidden" id="backing-options">
-            <span class="speed">Speed <input type="range" id="backing-speed" min="50" max="100" step="5" value="100" aria-label="Speed of the backing track, in percent"> <button type="button" id="backing-speed-value" title="Back to 100 %">100 %</button></span>
-            <span class="acts">Loop <button type="button" class="switch" id="backing-loop" role="switch" aria-checked="false" aria-label="Loop the backing track"></button></span>
+            <span id="backing-played">Whole track · 100 %</span>
+            <a href="/practice" id="backing-adjust" title="Loop a passage, play it slower">adjust ›</a>
         </div>
         <input type="search" id="backing-search" class="field hidden" placeholder="Search" aria-label="Search backing tracks" autocomplete="off">
         <div id="backing-list" class="hidden"></div>
@@ -54,7 +54,7 @@
 
     <div class="group" id="takes-group">
         <div class="row">
-            <span><b>Auto takes</b> <button type="button" class="help" data-help="help-takes" aria-label="Help">ⓘ</button></span>
+            <span><b>Auto takes</b> <span class="small hidden" id="takes-looped">off while looping</span> <button type="button" class="help" data-help="help-takes" aria-label="Help">ⓘ</button></span>
             <button type="button" class="switch" id="auto-takes" role="switch" aria-label="Auto takes"></button>
         </div>
         <div class="popover hidden" id="help-takes">Cuts the session into one file per song, where the backing track stops.</div>
@@ -94,6 +94,8 @@
 </div>
 <script src="/static/progress.js"></script>
 <script src="/static/icons.js"></script>
+<script src="/static/stretch.js"></script>
+<script src="/static/player.js"></script>
 <script src="/static/record.js"></script>
 </body>
 </html>

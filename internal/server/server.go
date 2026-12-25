@@ -291,6 +291,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/config", s.handleConfigPage)
 	mux.HandleFunc("/recordings", s.handleRecordingsPage)
+	mux.HandleFunc("/practice", s.handlePracticePage)
 	mux.HandleFunc("/about", s.handleAboutPage)
 	mux.HandleFunc("/static/", s.handleStaticAsset)
 	mux.Handle("/mix", http.RedirectHandler("/recordings", http.StatusMovedPermanently)) // remix lives there
@@ -335,6 +336,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/backingtracks", s.handleBackingtracks)
 	mux.HandleFunc("/api/backingtracks/selected", s.handleSelectedBackingtrack)
 	mux.HandleFunc("/api/backingtracks/select", s.handleSelectBackingtrack)
+	mux.HandleFunc("/api/backingtracks/settings", s.handleBackingtrackSettings)
 	mux.HandleFunc("/api/backingtracks/convert", s.handleConvertToBackingtrack)
 	mux.HandleFunc("/api/backingtracks/stream/", s.handleBackingtrackStreamNew)
 	mux.HandleFunc("/api/backingtracks/download/", s.handleBackingtrackDownload)
@@ -434,6 +436,10 @@ var staticAssetTypes = map[string]string{
 	"icons.js":      "text/javascript; charset=utf-8",
 	"record.js":     "text/javascript; charset=utf-8",
 	"progress.js":   "text/javascript; charset=utf-8",
+	"player.js":     "text/javascript; charset=utf-8",
+	"waveform.js":   "text/javascript; charset=utf-8",
+	"practice.js":   "text/javascript; charset=utf-8",
+	"stretch.js":    "text/javascript; charset=utf-8",
 	"settings.js":   "text/javascript; charset=utf-8",
 	"recordings.js": "text/javascript; charset=utf-8",
 }
@@ -471,6 +477,23 @@ func (s *Server) handleRecordingsPage(w http.ResponseWriter, r *http.Request) {
 	content, err := readWebPage("static/recordings.html")
 	if err != nil {
 		http.Error(w, "Recordings page not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(content)
+}
+
+// handlePracticePage serves the Practice page: loop a passage of the current
+// backing track, slower if needed.
+func (s *Server) handlePracticePage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	content, err := readWebPage("static/practice.html")
+	if err != nil {
+		http.Error(w, "Practice page not found", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -570,7 +593,13 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 
 	// Transition to READY state
 	slog.Info("Server: Starting READY state", "song_name", songName, "profile", profile)
-	effectiveName, err := s.service.StartReady(songName)
+	// A looping backing track never stops: one recording, no takes. The mode
+	// saved above stays as it is.
+	start := s.service.StartReady
+	if r.FormValue("looped") == "true" {
+		start = s.service.StartReadyLooped
+	}
+	effectiveName, err := start(songName)
 	if err != nil {
 		slog.Error("Server: StartReady failed", "error", err, "song_name", songName)
 		s.sendErrorResponse(w, http.StatusInternalServerError,
@@ -2424,6 +2453,32 @@ func (s *Server) handleSelectBackingtrack(w http.ResponseWriter, r *http.Request
 	})
 }
 
+// handleBackingtrackSettings remembers the loop and the speed of a backing track.
+func (s *Server) handleBackingtrackSettings(w http.ResponseWriter, r *http.Request) {
+	answer := func(code int, response GenericResponse) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(response)
+	}
+	if r.Method != http.MethodPost {
+		answer(http.StatusMethodNotAllowed, GenericResponse{Error: "Method not allowed"})
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+		service.TrackSettings
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		answer(http.StatusBadRequest, GenericResponse{Error: "Invalid JSON payload"})
+		return
+	}
+	if err := s.service.SetTrackSettings(req.Name, req.TrackSettings); err != nil {
+		answer(http.StatusBadRequest, GenericResponse{Error: err.Error()})
+		return
+	}
+	answer(http.StatusOK, GenericResponse{Success: true})
+}
+
 // handleConvertToBackingtrack converts a recording to a backing track
 func (s *Server) handleConvertToBackingtrack(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -2712,6 +2767,9 @@ func (s *Server) handleDeleteBackingtrack(w http.ResponseWriter, r *http.Request
 	}
 
 	slog.Info("Backing track deleted", "file", fileName)
+	if err := s.service.ForgetTrackSettings(fileName); err != nil {
+		slog.Warn("Cannot forget the settings of a backing track", "file", fileName, "error", err)
+	}
 
 	// If this was the selected backing track, clear the selection
 	if selectedBt, _ := s.service.GetSelectedBackingtrack(); selectedBt != nil && selectedBt.Name == fileName {

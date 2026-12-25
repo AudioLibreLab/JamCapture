@@ -1,0 +1,204 @@
+// Runs web/static/practice.js in node with a fake page, player and server:
+//   node practice_harness.js <practice.js> <scenario>
+// Prints "ok" or the reason it failed.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const [, , scriptPath, scenario] = process.argv;
+function fail(msg) { console.log(msg); process.exit(0); }
+const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+
+const elements = {};
+const document = { hidden: false, activeElement: null, on: {},
+    getElementById: id => elements[id] || (elements[id] = makeEl(id)),
+    addEventListener: (n, f) => { document.on[n] = f; } };
+function makeEl(id) {
+    const classes = new Set();
+    const on = {};
+    return { id, tagName: /-time$|^speed$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' ? 'range' : 'text',
+        value: '', textContent: '', disabled: false,
+        classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
+            toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
+        setAttribute() {}, blur() { document.activeElement = null; },
+        addEventListener: (n, f) => { on[n] = f; },
+        fire(n, e) { on[n](Object.assign({ target: this }, e)); } };
+}
+const $ = document.getElementById;
+
+const player = { paused: true, currentTime: 0, duration: 60, exact: true, outline: {}, url: null, set: null, seeks: [], on: {},
+    load(url, set) { this.url = url; this.set = set; }, unload() { this.url = null; },
+    setSettings(set) { this.set = set; }, prepare: () => Promise.resolve(),
+    startPoint() { return this.set.loop.enabled ? this.set.loop.start : 0; },
+    play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; },
+    addEventListener() {} };
+let hooks = null;
+const wave = { set() {}, zoom() {}, dragging: false };
+
+let track = { name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true,
+    settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100 } };
+let status = 'STANDBY';
+let refuse = false;
+let hold = null;
+const saved = [];
+let poll = null;
+const context = { document, Math, Number, Object, String, JSON, Promise, Error, console,
+    setTimeout: (f, ms) => { if (ms === 1000) poll = f; return 1; }, clearTimeout() {}, requestAnimationFrame() {},
+    JCPlayer: () => player, JCWaveform: (c, h) => { hooks = h; return wave; },
+    fetch: async (url, options) => {
+        const answer = data => ({ json: () => Promise.resolve(data) });
+        if (url === '/status') return answer({ status });
+        if (url === '/api/backingtracks') return answer({ backingtracks: track ? [track] : [] });
+        if (url === '/api/backingtracks/settings') {
+            if (hold) await hold;
+            if (refuse) return answer({ success: false, error: 'disk full' });
+            saved.push(JSON.parse(options.body));
+            return answer({ success: true });
+        }
+        fail('unexpected request ' + url);
+    } };
+context.window = context;
+if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70 };
+if (scenario === 'no-track') track = null;
+const fakePlayer = context.JCPlayer;
+vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
+context.JCPlayer = fakePlayer;
+vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
+
+const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });
+const type = (id, text) => { $(id).value = text; $(id).fire('change'); };
+const loop = () => { const l = player.set.loop; return `${l.enabled ? 'on' : 'off'} ${l.start} ${l.end}`; };
+const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, want ${want}`); };
+
+(async () => {
+    await flush();
+    if (scenario === 'by-ear') {
+        key(' ');
+        if (player.paused) fail('space does not play');
+        player.currentTime = 10.1234;
+        key('a');
+        expect('A alone', loop(), 'off 0 0');
+        expect('A shown', $('a-time').value, '0:10.123');
+        player.currentTime = 14;
+        $('b-here').fire('click');
+        expect('A and B', loop(), 'on 10.123 14');
+        await flush();
+        const last = saved[saved.length - 1];
+        expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100}');
+    } else if (scenario === 'loop-off-past-b') {
+        type('a-time', '10'); type('b-time', '14');
+        key('l');
+        expect('loop off', loop(), 'off 10 14');
+        player.currentTime = 18;
+        key('b');
+        expect('B further', loop(), 'off 10 18');
+        key('l');
+        expect('loop on', loop(), 'on 10 18');
+    } else if (scenario === 'typed-times') {
+        type('a-time', '0:10,5'); type('b-time', '1:02.5');
+        expect('after the end', loop(), 'on 10.5 60');
+        type('b-time', '0:20.25');
+        expect('typed', loop(), 'on 10.5 20.25');
+        type('b-time', 'abc');
+        expect('nonsense', loop(), 'on 10.5 20.25');
+        expect('field back', $('b-time').value, '0:20.250');
+        type('b-time', '5');
+        expect('B before A', loop(), 'on 10.5 20.25');
+        type('a-time', '30');
+        expect('A after B', loop(), 'off 0 0');
+        expect('B gone', $('b-time').value, '');
+    } else if (scenario === 'steps') {
+        type('a-time', '10'); type('b-time', '10.1');
+        $('a-plus').fire('click', { shiftKey: false, altKey: false });
+        $('a-plus').fire('click', { altKey: true });
+        $('b-plus').fire('click', { shiftKey: true });
+        $('b-minus').fire('click', {});
+        expect('steps', loop(), 'on 10.011 10.19');
+        for (let i = 0; i < 30; i++) $('b-minus').fire('click', {});
+        if (player.set.loop.end - player.set.loop.start < 0.05 - 1e-9) fail('markers crossed: ' + loop());
+    } else if (scenario === 'whole-track') {
+        key('l');
+        expect('whole track', loop(), 'on 0 0');
+        $('a-here').fire('click');
+        key('l');
+        expect('A alone does not loop', loop(), 'off 0 0');
+        $('clear').fire('click');
+        expect('A cleared', $('a-time').value, '');
+    } else if (scenario === 'drag') {
+        hooks.select(20, 25); hooks.select(20, 30);
+        await flush();
+        expect('requests while dragging', saved.length, 0);
+        hooks.done(true);
+        await flush();
+        expect('dragged', loop(), 'on 20 30');
+        expect('plays from A', player.currentTime, 20);
+        hooks.move('a', 40); hooks.done(false);
+        await flush();
+        expect('A stops before B', loop(), 'on 29.95 30');
+        expect('requests', saved.length, 2);
+        hooks.select(60, 60); hooks.done(true);
+        expect('at the very end', loop(), 'on 59.95 60');
+    } else if (scenario === 'speed') {
+        $('speed').value = '85'; $('speed').fire('input');
+        $('speed').value = '70'; $('speed').fire('input');
+        expect('live', player.set.speed, 70);
+        await flush();
+        expect('requests while sliding', saved.length, 0);
+        $('speed').fire('change');
+        await flush();
+        expect('saved', saved.map(s => s.speed).join(), '70');
+        $('speed-value').fire('click');
+        expect('back', player.set.speed, 100);
+    } else if (scenario === 'last-save-wins') {
+        let release;
+        hold = new Promise(r => { release = r; });
+        for (const s of ['95', '90', '85']) { $('speed').value = s; $('speed').fire('change'); }
+        await flush();
+        hold = null; release();
+        await flush();
+        expect('last saved', saved[saved.length - 1].speed, 85);
+        if (saved.length > 2) fail(saved.length + ' requests for 3 quick changes');
+    } else if (scenario === 'save-error') {
+        refuse = true;
+        key('l');
+        await flush();
+        if ($('note').classList.contains('hidden') || !/disk full/.test($('note').textContent)) fail('error not shown');
+    } else if (scenario === 'recording') {
+        key(' ');
+        status = 'READY';
+        poll(); await flush();
+        if (!player.paused) fail('plays into the recording');
+        key(' ');
+        if (!player.paused || !$('play').disabled) fail('can play while recording');
+        if ($('blocked').classList.contains('hidden')) fail('does not say why');
+        status = 'STANDBY';
+        poll(); await flush();
+        key(' ');
+        if (player.paused) fail('still blocked after the recording');
+    } else if (scenario === 'typing') {
+        key(' ', $('a-time')); key('a', $('a-time'));
+        if (!player.paused || player.set.loop.enabled || $('a-time').value) fail('keys act while typing a time');
+        key('l', $('speed'));
+        expect('keys on the slider', loop(), 'on 0 0');
+    } else if (scenario === 'saved-passage') {
+        expect('loaded', loop() + ' ' + player.set.speed, 'on 12.5 20.25 70');
+        expect('starts at A', player.currentTime, 12.5);
+        expect('requests', saved.length, 0);
+    } else if (scenario === 'no-track') {
+        if (!/No track selected/.test($('track-name').textContent)) fail($('track-name').textContent);
+        key(' '); key('a');
+        if (!player.paused || saved.length) fail('acts without a track');
+    } else if (scenario === 'other-device') {
+        track = Object.assign({}, track, { settings: { loop: { enabled: true, start: 1, end: 2 }, speed: 80 } });
+        player.paused = false;
+        document.on.visibilitychange(); await flush();
+        expect('while playing', loop(), 'off 0 0');
+        player.paused = true;
+        document.on.visibilitychange(); await flush();
+        expect('at rest', loop(), 'on 1 2');
+    } else {
+        fail('unknown scenario ' + scenario);
+    }
+    console.log('ok');
+    process.exit(0);
+})().catch(e => fail(e.stack));

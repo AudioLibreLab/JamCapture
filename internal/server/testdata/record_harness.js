@@ -81,7 +81,9 @@ let holdStop = false;        // /stop answers once the mix is written
 const heldStop = [];
 let latestFile = '';
 let recordings = [];
-const track = name => ({ name, stream_url: '/bt/' + name, is_selected: false });
+const plain = { loop: { enabled: false, start: 0, end: 0 }, speed: 100 };
+const track = name => ({ name, stream_url: '/bt/' + name, is_selected: false, settings: plain });
+let takesMode = { auto_takes: false, keep_full: false };
 let backing = [track('Blues.mp3')];
 // The server lists the current track first.
 function select(name) {
@@ -128,7 +130,7 @@ const routes = {
     '/ready': () => { state = { status: 'READY', session: { song_name: 'Blues' } }; return { success: true, song: 'Blues' }; },
     '/stop': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/cancel': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
-    '/api/takes-mode': () => ({ auto_takes: false, keep_full: false }),
+    '/api/takes-mode': () => takesMode,
     '/api/recordings': () => ({ success: true, recordings }),
     '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
     '/config/active': () => ({ active_profile: 'p' }),
@@ -172,6 +174,8 @@ const context = {
     JCProgress: () => ({ show: row => { progressRow = row; } }),
 };
 context.window = context;
+const pageOn = {};
+context.addEventListener = (n, f) => { pageOn[n] = f; };
 
 function fail(msg) { console.log(msg); process.exit(0); }
 
@@ -211,6 +215,11 @@ async function pressRec() {
         if (scenario !== 'backing-search-hidden') backing.push(track('e.mp3'));
     }
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context);
+    if (scenario === 'backing-passage') {
+        takesMode = { auto_takes: true, keep_full: true };
+        backing[0].settings = { loop: { enabled: true, start: 33.505, end: 77.039 }, speed: 70 };
+    }
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
     await advance(600);
@@ -227,32 +236,40 @@ async function pressRec() {
         await advance(2500);
         if (player.paused) fail('backing track stays paused after the countdown');
         if (player.volume !== 1) fail('volume not restored: ' + player.volume);
-    } else if (scenario === 'backing-loop-speed') {
-        // Loop and speed act on the backing track, pitch unchanged, and
-        // still hold once REC restarts it; a take plays normally.
-        clickId('backing-loop');
-        el('backing-speed').value = '85';
-        el('backing-speed').dispatch('input');
-        if (el('backing-speed-value').textContent !== '85 %') fail('speed shown: ' + el('backing-speed-value').textContent);
+    } else if (scenario === 'backing-passage') {
+        // What the Practice page set: shown, played by REC from A, not by takes.
+        if (el('backing-played').textContent !== 'Loop 0:33.505 – 1:17.039 · 70 %') fail(el('backing-played').textContent);
+        if (!el('auto-takes').disabled || el('takes-looped').classList.contains('hidden')) fail('auto takes usable with a loop');
         await pressRec();
+        const ready = new URLSearchParams(sent('/ready')[0].split('?')[1]);
+        if (ready.get('looped') !== 'true' || ready.get('auto_takes') !== 'true' || ready.get('keep_full') !== 'true') fail('asked for ' + ready);
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };
         await advance(600);
+        player.currentTime = 50;
         await advance(2500);
-        if (!player.loop || player.playbackRate !== 0.85) fail(`REC plays at ${player.playbackRate}, loop ${player.loop}`);
-        if (player.defaultPlaybackRate !== 0.85) fail('a new source would play at full speed');
-        if (player.preservesPitch !== true) fail('the pitch changes with the speed');
+        if (player.currentTime !== 33.505 || player.playbackRate !== 0.7) fail(`REC plays from ${player.currentTime} at ${player.playbackRate}`);
+        if (player.defaultPlaybackRate !== 0.7 || player.preservesPitch !== true) fail('a new source would play at full speed, or in another key');
+        player.currentTime = 77.05;
+        await advance(20);
+        if (player.currentTime !== 33.505) fail('does not repeat: ' + player.currentTime);
         await pressRec(); // STOP
         await advance(600);
         const press = url => document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url } } : null) }, preventDefault() {} });
         press('/api/recording/Take.flac');
         if (player.loop || player.playbackRate !== 1) fail(`a take plays at ${player.playbackRate}, loop ${player.loop}`);
+        player.currentTime = 80;
+        await advance(20);
+        if (player.currentTime !== 80) fail('a take jumps back');
         press('/bt/Blues.mp3');
-        if (!player.loop || player.playbackRate !== 0.85) fail('loop or speed lost when back on the backing track');
-        clickId('backing-loop'); // off while it plays
-        if (player.loop) fail('still loops once switched off');
-        clickId('backing-speed-value'); // back to full speed
-        if (player.playbackRate !== 1 || Number(el('backing-speed').value) !== 100) fail(`reset: plays at ${player.playbackRate}, slider at ${el('backing-speed').value}`);
-        if (el('backing-speed-value').textContent !== '100 %') fail('speed shown after the reset: ' + el('backing-speed-value').textContent);
+        if (player.playbackRate !== 0.7 || player.currentTime !== 33.505) fail('loop or speed lost when back on the backing track');
+        // Changed on the Practice page, then back here.
+        backing = backing.map(b => Object.assign({}, b, { settings: { loop: { enabled: true, start: 0, end: 0 }, speed: 100 } }));
+        pageOn.pageshow({ persisted: true });
+        await flush();
+        if (!player.loop || player.playbackRate !== 1) fail('change of settings not followed');
+        if (el('backing-played').textContent !== 'Whole track, looped · 100 %') fail(el('backing-played').textContent);
+        clickId('backing-switch'); // off: nothing loops
+        if (el('auto-takes').disabled || !el('takes-looped').classList.contains('hidden')) fail('auto takes still off without the backing track');
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();

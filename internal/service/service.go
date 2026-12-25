@@ -19,7 +19,6 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/play"
 	"github.com/audiolibrelab/jamcapture/internal/takes"
 	"github.com/audiolibrelab/jamcapture/internal/util"
-	"gopkg.in/yaml.v3"
 )
 
 // defaultSongName is the name suggested when the musician types none.
@@ -37,6 +36,9 @@ type Service interface {
 	// StartReady returns the song name actually used, which differs from the
 	// requested one when a recording already exists under that name.
 	StartReady(songName string) (string, error)
+	// StartReadyLooped is StartReady for a backing track that loops: it never
+	// stops, so the session is one recording whatever the auto takes mode.
+	StartReadyLooped(songName string) (string, error)
 	CancelReady() error
 	StopRecording() error
 	// SetTakesMode sets the auto takes mode applied to the sessions started
@@ -85,6 +87,8 @@ type Service interface {
 	ListBackingtracks() ([]BackingtrackInfo, error)
 	GetSelectedBackingtrack() (*BackingtrackInfo, error)
 	SetSelectedBackingtrack(name string) error
+	SetTrackSettings(name string, set TrackSettings) error
+	ForgetTrackSettings(name string) error
 	ConvertRecordingToBackingtrack(recordingName string) error
 
 	// MKV mixing operations
@@ -142,6 +146,8 @@ type BackingtrackInfo struct {
 	IsSelected   bool      `json:"is_selected"`
 	StreamURL    string    `json:"stream_url"`
 	DownloadURL  string    `json:"download_url"`
+
+	Settings TrackSettings `json:"settings"`
 }
 
 // MKVFileInfo contains information about an MKV file for mixing
@@ -172,8 +178,9 @@ type MixOptions struct {
 
 // BackingtrackConfig represents the backing track configuration stored in conf.yaml
 type BackingtrackConfig struct {
-	SelectedBackingtrack string `yaml:"selected_backingtrack"`
-	LastUpdated          string `yaml:"last_updated"`
+	SelectedBackingtrack string                   `yaml:"selected_backingtrack"`
+	LastUpdated          string                   `yaml:"last_updated"`
+	Tracks               map[string]TrackSettings `yaml:"tracks,omitempty"` // by file name
 }
 
 // JamCaptureService is the main service implementation
@@ -309,6 +316,15 @@ func (s *JamCaptureService) uniqueSongName(songName string) string {
 // It returns the song name actually used, which differs from songName when a
 // recording already exists under that name.
 func (s *JamCaptureService) StartReady(songName string) (string, error) {
+	return s.startReady(songName, false)
+}
+
+// StartReadyLooped implements Service.
+func (s *JamCaptureService) StartReadyLooped(songName string) (string, error) {
+	return s.startReady(songName, true)
+}
+
+func (s *JamCaptureService) startReady(songName string, looped bool) (string, error) {
 	slog.Debug("Service.StartReady called", "song_name", songName)
 	s.clearLastError() // Clear any previous errors when starting a new operation
 
@@ -340,7 +356,8 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 	s.currentSong = effectiveName
 	s.songMu.Unlock()
 	s.takesMu.Lock()
-	s.armedAuto, s.armedKeepFull = s.modeAuto, s.modeAuto && s.modeKeepFull
+	s.armedAuto = s.modeAuto && !looped
+	s.armedKeepFull = s.armedAuto && s.modeKeepFull
 	s.takesMu.Unlock()
 	slog.Debug("Service.StartReady completed successfully", "song_name", effectiveName)
 	return effectiveName, nil
@@ -770,6 +787,11 @@ func (s *JamCaptureService) getBackingtracksDirectory() string {
 	return s.GetConfig().BackingtracksDir()
 }
 
+// backingtrackExts are the formats a backing track can have.
+var backingtrackExts = map[string]bool{".flac": true, ".wav": true, ".mp3": true}
+
+func lowerExt(name string) string { return strings.ToLower(filepath.Ext(name)) }
+
 // ListBackingtracks returns all backing tracks in the backingtracks directory
 func (s *JamCaptureService) ListBackingtracks() ([]BackingtrackInfo, error) {
 	s.backingtrackMutex.RLock()
@@ -793,24 +815,26 @@ func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error
 		return nil, fmt.Errorf("failed to read backingtracks directory: %w", err)
 	}
 
-	// Get current selected backing track
-	selected, _ := s.getSelectedBackingtrackName()
+	config, err := s.readBackingtrackConfig()
+	if err != nil {
+		slog.Warn("Backing track settings ignored", "error", err)
+		config = &BackingtrackConfig{}
+	}
 
 	var backingtracks []BackingtrackInfo
-	supportedExts := map[string]bool{
-		".flac": true,
-		".wav":  true,
-		".mp3":  true,
-	}
 
 	for _, file := range files {
 		if file.IsDir() {
 			continue
 		}
 
-		ext := strings.ToLower(filepath.Ext(file.Name()))
-		if !supportedExts[ext] {
+		ext := lowerExt(file.Name())
+		if !backingtrackExts[ext] {
 			continue
+		}
+		settings, known := config.Tracks[file.Name()]
+		if !known || settings.validate() != nil { // edited by hand
+			settings = defaultTrackSettings
 		}
 
 		filePath := filepath.Join(backingDir, file.Name())
@@ -828,11 +852,12 @@ func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error
 			ModTime:      info.ModTime(),
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
 			Extension:    strings.TrimPrefix(ext, "."),
-			IsSelected:   file.Name() == selected,
+			IsSelected:   file.Name() == config.SelectedBackingtrack,
 			// The date makes another address for another content under the
 			// same name (remix): an open page must not go on with the old one.
 			StreamURL:   fmt.Sprintf("/api/backingtracks/stream/%s?v=%d", url.PathEscape(file.Name()), info.ModTime().UnixNano()),
 			DownloadURL: "/api/backingtracks/download/" + url.PathEscape(file.Name()),
+			Settings:    settings,
 		}
 
 		backingtracks = append(backingtracks, backing)
@@ -892,10 +917,7 @@ func (s *JamCaptureService) SetSelectedBackingtrack(name string) error {
 // selectBackingtrackLocked remembers the track REC plays, "" for none. The
 // caller holds backingtrackMutex.
 func (s *JamCaptureService) selectBackingtrackLocked(name string) error {
-	return s.saveBackingtrackConfig(&BackingtrackConfig{
-		SelectedBackingtrack: name,
-		LastUpdated:          time.Now().Format(time.RFC3339),
-	})
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) { c.SelectedBackingtrack = name })
 }
 
 // ConvertRecordingToBackingtrack copies a recording file to the backingtracks
@@ -961,10 +983,8 @@ func (s *JamCaptureService) refreshBackingCopy(mixed string) error {
 		if err := copyFile(newMix, filepath.Join(dir, mixed)); err != nil {
 			return err
 		}
-		if selected, err := s.getSelectedBackingtrackName(); err == nil && selected == old {
-			if err := s.selectBackingtrackLocked(mixed); err != nil {
-				return err
-			}
+		if err := s.renameInBackingtrackConfig(map[string]string{old: mixed}); err != nil {
+			return err
 		}
 		if _, err := moveToTrash(dir, old); err != nil {
 			return err
@@ -1004,42 +1024,11 @@ func (s *JamCaptureService) getBackingtrackConfigPath() string {
 }
 
 func (s *JamCaptureService) getSelectedBackingtrackName() (string, error) {
-	configPath := s.getBackingtrackConfigPath()
-
-	data, err := os.ReadFile(configPath)
+	config, err := s.readBackingtrackConfig()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil // No config file = no selection
-		}
-		return "", fmt.Errorf("failed to read backing track config: %w", err)
+		return "", err
 	}
-
-	var config BackingtrackConfig
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return "", fmt.Errorf("failed to parse backing track config: %w", err)
-	}
-
-	return config.SelectedBackingtrack, nil
-}
-
-func (s *JamCaptureService) saveBackingtrackConfig(config *BackingtrackConfig) error {
-	configPath := s.getBackingtrackConfigPath()
-
-	// Ensure directory exists
-	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
-		return fmt.Errorf("failed to create config directory: %w", err)
-	}
-
-	data, err := yaml.Marshal(config)
-	if err != nil {
-		return fmt.Errorf("failed to marshal backing track config: %w", err)
-	}
-
-	if err := os.WriteFile(configPath, data, 0644); err != nil {
-		return fmt.Errorf("failed to write backing track config: %w", err)
-	}
-
-	return nil
+	return config.SelectedBackingtrack, nil // "" without a config file
 }
 
 // GetLastError returns the last error message (thread-safe)

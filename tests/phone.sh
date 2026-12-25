@@ -20,6 +20,12 @@ mkdir -p "$long" "$backing"
 # A recording that is a backing track, and a file added by hand (empty: only listed).
 take="A_song_with_a_rather_long_name_20261219_083109"
 touch "$long/$take.mkv" "$long/$take.flac" "$backing/$take.flac" "$backing/An_added_backing_track_with_a_long_name_100bpm.mp3"
+# The Practice page shows the current track.
+cat > "$backing/conf.yaml" <<YAML
+selected_backingtrack: $take.flac
+tracks:
+  $take.flac: {loop: {enabled: true, start: 62.5, end: 125.25}, speed: 70}
+YAML
 cat > "$WORK/config.yaml" <<YAML
 version: 2
 active_config: phone
