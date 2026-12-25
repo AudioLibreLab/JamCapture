@@ -647,6 +647,7 @@ func TestPlayer(t *testing.T) {
 		"whole-track-loop",     // no markers
 		"end",                  // loop off: plays past B, ends, starts again
 		"live",                 // speed and markers while it plays
+		"pitch",                // semitones and cents, live
 		"markers-past-the-end", // the file got shorter
 		"last-chosen-wins",     // track changed while the first one loads
 		"rec-before-loaded",    // REC does not wait for the track
@@ -701,6 +702,8 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"whole-track",
 		"drag", // saved once, at the end
 		"speed",
+		"pitch",
+		"pitch-not-here", // no engine: said, not offered
 		"last-save-wins",
 		"save-error",
 		"recording", // its sound would be recorded

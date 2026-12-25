@@ -238,7 +238,7 @@ async function pressRec() {
     }
     if (scenario === 'backing-passage') {
         takesMode = { auto_takes: true, keep_full: true };
-        backing[0].settings = { loop: { enabled: true, start: 33.505, end: 77.039 }, speed: 70 };
+        backing[0].settings = { loop: { enabled: true, start: 33.505, end: 77.039 }, speed: 70, transpose: 2, tune: 0 };
     }
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
@@ -258,7 +258,7 @@ async function pressRec() {
         if (player.volume !== 1) fail('volume not restored: ' + player.volume);
     } else if (scenario === 'backing-passage') {
         // What the Practice page set: shown, played by REC from A, not by takes.
-        if (el('backing-played').textContent !== 'Loop 0:33.505 – 1:17.039 · 70 %') fail(el('backing-played').textContent);
+        if (el('backing-played').textContent !== 'Loop 0:33.505 – 1:17.039 · 70 % · original key here') fail(el('backing-played').textContent);
         if (!el('takes-group').classList.contains('hidden')) fail('auto takes shown with a loop');
         await pressRec();
         const ready = new URLSearchParams(sent('/ready')[0].split('?')[1]);

@@ -45,12 +45,14 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
    **adjust ›** opens the Practice page, to loop a passage of the track and play it slower in the
-   same key (100 % to 50 %). Play, then press **A here** and **B here** around the passage, or drag
-   across the picture of the track; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). The
-   loop and the speed are saved for each track; the file is not modified. REC then starts at A and
-   repeats the passage until STOP, in a single recording.
-   From another device over `http://`, the loop comes back a few hundredths of a second late: browsers
-   only allow the exact one on `localhost` or over HTTPS.
+   same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
+   **B here** around the passage, or drag across the picture of the track; ‹ › move a marker by
+   10 ms (100 with Shift, 1 with Alt). **Transpose** changes the key by up to 12 semitones,
+   **Tuning** by up to 50 cents, for a recording that is not at 440 Hz (+8 cents turns 440 into
+   442 Hz); click a value to go back. All of it is saved for each track; the file is not
+   modified. REC then starts at A and repeats the passage until STOP, in a single recording.
+   From another device over `http://`, the loop comes back a few hundredths of a second late and
+   the track keeps its original key: browsers only allow better on `localhost` or over HTTPS.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
 

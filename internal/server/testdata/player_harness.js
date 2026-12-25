@@ -59,7 +59,7 @@ let slowEngine = null;       // holds the creation of the engine
 let slowDrop = null;         // holds the answer to dropBuffers
 const makeNode = () => {
     const own = ++engines === 1 ? inEngine : [];
-    return { connect() {}, schedule: o => { calls.push(Object.assign({ tracks: own.join() }, o)); return Promise.resolve(); },
+    return { connect() {}, configure: () => Promise.resolve(), schedule: o => { calls.push(Object.assign({ tracks: own.join() }, o)); return Promise.resolve(); },
         dropBuffers: () => { own.length = 0; return slowDrop || Promise.resolve(); },
         addBuffers: b => { own.push(b[0].url); return Promise.resolve(); } };
 };
@@ -147,6 +147,20 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         player.setSettings(set(false, 5, 12, 70));
         await advance(20000);
         if (!near(player.currentTime, 19)) fail('loop off, still repeats: ' + player.currentTime);
+    } else if (scenario === 'pitch') {
+        if (!player.exact) fail('said impossible before a track is loaded');
+        const pitch = (transpose, tune) => Object.assign(set(true, 10, 20, 70), { transpose, tune });
+        player.load('/a', pitch(-2, 50));
+        await player.play();
+        if (last().semitones !== -1.5 || last().rate !== 0.7) fail('start: ' + JSON.stringify(last()));
+        await advance(1000);
+        const at = player.currentTime;
+        player.setSettings(pitch(3, -8));
+        if (Math.abs(last().semitones - 2.92) > 1e-9 || 'input' in last() || !near(player.currentTime, at)) fail('live: ' + JSON.stringify(last()));
+        player.setSettings(pitch(0, 0));
+        if (last().semitones !== 0) fail('back: ' + JSON.stringify(last()));
+        const texts = [[0, 0], [1, 0], [-2, 8], [0, -1]].map(([transpose, tune]) => context.JCFormatPitch({ transpose, tune })).join('|');
+        if (texts !== '|+1 semitone|−2 semitones +8 cents|−1 cent') fail(texts);
     } else if (scenario === 'markers-past-the-end') {
         player.load('/short', set(true, 10, 40));
         await player.play();

@@ -27,8 +27,10 @@ type TrackLoop struct {
 
 // TrackSettings is how a backing track is played: the file never changes.
 type TrackSettings struct {
-	Loop  TrackLoop `yaml:"loop" json:"loop"`
-	Speed int       `yaml:"speed" json:"speed"` // percent
+	Loop      TrackLoop `yaml:"loop" json:"loop"`
+	Speed     int       `yaml:"speed" json:"speed"`         // percent
+	Transpose int       `yaml:"transpose" json:"transpose"` // semitones, 0: original key
+	Tune      int       `yaml:"tune" json:"tune"`           // cents, on top of Transpose
 }
 
 var defaultTrackSettings = TrackSettings{Speed: 100}
@@ -36,6 +38,12 @@ var defaultTrackSettings = TrackSettings{Speed: 100}
 func (t TrackSettings) validate() error {
 	if t.Speed < 50 || t.Speed > 100 || t.Speed%5 != 0 {
 		return fmt.Errorf("invalid speed: %d %%, want 50 to 100 in steps of 5", t.Speed)
+	}
+	if t.Transpose < -12 || t.Transpose > 12 {
+		return fmt.Errorf("invalid key: %d semitones, want -12 to 12", t.Transpose)
+	}
+	if t.Tune < -50 || t.Tune > 50 {
+		return fmt.Errorf("invalid tuning: %d cents, want -50 to 50", t.Tune)
 	}
 	if t.Loop.Start == 0 && t.Loop.End == 0 {
 		return nil
