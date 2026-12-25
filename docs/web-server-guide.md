@@ -95,8 +95,8 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the
   multitrack MKV and the takes of the song are renamed together. Not while the song is
   being recorded or mixed.
-- **Remix** opens a panel: one volume per track (0 to 2) and an overall volume, then
-  **Mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
+- **Remix** opens the mixer under the song, one at a time; the same icon closes it. One volume
+  per track (0 to 2) and an overall volume, then **Save mix** replaces the recording's mix and plays it. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.
 - **Backing track** (the record icon): filled, the take is a backing track; outline, it is
   not. Turning it on copies the mix to the backing tracks and makes it the *current* one,

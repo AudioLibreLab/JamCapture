@@ -24,7 +24,7 @@ function makeEl(id, tag) {
         addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
         fire: (n, e) => (listeners[n] || []).forEach(f => f(e)),
         querySelectorAll: () => [],
-        focus() { document.activeElement = el; }, blur() {}, select() {}, setSelectionRange() {}, closest: () => null,
+        focus() { document.activeElement = el; }, scrollIntoView() { el.seen = true; }, blur() {}, select() {}, setSelectionRange() {}, closest: () => null,
     };
     return el;
 }
@@ -84,15 +84,22 @@ function fetch(url, options) {
             body = { success: true, name: req.new_name };
         }
     } else if (url.startsWith('/api/mix/analyze/')) {
-        posts.push('analyze ' + decodeURIComponent(url.slice('/api/mix/analyze/'.length)));
+        const file = decodeURIComponent(url.slice('/api/mix/analyze/'.length));
+        posts.push('analyze ' + file);
         body = { success: true, analysis: { filename: 'Blues.mkv', track_count: 2, tracks: [
             // as internal/mix: name is track_N, title is the config channel name
             { index: 0, name: 'track_0', title: 'guitar', channels: 1 },
             { index: 1, name: 'track_1', title: 'backingtrack', channels: 2 }] } };
+        if (slowAnalyze[file]) {
+            return slowAnalyze[file].then(() => ({ ok: true, json: () => Promise.resolve(body) }));
+        }
     } else if (url === '/api/mix/render') {
         const req = JSON.parse(options.body);
         posts.push('render ' + JSON.stringify(req));
         body = { success: true, output_file: 'Blues.flac', stream_url: '/api/mix/stream/Blues.flac' };
+        if (slowRender) {
+            return slowRender.then(() => ({ ok: true, json: () => Promise.resolve(body) }));
+        }
     } else if (url === '/api/backingtracks') {
         body = backingFails ? { success: false, error: 'disk' } : { backingtracks: backing };
     } else if (url === '/api/backingtracks/select') {
@@ -126,6 +133,8 @@ const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: 
 
 const stored = {};
 let backingFails = false;
+const slowAnalyze = {}; // file -> promise that holds the answer
+let slowRender = null;
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     decodeURIComponent,
@@ -140,12 +149,20 @@ const context = {
 context.window = context;
 function fail(msg) { console.log(msg); process.exit(0); }
 const list = () => document.getElementById('list').innerHTML;
+// The song whose row comes right before the mixer, '' without a mixer.
+function mixerUnder() {
+    const parts = list().split('id="remix"');
+    if (parts.length > 2) fail('several mixers: ' + list());
+    if (parts.length < 2) return '';
+    const deletes = [...parts[0].matchAll(/data-delete="([^"]*)"/g)];
+    return deletes.length ? deletes.pop()[1] : 'nothing';
+}
 const note = () => document.getElementById('note').textContent;
 // The row of a song or an added file, by the name shown.
 const rowOf = name => list().split('<div class="row').find(row => row.includes('>' + name + '<')) || '';
 
 (async () => {
-    if (scenario === 'list-newest-first' || scenario === 'rename-songs-only') {
+    if (scenario === 'list-newest-first' || scenario === 'rename-songs-only' || scenario === 'remix-of-a-take') {
         recordings = [song('New', 30, { takes: [song('New-take01', 29), song('New-take02', 30)] }), song('Old', 1)];
     } else if (scenario === 'remix-needs-mkv') {
         recordings = [song('Blues', 20), song('Old', 1, { mkv: '' })];
@@ -246,7 +263,8 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         if (at.some((x, i) => x < 0 || (i && x < at[i - 1]))) fail('wrong order: ' + at + ' ' + list());
     } else if (scenario === 'remix-from-link') {
         if (!posts.includes('analyze Blues.mkv')) fail('panel not opened: ' + posts);
-        if (document.getElementById('remix').classList.contains('hidden')) fail('remix panel hidden');
+        if (mixerUnder() !== 'Blues') fail('mixer under ' + mixerUnder());
+        if (!document.getElementById('remix').seen) fail('page not moved to the mixer');
     } else if (scenario === 'remix-from-stale-link') {
         if (posts.length) fail('a missing file was opened: ' + posts);
     } else if (scenario === 'delete-keeps-backing') {
@@ -263,12 +281,72 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else if (scenario === 'remix-opens-panel') {
         clickOn('remix', 'Blues.mkv');
         await flush();
-        const panel = document.getElementById('remix');
-        if (panel.classList.contains('hidden')) fail('remix panel hidden');
+        if (mixerUnder() !== 'Blues') fail('mixer under ' + mixerUnder());
+        if (!/class="row mixing"/.test(list()) || list().match(/mixing/g).length !== 1) fail('row not highlighted: ' + list());
         if (!posts.includes('analyze Blues.mkv')) fail('analyze not called: ' + posts);
         for (const t of ['guitar', 'backingtrack']) {
-            if (!panel.innerHTML.includes(`data-vol="${t}"`)) fail('no slider for ' + t + ': ' + panel.innerHTML);
+            if (!list().includes(`data-vol="${t}"`)) fail('no slider for ' + t + ': ' + list());
         }
+        if (!list().includes('>Save mix<')) fail('no Save mix: ' + list());
+        clickOn('remix', 'Old.mkv'); // one at a time
+        await flush();
+        if (mixerUnder() !== 'Old') fail('second mixer under ' + mixerUnder());
+        clickOn('remix', 'Old.mkv'); // the same icon closes it
+        await flush();
+        if (mixerUnder()) fail('still open under ' + mixerUnder());
+    } else if (scenario === 'remix-of-a-take') {
+        clickOn('remix', 'New-take01.mkv');
+        await flush();
+        if (mixerUnder() !== 'New-take01') fail('mixer under ' + mixerUnder());
+        if (!list().includes('Remix take 1<')) fail('take not named: ' + list());
+        clickOn('delete', 'New'); // its song, with the takes
+        await flush();
+        recordings = [song('New', 30, { takes: [song('New-take01', 29)] })];
+        clickOn('backing-off', 'x.flac'); // the list is read again
+        await flush();
+        if (mixerUnder()) fail('mixer of a deleted take is back');
+    } else if (scenario === 'remix-kept-on-redraw') {
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        document.on_input({ target: { dataset: { vol: 'guitar' }, value: '1.6' } });
+        const search = document.getElementById('search');
+        search.value = 'old';
+        search.fire('input');
+        if (mixerUnder()) fail('mixer without its song, under ' + mixerUnder());
+        search.value = '';
+        search.fire('input');
+        if (mixerUnder() !== 'Blues') fail('after the search, mixer under ' + mixerUnder());
+        clickOn('delete', 'Old');
+        await flush();
+        if (mixerUnder() !== 'Blues' || !/value="1.6" data-vol="guitar"/.test(list())) fail('slider lost: ' + list());
+    } else if (scenario === 'remix-last-click-wins') {
+        let answer;
+        slowAnalyze['Blues.mkv'] = new Promise(r => { answer = r; });
+        clickOn('remix', 'Blues.mkv');
+        clickOn('remix', 'Old.mkv');
+        await flush();
+        answer();
+        await flush();
+        if (mixerUnder() !== 'Old') fail('mixer under ' + mixerUnder());
+        clickOn('remix', 'Blues.mkv');
+        clickOn('remix', 'Blues.mkv'); // changed their mind
+        await flush();
+        if (mixerUnder()) fail('open after the second click, under ' + mixerUnder());
+    } else if (scenario === 'remix-save-once') {
+        let answer;
+        slowRender = new Promise(r => { answer = r; });
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        clickOn('render', '1');
+        clickOn('render', '1');
+        await flush();
+        if (!/disabled[^>]*>Saving…</.test(list())) fail('nothing says it is saving: ' + list());
+        document.getElementById('remix').seen = false;
+        answer();
+        await flush();
+        if (!document.getElementById('remix').seen) fail('the song moves in the list, not the page');
+        if (posts.filter(p => p.startsWith('render')).length !== 1) fail('posted ' + posts);
+        if (!list().includes('>Save mix<')) fail('cannot save again: ' + list());
     } else if (scenario === 'remix-render') {
         clickOn('remix', 'Blues.mkv');
         await flush();
