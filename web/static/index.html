@@ -50,6 +50,14 @@
         </div>
         <input type="search" id="backing-search" class="field hidden" placeholder="Search" aria-label="Search backing tracks" autocomplete="off">
         <div id="backing-list" class="hidden"></div>
+        <div class="row sub hidden" id="backing-link">
+            <input type="url" id="link-url" class="field" placeholder="Add from a link" aria-label="Link of a track to add" autocomplete="off" maxlength="2048">
+            <button type="button" class="primary" id="link-add">Add</button>
+        </div>
+        <div class="row sub hidden" id="link-running">
+            <span id="link-text" role="status">Downloading…</span>
+            <a id="link-cancel">cancel</a>
+        </div>
     </div>
 
     <div class="group" id="takes-group">

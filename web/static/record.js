@@ -615,9 +615,10 @@
     function renderBackingList() {
         $('backing-list').classList.toggle('hidden', !backingListOpen);
         $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < BACKING_SEARCH_FROM);
+        renderLink();
         const found = foundTracks();
         $('backing-list').innerHTML = !backingTracks.length
-            ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings</div>'
+            ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link</div>'
             : !found.length ? '<div class="row sub">No match</div>'
                 : found.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
                     `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
@@ -630,6 +631,102 @@
             await loadBackingTracks();
         } catch (e) {
             showError(e.message);
+        }
+    }
+
+    // ----- a track from a link -----
+
+    const LINK_POLL_MS = 1000;
+    let linkRunning = false;
+    let linkMine = false; // asked by this page: it takes the track once there
+
+    function renderLink() {
+        $('backing-link').classList.toggle('hidden', !backingListOpen || linkRunning);
+        $('link-running').classList.toggle('hidden', !linkRunning || !isOn($('backing-switch')));
+    }
+
+    async function addLink() {
+        const url = $('link-url').value.trim();
+        if (linkRunning) {
+            return;
+        }
+        if (!url) {
+            $('link-url').focus();
+            return;
+        }
+        linkRunning = true;
+        linkMine = true;
+        $('link-text').textContent = 'Downloading…';
+        renderLink();
+        try {
+            await postJSON('/api/backingtracks/link', { url });
+            showError('');
+            setTimeout(followLink, LINK_POLL_MS);
+        } catch (e) {
+            linkRunning = false;
+            renderLink();
+            showError(e.message);
+        }
+    }
+
+    // Follows the download until its end.
+    async function followLink() {
+        let link;
+        try {
+            link = await getJSON('/api/backingtracks/link');
+        } catch (e) {
+            setTimeout(followLink, LINK_POLL_MS); // the server will answer again
+            return;
+        }
+        if (link.running) {
+            $('link-text').textContent = link.percent >= 100 ? 'Preparing the track…' : `Downloading… ${link.percent} %`;
+            setTimeout(followLink, LINK_POLL_MS);
+            return;
+        }
+        linkRunning = false;
+        renderLink();
+        try {
+            if (link.error) {
+                throw new Error('Could not add the track: ' + link.error);
+            }
+            if (link.file) {
+                await linkAdded(link.file);
+            }
+        } catch (e) {
+            showError(e.message);
+        }
+    }
+
+    async function linkAdded(file) {
+        $('link-url').value = '';
+        const atRest = status !== 'READY' && status !== 'RECORDING' && !busy;
+        if (linkMine && atRest) {
+            await postJSON('/api/backingtracks/select', { name: file });
+            openBackingList(false);
+        }
+        await loadBackingTracks();
+        showNote(linkMine && atRest ? currentText() : withoutExt(file) + ' added to the backing tracks');
+    }
+
+    async function cancelLink() {
+        try {
+            await fetch('/api/backingtracks/link', { method: 'DELETE' });
+        } catch (e) {
+            showError(e.message);
+        }
+    }
+
+    // A download started before this page was loaded.
+    async function resumeLink() {
+        try {
+            const link = await getJSON('/api/backingtracks/link');
+            if (link.running && !linkRunning) {
+                linkRunning = true;
+                renderLink();
+                followLink();
+            }
+        } catch (e) {
+            // Nothing to follow.
         }
     }
 
@@ -970,6 +1067,10 @@
             renderBacking();
         } else if (target.closest('#backing-change')) {
             openBackingList(!backingListOpen);
+        } else if (target.closest('#link-add')) {
+            addLink();
+        } else if (target.closest('#link-cancel')) {
+            cancelLink();
         } else if (target.closest('[data-select]')) {
             selectBackingTrack(target.closest('[data-select]').dataset.select);
         } else if (target.closest('[data-backing-on]')) {
@@ -1029,6 +1130,11 @@
             }
             return;
         }
+        if (event.target && event.target.id === 'link-url' && event.key === 'Enter') {
+            event.preventDefault();
+            addLink();
+            return;
+        }
         if (event.key === 'Escape') {
             openBackingList(false);
             closeHelp(null);
@@ -1083,6 +1189,7 @@
         pollStatus();
         loadProfile();
         loadTakesMode();
+        resumeLink();
         loadBackingTracks().catch(e => showError(e.message));
         loadLatest();
         pollBackingApps();

@@ -338,6 +338,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/backingtracks/select", s.handleSelectBackingtrack)
 	mux.HandleFunc("/api/backingtracks/settings", s.handleBackingtrackSettings)
 	mux.HandleFunc("/api/backingtracks/convert", s.handleConvertToBackingtrack)
+	mux.HandleFunc("/api/backingtracks/link", s.handleBackingLink)
 	mux.HandleFunc("/api/backingtracks/stream/", s.handleBackingtrackStreamNew)
 	mux.HandleFunc("/api/backingtracks/download/", s.handleBackingtrackDownload)
 	mux.HandleFunc("/api/backingtracks/delete/", s.handleDeleteBackingtrack)
@@ -379,6 +380,7 @@ func (s *Server) Start() error {
 	select {
 	case <-s.ctx.Done():
 		slog.Info("Shutting down web server...")
+		s.service.CancelBackingLink() // no download left behind
 		// Create a timeout context for shutdown
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer shutdownCancel()
