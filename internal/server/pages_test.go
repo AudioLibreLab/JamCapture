@@ -755,3 +755,19 @@ func TestAboutPage(t *testing.T) {
 		}
 	}
 }
+
+// The field to add a track from a link comes before the tracks, however many.
+func TestLinkFieldAboveBackingTracks(t *testing.T) {
+	page, err := os.ReadFile("../../web/static/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, id := range []string{"backing-options", "backing-link", "link-running", "backing-search", "backing-list"} {
+		at := strings.Index(string(page), `id="`+id+`"`)
+		if at <= last {
+			t.Errorf("%s is missing or not after the one before it", id)
+		}
+		last = at
+	}
+}
