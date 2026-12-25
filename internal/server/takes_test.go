@@ -28,7 +28,7 @@ type takesFakeService struct {
 	stopRet            service.StopResult
 	stops              int
 	mixed              []string
-	looped             bool
+	single             bool
 }
 
 func (f *takesFakeService) StartReady(song string) (string, error) {
@@ -38,10 +38,10 @@ func (f *takesFakeService) StartReady(song string) (string, error) {
 	return song, nil
 }
 
-func (f *takesFakeService) StartReadyLooped(song string) (string, error) {
+func (f *takesFakeService) StartReadySingle(song string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.song, f.looped = song, true
+	f.song, f.single = song, true
 	return song, nil
 }
 
@@ -116,17 +116,17 @@ func TestReadySetsTakesMode(t *testing.T) {
 	}
 }
 
-// A looping backing track asks for one recording; the saved mode stays.
-func TestReadyLooped(t *testing.T) {
+// A backing track played by REC asks for one recording; the saved mode stays.
+func TestReadySingle(t *testing.T) {
 	f := &takesFakeService{modeAuto: true, modeKeep: true}
 	s := newTakesServer(f)
 	post(t, s, "/ready", url.Values{"song": {"song"}}, s.handleStartReady)
-	if f.looped {
-		t.Error("looped session without the field")
+	if f.single {
+		t.Error("single session without the field")
 	}
-	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}, "keep_full": {"true"}, "looped": {"true"}}, s.handleStartReady)
-	if !f.looped {
-		t.Error("not a looped session")
+	post(t, s, "/ready", url.Values{"song": {"song"}, "auto_takes": {"true"}, "keep_full": {"true"}, "single": {"true"}}, s.handleStartReady)
+	if !f.single {
+		t.Error("not a single session")
 	}
 	if a, k := f.TakesMode(); !a || !k {
 		t.Errorf("mode = %v,%v, want unchanged true,true", a, k)

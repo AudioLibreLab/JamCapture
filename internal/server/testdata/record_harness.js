@@ -216,6 +216,9 @@ async function pressRec() {
     }
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context);
+    if (scenario === 'takes-or-backing') {
+        takesMode = { auto_takes: true, keep_full: true };
+    }
     if (scenario === 'backing-passage') {
         takesMode = { auto_takes: true, keep_full: true };
         backing[0].settings = { loop: { enabled: true, start: 33.505, end: 77.039 }, speed: 70 };
@@ -239,10 +242,10 @@ async function pressRec() {
     } else if (scenario === 'backing-passage') {
         // What the Practice page set: shown, played by REC from A, not by takes.
         if (el('backing-played').textContent !== 'Loop 0:33.505 – 1:17.039 · 70 %') fail(el('backing-played').textContent);
-        if (!el('auto-takes').disabled || el('takes-looped').classList.contains('hidden')) fail('auto takes usable with a loop');
+        if (!el('takes-group').classList.contains('hidden')) fail('auto takes shown with a loop');
         await pressRec();
         const ready = new URLSearchParams(sent('/ready')[0].split('?')[1]);
-        if (ready.get('looped') !== 'true' || ready.get('auto_takes') !== 'true' || ready.get('keep_full') !== 'true') fail('asked for ' + ready);
+        if (ready.get('single') !== 'true' || ready.get('auto_takes') !== 'true' || ready.get('keep_full') !== 'true') fail('asked for ' + ready);
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };
         await advance(600);
         player.currentTime = 50;
@@ -268,8 +271,28 @@ async function pressRec() {
         await flush();
         if (!player.loop || player.playbackRate !== 1) fail('change of settings not followed');
         if (el('backing-played').textContent !== 'Whole track, looped · 100 %') fail(el('backing-played').textContent);
-        clickId('backing-switch'); // off: nothing loops
-        if (el('auto-takes').disabled || !el('takes-looped').classList.contains('hidden')) fail('auto takes still off without the backing track');
+    } else if (scenario === 'takes-or-backing') {
+        // Auto takes is for the music of another app: not shown when REC
+        // plays a backing track, even once. The saved setting stays.
+        const hidden = () => el('takes-group').classList.contains('hidden');
+        const asked = () => new URLSearchParams(sent('/ready').pop().split('?')[1]);
+        if (!hidden()) fail('auto takes shown with a backing track');
+        await pressRec();
+        if (asked().get('single') !== 'true' || asked().get('auto_takes') !== 'true' || asked().get('keep_full') !== 'true') fail('asked for ' + asked());
+        await pressRec(); // cancel
+        await advance(600);
+        clickId('backing-switch'); // off
+        if (hidden() || el('auto-takes').disabled) fail('no auto takes without the backing track');
+        await pressRec();
+        if (asked().get('single') !== 'false' || asked().get('auto_takes') !== 'true') fail('switch off, asked for ' + asked());
+        await pressRec();
+        await advance(600);
+        clickId('backing-switch'); // on, but nothing to play
+        if (!hidden()) fail('auto takes shown again with a backing track');
+        backing = backing.map(b => Object.assign({}, b, { is_selected: false }));
+        pageOn.pageshow({ persisted: true });
+        await flush();
+        if (hidden()) fail('no auto takes, and no track selected either');
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();

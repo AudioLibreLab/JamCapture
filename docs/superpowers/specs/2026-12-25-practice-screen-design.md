@@ -35,9 +35,8 @@ top menu.
   `Loop 0:33.505 – 1:17.039 · 70 %   adjust ›`, or `Whole track · 100 %   adjust ›`.
 - ▶ and REC play the loop at the saved speed, from A. REC keeps the 2 seconds of preparation, then repeats until
   STOP. "Play from the start" (⏮) goes to A.
-- **Auto takes** and a loop are exclusive. With a loop (whole track or passage) and the backing track switch on, Auto
-  takes is greyed out, "off while looping", and the recording is one file. The saved Auto takes setting must not change:
-  /ready saves the mode it receives, so the page tells the server about the loop instead of sending "off".
+- **Auto takes** is not shown when REC plays a backing track, looped or not: the recording is one file (#47, replaces
+  "off while looping"). The saved Auto takes setting must not change.
 - Takes and recordings always play as recorded: no loop, no speed.
 
 ## What is saved
