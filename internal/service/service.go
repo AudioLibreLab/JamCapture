@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
+	"github.com/audiolibrelab/jamcapture/internal/links"
 	"github.com/audiolibrelab/jamcapture/internal/mix"
 	"github.com/audiolibrelab/jamcapture/internal/play"
 	"github.com/audiolibrelab/jamcapture/internal/takes"
@@ -90,6 +92,12 @@ type Service interface {
 	SetTrackSettings(name string, set TrackSettings) error
 	ForgetTrackSettings(name string) error
 	ConvertRecordingToBackingtrack(recordingName string) error
+	// AddBackingtrackFromLink starts the download of a link into the backing
+	// tracks, one at a time; ctx ends it.
+	AddBackingtrackFromLink(ctx context.Context, link string) error
+	BackingLinkStatus() BackingLinkStatus
+	// CancelBackingLink stops the download and waits until it has stopped.
+	CancelBackingLink()
 
 	// MKV mixing operations
 	ListMKVFiles() ([]MKVFileInfo, error)
@@ -207,6 +215,13 @@ type JamCaptureService struct {
 	// Backing track management
 	backingtrackMutex sync.RWMutex
 
+	// Download of a backing track from a link
+	links      linkDownloader
+	linkMu     sync.Mutex
+	link       BackingLinkStatus
+	linkCancel context.CancelFunc
+	linkDone   chan struct{}
+
 	// Error tracking
 	lastError      string
 	lastErrorMutex sync.RWMutex
@@ -241,6 +256,7 @@ func New(cfg *config.Config, configFile string, logWriter io.Writer) Service {
 		recorder:   audio.NewRecorder(cfg, logWriter),
 		logWriter:  logWriter,
 		savedSong:  loadSongName(configFile),
+		links:      links.New(),
 	}
 }
 

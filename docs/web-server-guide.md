@@ -105,6 +105,11 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   keeps its backing track up to date; a deleted one leaves it.
 - **Current backing track**: *change ›* on the Record page picks another one, with a search
   past 5 tracks. It is kept until you choose or turn on another one.
+- **Add from a link**: at the bottom of that same list, paste the address of an MP3, FLAC or WAV
+  file. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed on the computer (not part of
+  JamCapture), the page of a track works too, on the sites it knows. The track becomes the current
+  one. Links to your own network are refused. Only add what you have the right to copy: the
+  licence of the track and the terms of the site apply.
 - Files you put in the backing tracks folder yourself are in the list too: they are always
   backing tracks, until you delete them.
 - **Play a file from this device**: at the bottom of the Recordings page.
@@ -283,6 +288,12 @@ curl http://localhost:8080/api/backingtracks
 curl -X POST http://localhost:8080/api/backingtracks/select \
   -H "Content-Type: application/json" \
   -d '{"name": "backing-track-name"}'
+
+# Add one from a link; GET follows it (running, percent, file, error), DELETE cancels it
+curl -X POST http://localhost:8080/api/backingtracks/link \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/song.flac"}'
+curl http://localhost:8080/api/backingtracks/link
 ```
 
 ## Troubleshooting

@@ -93,6 +93,8 @@ function select(name) {
 select('Blues.mp3');
 const stored = {};
 let backingFails = false;
+let link = { running: false, percent: 0, file: '', error: '', pages: true };
+let linkRefused = '';
 let suggested = 'Jam';
 const posts = [];
 const routes = {
@@ -112,6 +114,18 @@ const routes = {
         backing = backing.filter(b => b !== gone);
         if (gone.is_selected && backing.length) select(backing[0].name); // as the service
         return { success: true, files: ['/bt/.trash/' + name] };
+    },
+    '/api/backingtracks/link': (body, method) => {
+        if (method === 'DELETE') {
+            link = { running: false, percent: 0, file: '', error: '', pages: true };
+            posts.push('cancel link');
+        } else if (method === 'POST') {
+            if (linkRefused) return { success: false, error: linkRefused };
+            link = { running: true, percent: 0, file: '', error: '', pages: true };
+        } else {
+            return link;
+        }
+        return { success: true };
     },
     '/api/recordings/delete': body => {
         const name = JSON.parse(body).name;
@@ -141,7 +155,7 @@ function fetch(url, options) {
     const path = url.split('?')[0];
     const route = routes[path];
     if (options && options.method === 'POST') posts.push(path + '?' + options.body);
-    const body = route ? route(options && options.body) : {};
+    const body = route ? route(options && options.body, (options && options.method) || 'GET') : {};
     const response = { json: () => Promise.resolve(body) };
     if (path === '/stop' && holdStop) {
         return new Promise(resolve => heldStop.push(() => resolve(response)));
@@ -216,6 +230,9 @@ async function pressRec() {
     }
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context);
+    if (scenario === 'link-resumed') {
+        link = { running: true, percent: 55, file: '', error: '', pages: true };
+    }
     if (scenario === 'takes-or-backing') {
         takesMode = { auto_takes: true, keep_full: true };
     }
@@ -293,6 +310,70 @@ async function pressRec() {
         pageOn.pageshow({ persisted: true });
         await flush();
         if (hidden()) fail('no auto takes, and no track selected either');
+    } else if (scenario.startsWith('link-')) {
+        const form = () => !el('backing-link').classList.contains('hidden');
+        const running = () => !el('link-running').classList.contains('hidden');
+        if (scenario === 'link-resumed') { // the page was loaded again during a download
+            if (!running() || !el('link-text').textContent.includes('55 %')) fail('download not shown: ' + el('link-text').textContent);
+            backing.push(track('New.flac'));
+            link = Object.assign({}, link, { running: false, file: 'New.flac' });
+            await advance(1100);
+            if (running() || sent('/api/backingtracks/select').length) fail('not finished, or another page chose the track');
+            if (!el('backing-list').innerHTML.includes('New.flac')) fail('not in the list');
+            console.log('ok');
+            process.exit(0);
+        }
+        if (form() || running()) fail('shown before the list is open');
+        clickId('backing-change');
+        if (!form()) fail('no field in the list');
+        clickId('link-add');
+        await flush();
+        if (sent('/api/backingtracks/link').length) fail('empty link sent');
+        const field = el('link-url');
+        field.value = ' https://example.com/song ';
+        if (scenario === 'link-refused') {
+            linkRefused = 'not a link';
+            clickId('link-add');
+            await flush();
+            if (running() || !form() || !field.value) fail('field lost after a refusal');
+            if (!el('detail').textContent.includes('not a link')) fail('refusal not shown: ' + el('detail').textContent);
+            console.log('ok');
+            process.exit(0);
+        }
+        document.on_keydown({ key: 'Enter', target: Object.assign(field, { id: 'link-url' }), preventDefault() {} });
+        clickId('link-add'); // twice
+        await flush();
+        const posted = sent('/api/backingtracks/link');
+        if (posted.length !== 1 || !posted[0].includes('"url":"https://example.com/song"')) fail('posted ' + posted);
+        if (!running() || form()) fail('nothing says it is downloading');
+        link.percent = 42;
+        await advance(1100);
+        if (!el('link-text').textContent.includes('42 %')) fail('progress: ' + el('link-text').textContent);
+        if (scenario === 'link-cancel') {
+            clickId('link-cancel');
+            await flush();
+            await advance(1100);
+            if (!posts.includes('cancel link') || running() || !form()) fail('not cancelled');
+        } else if (scenario === 'link-error') {
+            link = { running: false, percent: 0, file: '', error: 'this site is not supported', pages: true };
+            await advance(1100);
+            if (running() || !form() || !field.value) fail('cannot try again');
+            if (!el('detail').textContent.includes('not supported')) fail('error not shown: ' + el('detail').textContent);
+        } else if (scenario === 'link-added') {
+            backing.push(track('New.flac'));
+            link = { running: false, percent: 0, file: 'New.flac', error: '', pages: true };
+            await advance(1100);
+            if (el('backing-name').textContent !== 'New') fail('not the current track: ' + el('backing-name').textContent);
+            if (field.value || form() || running()) fail('list still open, or link still there');
+            if (!el('note').textContent.includes('REC will play New')) fail('note: ' + el('note').textContent);
+        } else if (scenario === 'link-added-while-recording') {
+            state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+            await advance(600);
+            backing.push(track('New.flac'));
+            link = { running: false, percent: 0, file: 'New.flac', error: '', pages: true };
+            await advance(1100);
+            if (sent('/api/backingtracks/select').length) fail('track changed during the recording');
+        }
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();

@@ -23,6 +23,7 @@ Read only what the task needs.
 | `internal/audio/` | PipeWire/JACK backend: FFmpeg recorder, `pw-link` port management, playing app detection (`nodes.go`), live backing track linking (`backing.go`) |
 | `internal/config/` | YAML config (format version 2), profiles and channel definitions, built-in backing sources, hardware registry, generation, config writers |
 | `internal/mix/`, `internal/play/` | FFmpeg mixing and playback |
+| `internal/links/` | Download of a backing track from a link (direct, or a page through the `yt-dlp` of the user) |
 | `internal/systray/` | Tray icon (excluded with `-tags nosystray`, used for release builds) |
 | `web/static/` | Embedded web UI (HTML/JS) |
 | `tests/` | End-to-end shell tests (need real PipeWire and audio sources) |

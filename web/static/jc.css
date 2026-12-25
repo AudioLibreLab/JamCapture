@@ -215,6 +215,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .note.about a:hover { text-decoration: underline; }
 
 /* The backing tracks to choose from (Record page) */
+#link-url { flex: 1; min-width: 0; max-width: none; padding: 6px 10px; }
 #backing-search { width: 100%; margin: 8px 0; padding: 6px 10px; font: inherit; color: var(--text); background: var(--card);
                   border: 1px solid var(--line); border-radius: 8px; }
 #backing-list { max-height: 260px; overflow-y: auto; }
