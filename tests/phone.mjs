@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2];
-const pages = ['/', '/recordings', '/config', '/about'];
+const pages = ['/', '/recordings', '/config', '/practice', '/about'];
 const phone = { width: 412, height: 915, deviceScaleFactor: 2, mobile: true };
 const chromeBin = process.env.CHROME || 'google-chrome';
 

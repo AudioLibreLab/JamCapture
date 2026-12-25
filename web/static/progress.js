@@ -41,7 +41,8 @@
         }
 
         restart.addEventListener('click', () => {
-            player.currentTime = 0;
+            // A backing track with a loop starts at its first marker.
+            player.currentTime = player.startPoint ? player.startPoint() : 0;
             // A song just removed cannot play: the page has already said so.
             player.play().catch(() => {});
             update();

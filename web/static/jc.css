@@ -277,3 +277,18 @@ button.icon { cursor: pointer; }
 .chan .chan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chan-info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 2px 0 8px 1.4em; }
 .chan-info .chan-full { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; }
+
+/* Practice page */
+.track { font-size: 22px; font-weight: 600; margin: 2px 0 14px; overflow-wrap: anywhere; }
+.wave { display: block; width: 100%; height: 170px; background: var(--card); border: 1px solid var(--line);
+        border-radius: 12px; touch-action: none; }
+.pos { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+.row .here { font: inherit; font-weight: 600; color: var(--text); background: none; border: 2px solid var(--line);
+             border-radius: 8px; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+.row .here.a { border-color: var(--green); }
+.row .here.b { border-color: var(--orange); }
+.row .step { font: inherit; color: var(--blue); background: none; border: 1px solid var(--line); border-radius: 8px;
+             min-width: 40px; min-height: 40px; padding: 0 8px; cursor: pointer; }
+.row.marker .acts, .row .acts.zoom { gap: 8px; }
+.row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.row button.primary:disabled { opacity: .4; cursor: default; }
