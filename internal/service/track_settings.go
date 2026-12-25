@@ -88,6 +88,9 @@ func (s *JamCaptureService) forgetTrackSettingsLocked(name string) error {
 // backingtrackMutex.
 func (s *JamCaptureService) renameInBackingtrackConfig(names map[string]string) error {
 	config, err := s.readBackingtrackConfig()
+	if errors.Is(err, errDamagedConfig) {
+		return nil // nothing to follow; set aside by the next change
+	}
 	if err != nil {
 		return err
 	}

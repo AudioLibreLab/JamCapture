@@ -54,9 +54,15 @@ class FakeContext {
             getChannelData: () => ({ length: 1024, 0: 0.5, slice: () => ({ buffer: {}, url: data.url }) }) });
     }
 }
-const node = { connect() {}, schedule: o => { calls.push(o); return Promise.resolve(); },
-    dropBuffers: () => { inEngine.length = 0; return Promise.resolve(); },
-    addBuffers: b => { inEngine.push(b[0].url); return Promise.resolve(); } };
+let engines = 0;
+let slowEngine = null;       // holds the creation of the engine
+let slowDrop = null;         // holds the answer to dropBuffers
+const makeNode = () => {
+    const own = ++engines === 1 ? inEngine : [];
+    return { connect() {}, schedule: o => { calls.push(Object.assign({ tracks: own.join() }, o)); return Promise.resolve(); },
+        dropBuffers: () => { own.length = 0; return slowDrop || Promise.resolve(); },
+        addBuffers: b => { own.push(b[0].url); return Promise.resolve(); } };
+};
 const context = { console: { warn() {} }, Promise, Math, Float32Array, Object, Error, isNaN, NaN,
     setTimeout: (fn, ms) => { timers.push({ id: ++id, fn, at: clock + ms }); return id; },
     setInterval: (fn, ms) => { timers.push({ id: ++id, fn, at: clock + ms, every: ms }); return id; },
@@ -75,7 +81,8 @@ let options = null;
 context.SignalsmithStretch = async (c, o) => {
     if (scenario === 'engine-fails') throw new Error('no wasm');
     options = o;
-    return node;
+    if (slowEngine) await slowEngine;
+    return makeNode();
 };
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 
@@ -190,6 +197,32 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         waiting['/a']();
         await flush();
         if (calls.some(c => c.active) || !player.paused) fail('plays after pause');
+    } else if (scenario === 'impatient-start') {
+        // Play, pause, play while the engine starts: one engine, with the track.
+        let ready;
+        slowEngine = new Promise(r => { ready = r; });
+        player.load('/a', set(false, 0, 0));
+        player.play();
+        await flush();
+        player.pause();
+        player.play();
+        await flush();
+        ready();
+        await flush();
+        if (engines !== 1) fail(engines + ' engines');
+        if (last().active !== true || last().tracks !== '/a') fail('plays without the track: ' + JSON.stringify(last()));
+    } else if (scenario === 'change-while-filling') {
+        let dropped;
+        slowDrop = new Promise(r => { dropped = r; });
+        player.load('/a', set(false, 0, 0));
+        player.play();
+        await flush();
+        player.load('/b', set(false, 0, 0));
+        player.play();
+        await flush();
+        dropped();
+        await flush();
+        if (last().tracks !== '/b') fail('the engine holds ' + last().tracks);
     } else if (scenario === 'outline-before-click') {
         allowSound = false;
         player.load('/a', set(false, 0, 0));

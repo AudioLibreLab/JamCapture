@@ -28,6 +28,7 @@
         let ctx = null;
         let gain = null;
         let node = null;
+        let starting = null;     // the promise of the node
         let engineFails = false; // no worklet after all
         let failedUrl = null;    // this file cannot be decoded: <audio> may do better
         let held = null;         // the decoded track: { url, duration, peaks, channels until the engine has them }
@@ -95,19 +96,20 @@
             }
         }
 
-        async function makeNode() {
-            if (!node) {
-                try {
-                    // One input, never connected: the library stays silent without.
-                    const made = await window.SignalsmithStretch(context(),
-                        { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+        // One engine, even if asked for again while it starts.
+        function makeNode() {
+            if (!starting) {
+                // One input, never connected: the library stays silent without.
+                starting = Promise.resolve(window.SignalsmithStretch(context(),
+                    { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] })).then(made => {
                     made.connect(gain);
                     node = made;
-                } catch (e) {
+                }).catch(e => {
                     engineFails = true;
                     throw e;
-                }
+                });
             }
+            return starting;
         }
 
         function peaksOf(samples) {
@@ -151,7 +153,8 @@
             }
             const channels = track.channels.map(c => c.slice());
             track.channels = null;
-            await node.dropBuffers();
+            // Asked together: another track must not come in between.
+            node.dropBuffers();
             await node.addBuffers(channels, channels.map(c => c.buffer)); // moved, not copied
         }
 

@@ -161,6 +161,22 @@ func TestDamagedBackingConfigSetAside(t *testing.T) {
 	}
 }
 
+// Nor does it stop a remix halfway.
+func TestDamagedBackingConfigRemix(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	writeFile(t, cfg.Output.Directory, "Jam.flac")
+	writeFile(t, cfg.Output.Directory, "Jam.wav")
+	dir := backingDir(t, cfg, "Jam.flac")
+	os.WriteFile(filepath.Join(dir, "conf.yaml"), []byte("tracks: [oops"), 0644)
+	if err := s.refreshBackingCopy("Jam.wav"); err != nil {
+		t.Error(err)
+	}
+	if got := listDir(t, dir); got != "Jam.wav,conf.yaml" {
+		t.Errorf("backing tracks = %s, want the new mix only", got)
+	}
+}
+
 func TestConcurrentTrackSettingsAllKept(t *testing.T) {
 	cfg := newTestConfig(t)
 	s := New(cfg, "", nil).(*JamCaptureService)

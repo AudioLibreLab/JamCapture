@@ -639,6 +639,8 @@ func TestPlayer(t *testing.T) {
 		"last-chosen-wins",     // track changed while the first one loads
 		"rec-before-loaded",    // REC does not wait for the track
 		"pause-while-loading",
+		"impatient-start",
+		"change-while-filling",
 		"outline-before-click", // no sound allowed yet
 		"no-worklet",           // http:// from a phone
 		"engine-fails",
