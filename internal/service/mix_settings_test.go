@@ -1,0 +1,109 @@
+package service
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/audiolibrelab/jamcapture/internal/config"
+	"github.com/audiolibrelab/jamcapture/internal/testutil"
+)
+
+func TestMixVolumesRemembered(t *testing.T) {
+	s, cfg, _ := newSessionServiceRec(t)
+	cfg.Channels = []config.Channel{
+		{Name: "guitar", Type: "hardware", AudioMode: "mono", Volume: 1, Sources: []string{"in"}},
+		{Name: config.BackingTrackName, Type: "software", Role: "backing", Volume: 1},
+	}
+	testutil.BackingMKV(t, cfg.Output.Directory, testutil.TwoSongs)
+	if got := s.SavedMix("song.mkv"); got != nil {
+		t.Errorf("never mixed: %+v", got)
+	}
+	volumes := map[string]float64{"guitar": 1.6, "backingtrack": 0.8}
+	if err := s.MixWithTrackAndGlobalVolumes("song.mkv", volumes, 1.2); err != nil {
+		t.Fatal(err)
+	}
+	want := &MixSettings{Tracks: volumes, Global: 1.2}
+	// Also after a restart.
+	if got := New(cfg, "", nil).(*JamCaptureService).SavedMix("song.mkv"); !reflect.DeepEqual(got, want) {
+		t.Errorf("saved %+v, want %+v", got, want)
+	}
+	if err := s.MixWithTrackAndGlobalVolumes("Gone.mkv", map[string]float64{"guitar": 1}, 1); err == nil {
+		t.Fatal("mixed a missing file")
+	}
+	if got := s.SavedMix("Gone.mkv"); got != nil {
+		t.Errorf("saved after a failure: %+v", got)
+	}
+}
+
+func TestMixVolumesFollowTheSong(t *testing.T) {
+	cfg := newTestConfig(t)
+	dir := cfg.Output.Directory
+	s := New(cfg, "", nil).(*JamCaptureService)
+	set := func(v float64) MixSettings { return MixSettings{Tracks: map[string]float64{"guitar": v}, Global: 1.5} }
+	for i, name := range []string{"Blues.mkv", "Blues-take01.mkv", "Other.mkv", "Byhand.mkv"} {
+		writeFile(t, dir, name)
+		s.saveMix(name, set(float64(i)))
+	}
+	is := func(when, name string, want any) {
+		t.Helper()
+		var got any
+		if saved := s.SavedMix(name); saved != nil {
+			got = saved.Tracks["guitar"]
+		}
+		if got != want {
+			t.Errorf("%s, %s: %v, want %v", when, name, got, want)
+		}
+	}
+	if err := s.RenameRecording("Blues", "Slow"); err != nil {
+		t.Fatal(err)
+	}
+	is("renamed", "Slow.mkv", 0.0)
+	is("renamed", "Slow-take01.mkv", 1.0)
+	is("renamed", "Blues.mkv", nil)
+	is("renamed", "Other.mkv", 2.0)
+
+	os.Remove(filepath.Join(dir, "Byhand.mkv"))
+	if _, err := s.TrashRecording("Slow"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Slow.mkv", "Slow-take01.mkv", "Byhand.mkv"} {
+		writeFile(t, dir, name) // another recording of that name
+		is("deleted", name, nil)
+	}
+	is("deleted", "Other.mkv", 2.0)
+}
+
+func TestMixVolumesDamagedFile(t *testing.T) {
+	cfg := newTestConfig(t)
+	dir := cfg.Output.Directory
+	s := New(cfg, "", nil).(*JamCaptureService)
+	writeFile(t, dir, "Blues.mkv")
+	os.WriteFile(filepath.Join(dir, mixSettingsFile), []byte("mixes: [oops"), 0644)
+	if got := s.SavedMix("Blues.mkv"); got != nil {
+		t.Errorf("from a damaged file: %+v", got)
+	}
+	s.saveMix("Blues.mkv", MixSettings{Tracks: map[string]float64{"guitar": math.NaN()}, Global: 1})
+	if got := listDir(t, dir); got != "Blues.mkv,mixes.yaml" {
+		t.Errorf("a wrong volume was saved: %s", got)
+	}
+	s.saveMix("Blues.mkv", MixSettings{Tracks: map[string]float64{"guitar": 1}, Global: 1})
+	if got := listDir(t, dir); got != "Blues.mkv,mixes.yaml,mixes.yaml.broken" || s.SavedMix("Blues.mkv") == nil {
+		t.Errorf("files = %s, saved %+v", got, s.SavedMix("Blues.mkv"))
+	}
+}
+
+// A recording never mixed by hand costs no file.
+func TestNoMixSettingsFileForNothing(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	writeFile(t, cfg.Output.Directory, "Blues.mkv")
+	if err := s.RenameRecording("Blues", "Slow"); err != nil {
+		t.Fatal(err)
+	}
+	if got := listDir(t, cfg.Output.Directory); got != "Slow.mkv" {
+		t.Errorf("files = %s", got)
+	}
+}

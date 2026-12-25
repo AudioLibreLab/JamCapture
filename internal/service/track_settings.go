@@ -163,19 +163,26 @@ func (s *JamCaptureService) updateBackingtrackConfig(change func(*BackingtrackCo
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
-	data, err := yaml.Marshal(config)
-	if err != nil {
-		return fmt.Errorf("failed to marshal backing track config: %w", err)
-	}
-	// Through a temp file: a full disk must not cost every saved loop.
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("failed to write backing track config: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
+	if err := writeYAML(path, config); err != nil {
 		return fmt.Errorf("failed to write backing track config: %w", err)
 	}
 	return nil
+}
+
+// writeYAML writes a file through a temp one: a full disk must not cost what
+// it holds.
+func writeYAML(path string, content any) error {
+	data, err := yaml.Marshal(content)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	err = os.WriteFile(tmp, data, 0644)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }

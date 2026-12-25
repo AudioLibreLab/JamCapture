@@ -76,12 +76,13 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"remix-kept-on-redraw", // with its sliders
 		"remix-last-click-wins",
 		"remix-save-once",
-		"remix-render",       // render posts the volumes, the new mix plays
-		"remix-needs-mkv",    // no remix without the MKV
-		"rename-song",        // in place; a refusal keeps the field open
-		"progress-line",      // under the song that plays, kept on pause
-		"rename-cancel",      // Escape
-		"rename-after-remix", // the new mix stops too
+		"remix-saved-volumes", // the mixer opens as it was left
+		"remix-render",        // render posts the volumes, the new mix plays
+		"remix-needs-mkv",     // no remix without the MKV
+		"rename-song",         // in place; a refusal keeps the field open
+		"progress-line",       // under the song that plays, kept on pause
+		"rename-cancel",       // Escape
+		"rename-after-remix",  // the new mix stops too
 		"delete-after-remix",
 		"rename-keeps-focus", // when the list is drawn again
 		"rename-songs-only",  // takes follow their song

@@ -106,6 +106,9 @@ type Service interface {
 	RenameRecording(name, newName string) error
 	TrashBackingtrack(name string) (string, error)
 	AnalyzeMKVFile(filename string) (*MKVAnalysis, error)
+	// SavedMix returns the volumes of the last mix made with
+	// MixWithTrackAndGlobalVolumes, nil for none.
+	SavedMix(filename string) *MixSettings
 	MixWithTrackVolumes(filename string, trackVolumes map[string]float64) error
 	MixWithTrackAndGlobalVolumes(filename string, trackVolumes map[string]float64, globalVolume float64) error
 	GetLatestMixedFile() string
@@ -214,6 +217,9 @@ type JamCaptureService struct {
 
 	// Backing track management
 	backingtrackMutex sync.RWMutex
+
+	// mixSettingsMu protects mixes.yaml; taken last
+	mixSettingsMu sync.Mutex
 
 	// Download of a backing track from a link
 	links      linkDownloader
@@ -1186,6 +1192,7 @@ func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackV
 	}
 
 	slog.Info("Custom mix with global volume completed successfully", "filename", filename, "song_name", songName)
+	s.saveMix(filename, MixSettings{Tracks: trackVolumes, Global: globalVolume})
 
 	s.mixed(songName)
 	return nil

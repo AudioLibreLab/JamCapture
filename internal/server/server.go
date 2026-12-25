@@ -2920,6 +2920,7 @@ func (s *Server) handleMixAnalyze(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"success":  true,
 		"analysis": analysis,
+		"saved":    s.service.SavedMix(decodedFilename), // null: never mixed by hand
 	})
 }
 

@@ -220,6 +220,7 @@ func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 		return nil, err
 	}
 	var moved []string
+	gone := map[string]string{}
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -240,7 +241,9 @@ func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 		}
 		slog.Info("Recording moved to trash", "file", file, "to", dest)
 		moved = append(moved, dest)
+		gone[file] = ""
 	}
+	s.moveMixSettings(gone)
 	if len(moved) == 0 {
 		return nil, fmt.Errorf("no recording named %q", name)
 	}

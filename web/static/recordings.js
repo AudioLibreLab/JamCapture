@@ -370,10 +370,8 @@
                 return; // another click since
             }
             const tracks = (data.analysis && data.analysis.tracks) || [];
-            const volumes = {};
-            // The mixer looks volumes up by config channel name: the track title.
-            tracks.forEach((t, i) => { volumes[trackKey(t, i)] = TRACK_VOLUME; });
-            remix = { file, label: takeLabel(withoutExt(file)), tracks, volumes, global: GLOBAL_VOLUME, saving: false };
+            remix = { file, label: takeLabel(withoutExt(file)), tracks, saving: false };
+            setVolumes(data.saved); // as the last mix was saved
             remixAsked = null;
             render();
             showMixer(block);
@@ -383,6 +381,18 @@
                 showNote(e.message);
             }
         }
+    }
+
+    // The volumes of a saved mix, or the default ones.
+    function setVolumes(saved) {
+        const known = (saved && saved.tracks) || {};
+        remix.volumes = {};
+        // The mixer looks volumes up by config channel name: the track title.
+        remix.tracks.forEach((t, i) => {
+            const key = trackKey(t, i);
+            remix.volumes[key] = known[key] === undefined ? TRACK_VOLUME : known[key];
+        });
+        remix.global = saved ? saved.global : GLOBAL_VOLUME;
     }
 
     function trackKey(t, i) {
@@ -397,7 +407,8 @@
 
     function remixHtml() {
         return `<div class="mixer" id="remix"><div class="row"><b>Remix ${escapeHtml(remix.label)}</b>` +
-            '<a data-remix-close="1">close</a></div>' +
+            '<span class="acts"><a data-remix-reset="1" title="Back to the default volumes">reset</a>' +
+            '<a data-remix-close="1">close</a></span></div>' +
             remix.tracks.map((t, i) => {
                 const key = trackKey(t, i);
                 return sliderRow(key, `data-vol="${escapeHtml(key)}"`, remix.volumes[key], 2);
@@ -572,6 +583,13 @@
         }
         if (target.closest('[data-render]')) {
             renderMix();
+            return;
+        }
+        if (target.closest('[data-remix-reset]')) {
+            if (remix) {
+                setVolumes(null);
+                render();
+            }
             return;
         }
         if (target.closest('[data-remix-close]')) {
