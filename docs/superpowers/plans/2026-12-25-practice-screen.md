@@ -51,7 +51,7 @@ Record and Practice pages, plays the backing track through Signalsmith Stretch, 
 
 **Files:** Modify `internal/service/service.go` (and callers of `StartReady`), `internal/server/server.go`. Test `internal/service/track_settings_test.go`, `internal/server`.
 
-**Interfaces, produces:** `StartReadyLooped(songName string) (string, error)` in `Service`; form field `looped=true` on `/ready`.
+**Interfaces, produces:** `StartReadySingle(songName string) (string, error)` in `Service`; form field `single=true` on `/ready`.
 
 - [ ] Failing tests: with Auto takes and keep full saved on, a looped session arms neither; `TakesMode()` still answers on, on; the
   next normal session arms both.

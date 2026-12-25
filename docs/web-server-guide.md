@@ -48,7 +48,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    same key (100 % to 50 %). Play, then press **A here** and **B here** around the passage, or drag
    across the picture of the track; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). The
    loop and the speed are saved for each track; the file is not modified. REC then starts at A and
-   repeats the passage until STOP, in a single recording: auto takes are off while looping.
+   repeats the passage until STOP, in a single recording.
    From another device over `http://`, the loop comes back a few hundredths of a second late: browsers
    only allow the exact one on `localhost` or over HTTPS.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
@@ -64,7 +64,9 @@ Each recording is a multi-track `<song>.mkv` (one track per channel) plus the mi
 
 ## Auto takes
 
-For several songs in one session: turn on **Auto takes** before pressing REC.
+For several songs played from another app (YouTube, JJazzLab…) in one session: turn on
+**Auto takes** before pressing REC. It is not shown when REC plays a backing track of JamCapture:
+press STOP, then REC, for a new take, in its own file.
 At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 `<song>-take02.mkv`…, and each take is mixed.
 

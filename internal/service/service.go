@@ -36,9 +36,9 @@ type Service interface {
 	// StartReady returns the song name actually used, which differs from the
 	// requested one when a recording already exists under that name.
 	StartReady(songName string) (string, error)
-	// StartReadyLooped is StartReady for a backing track that loops: it never
-	// stops, so the session is one recording whatever the auto takes mode.
-	StartReadyLooped(songName string) (string, error)
+	// StartReadySingle is StartReady for a backing track played by REC: the
+	// session is one recording whatever the auto takes mode.
+	StartReadySingle(songName string) (string, error)
 	CancelReady() error
 	StopRecording() error
 	// SetTakesMode sets the auto takes mode applied to the sessions started
@@ -319,12 +319,12 @@ func (s *JamCaptureService) StartReady(songName string) (string, error) {
 	return s.startReady(songName, false)
 }
 
-// StartReadyLooped implements Service.
-func (s *JamCaptureService) StartReadyLooped(songName string) (string, error) {
+// StartReadySingle implements Service.
+func (s *JamCaptureService) StartReadySingle(songName string) (string, error) {
 	return s.startReady(songName, true)
 }
 
-func (s *JamCaptureService) startReady(songName string, looped bool) (string, error) {
+func (s *JamCaptureService) startReady(songName string, single bool) (string, error) {
 	slog.Debug("Service.StartReady called", "song_name", songName)
 	s.clearLastError() // Clear any previous errors when starting a new operation
 
@@ -356,7 +356,7 @@ func (s *JamCaptureService) startReady(songName string, looped bool) (string, er
 	s.currentSong = effectiveName
 	s.songMu.Unlock()
 	s.takesMu.Lock()
-	s.armedAuto = s.modeAuto && !looped
+	s.armedAuto = s.modeAuto && !single
 	s.armedKeepFull = s.armedAuto && s.modeKeepFull
 	s.takesMu.Unlock()
 	slog.Debug("Service.StartReady completed successfully", "song_name", effectiveName)

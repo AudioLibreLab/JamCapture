@@ -204,9 +204,9 @@ func TestConcurrentTrackSettingsAllKept(t *testing.T) {
 	}
 }
 
-// A loop never stops: its session is one recording, and the saved Auto takes
+// REC on a backing track is one recording, and the saved Auto takes
 // setting is left alone.
-func TestLoopedSessionIsNotSplit(t *testing.T) {
+func TestSingleSessionIsNotSplit(t *testing.T) {
 	armed := func(s *JamCaptureService) [2]bool {
 		s.takesMu.Lock()
 		defer s.takesMu.Unlock()
@@ -214,11 +214,11 @@ func TestLoopedSessionIsNotSplit(t *testing.T) {
 	}
 	s, _, _ := newSessionServiceRec(t)
 	s.SetTakesMode(true, true)
-	if _, err := s.StartReadyLooped("Blues"); err != nil {
+	if _, err := s.StartReadySingle("Blues"); err != nil {
 		t.Fatal(err)
 	}
 	if got := armed(s); got != [2]bool{} {
-		t.Errorf("looped session armed %v, want nothing", got)
+		t.Errorf("single session armed %v, want nothing", got)
 	}
 	if auto, keep := s.TakesMode(); !auto || !keep {
 		t.Errorf("saved mode = %v, %v; want on, on", auto, keep)

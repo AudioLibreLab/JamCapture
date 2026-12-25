@@ -381,7 +381,7 @@
             auto_takes: autoTakes ? 'true' : 'false',
             keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
             // One recording; the auto takes setting stays as it is.
-            looped: looping() ? 'true' : 'false',
+            single: playsBacking() ? 'true' : 'false',
         });
         if (!data.success) {
             throw new Error(data.error || 'Could not start');
@@ -418,7 +418,7 @@
 
     // Starts a run when the switch is on and a track is selected; returns it.
     function beginBackingRun() {
-        if (!isOn($('backing-switch')) || !selectedTrack) {
+        if (!playsBacking()) {
             return null;
         }
         const songName = selectedTrack.name
@@ -484,9 +484,10 @@
         }
     }
 
-    // A looping backing track never stops: nothing to cut into takes.
-    function looping() {
-        return isOn($('backing-switch')) && !!selectedTrack && selectedTrack.settings.loop.enabled;
+    // Does REC play a backing track? It is one recording then: auto takes is
+    // for the music of another app.
+    function playsBacking() {
+        return isOn($('backing-switch')) && !!selectedTrack;
     }
 
     function playedText({ loop, speed }) {
@@ -726,9 +727,9 @@
 
     function renderTakes() {
         const active = status === 'READY' || status === 'RECORDING';
-        $('auto-takes').disabled = active || looping();
-        $('keep-full').disabled = active || looping();
-        $('takes-looped').classList.toggle('hidden', !looping());
+        $('takes-group').classList.toggle('hidden', playsBacking());
+        $('auto-takes').disabled = active;
+        $('keep-full').disabled = active;
         $('keep-full-row').classList.toggle('hidden', !isOn($('auto-takes')));
         if (!isOn($('auto-takes'))) {
             $('help-keep').classList.add('hidden');

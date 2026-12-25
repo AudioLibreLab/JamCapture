@@ -593,11 +593,11 @@ func (s *Server) handleStartReady(w http.ResponseWriter, r *http.Request) {
 
 	// Transition to READY state
 	slog.Info("Server: Starting READY state", "song_name", songName, "profile", profile)
-	// A looping backing track never stops: one recording, no takes. The mode
-	// saved above stays as it is.
+	// REC plays a backing track: one recording, no takes. The mode saved above
+	// stays as it is.
 	start := s.service.StartReady
-	if r.FormValue("looped") == "true" {
-		start = s.service.StartReadyLooped
+	if r.FormValue("single") == "true" {
+		start = s.service.StartReadySingle
 	}
 	effectiveName, err := start(songName)
 	if err != nil {

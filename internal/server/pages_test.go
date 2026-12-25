@@ -287,6 +287,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-refreshed-on-return", // changed from another device
 		"backing-locked",              // no backing change mid-take
 		"backing-passage",             // loop and speed of the Practice page, also with REC
+		"takes-or-backing",            // auto takes only without a backing track
 		"no-overlapping-polls",        // a slow /status does not pile up requests
 		"hung-status-recovers",        // a /status that never answers does not stop polling
 		"rec-refresh-not-lost",        // the refresh asked by REC is not dropped
