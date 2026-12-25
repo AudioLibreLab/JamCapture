@@ -10,7 +10,7 @@ this page explains how it is built, how to customize it, and how to check PipeWi
   profile per known audio interface on first run, named after it (`2i2`, `xr18`…), or a
   `default` profile with the inputs it found.
 - The **backing track** needs no setup: every known app that plays (Chrome, Firefox,
-  Brave, Edge, Opera, Chromium, VLC, Spotify, Rhythmbox, FluidSynth/JJazzLab) is recorded
+  Brave, Edge, Opera, Chromium, VLC, Spotify, Rhythmbox, SlowPlay, FluidSynth/JJazzLab) is recorded
   on one stereo track named `backingtrack`. If several play, they are summed. If one stops and
   starts again (next song, new browser tab), it is linked again within half a second; the
   recording goes on meanwhile.
@@ -71,7 +71,7 @@ backing_sources:
 ```
 
 Built-in ids, for `disabled`: `chrome`, `chromium`, `firefox`, `brave`, `edge`, `opera`, `vlc`,
-`spotify`, `rhythmbox`, `fluidsynth` (JJazzLab). `jamcapture config sources` lists them with
+`spotify`, `rhythmbox`, `slowplay`, `fluidsynth` (JJazzLab). `jamcapture config sources` lists them with
 their state.
 
 A `match` entry recognises an app by one of:
