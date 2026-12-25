@@ -219,7 +219,11 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 		}
 	}
 	copiesMoved := map[string]string{}
+	mixesMoved := map[string]string{}
 	for _, m := range moves {
+		if strings.EqualFold(filepath.Ext(m.from), ".mkv") {
+			mixesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
+		}
 		if filepath.Dir(m.from) == filepath.Clean(backingDir) {
 			copiesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
 		}
@@ -229,6 +233,7 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 			slog.Warn("Cannot keep the current backing track and its settings", "song", newName, "error", err)
 		}
 	}
+	s.moveMixSettings(mixesMoved)
 	slog.Info("Recording renamed", "from", name, "to", newName, "files", len(moves))
 	return nil
 }

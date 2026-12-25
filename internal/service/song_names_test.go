@@ -232,7 +232,7 @@ func TestMixAfterRenameWithSpaces(t *testing.T) {
 	if copied, _ := os.ReadFile(stale); len(mixed) == 0 || !bytes.Equal(copied, mixed) {
 		t.Errorf("backing copy (%d bytes) is not the new mix (%d bytes)", len(copied), len(mixed))
 	}
-	if got, want := listDir(t, dir), "Blues in A.flac,Blues in A.mkv,Blues_in_A.flac"; got != want {
+	if got, want := listDir(t, dir), "Blues in A.flac,Blues in A.mkv,Blues_in_A.flac,mixes.yaml"; got != want {
 		t.Errorf("files = %s, want %s", got, want)
 	}
 }

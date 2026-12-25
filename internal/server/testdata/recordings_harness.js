@@ -89,7 +89,7 @@ function fetch(url, options) {
         body = { success: true, analysis: { filename: 'Blues.mkv', track_count: 2, tracks: [
             // as internal/mix: name is track_N, title is the config channel name
             { index: 0, name: 'track_0', title: 'guitar', channels: 1 },
-            { index: 1, name: 'track_1', title: 'backingtrack', channels: 2 }] } };
+            { index: 1, name: 'track_1', title: 'backingtrack', channels: 2 }] }, saved: savedMix[file] || null };
         if (slowAnalyze[file]) {
             return slowAnalyze[file].then(() => ({ ok: true, json: () => Promise.resolve(body) }));
         }
@@ -135,6 +135,7 @@ const stored = {};
 let backingFails = false;
 const slowAnalyze = {}; // file -> promise that holds the answer
 let slowRender = null;
+const savedMix = {}; // file -> the volumes of its last mix
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
     decodeURIComponent,
@@ -347,6 +348,22 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         if (!document.getElementById('remix').seen) fail('the song moves in the list, not the page');
         if (posts.filter(p => p.startsWith('render')).length !== 1) fail('posted ' + posts);
         if (!list().includes('>Save mix<')) fail('cannot save again: ' + list());
+    } else if (scenario === 'remix-saved-volumes') {
+        savedMix['Blues.mkv'] = { tracks: { guitar: 1.6, gone: 2 }, global: 2.1 }; // backingtrack: not set then
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        const at = (g, b, all) => [`value="${g}" data-vol="guitar"`, `value="${b}" data-vol="backingtrack"`, `value="${all}" data-global`]
+            .filter(x => !list().includes(x));
+        if (at(1.6, 1, 2.1).length) fail('last volumes not there: ' + at(1.6, 1, 2.1));
+        clickOn('render', '1');
+        await flush();
+        const want = 'render {"filename":"Blues.mkv","track_volumes":{"guitar":1.6,"backingtrack":1},"global_volume":2.1}';
+        if (!posts.includes(want)) fail('posted ' + posts);
+        clickOn('remix-reset', '1');
+        if (at(1, 1, 1.5).length) fail('not reset: ' + at(1, 1, 1.5));
+        clickOn('remix', 'Old.mkv'); // never mixed by hand
+        await flush();
+        if (at(1, 1, 1.5).length) fail('volumes of another song: ' + at(1, 1, 1.5));
     } else if (scenario === 'remix-render') {
         clickOn('remix', 'Blues.mkv');
         await flush();
