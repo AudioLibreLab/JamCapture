@@ -97,6 +97,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - **Several at once**: the *Select several* button, above the list, shows checkboxes. Tick songs (with their takes),
   single takes or backing tracks, or *all* that the search shows; the bar at the bottom then
   downloads them as one zip, or moves them to the trash after one question.
+- **A download has the mix only**, for one song or several: the multitrack MKV, which *remix* needs, is
+  given only when there is no mix. Before deleting a song you may want to remix, copy its `.mkv`
+  from the Recordings folder.
 - While a song plays, the line under it shows the time; drag it to move in the song,
   or press ⏮ to play from the start.
 - **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the

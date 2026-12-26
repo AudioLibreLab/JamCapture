@@ -206,7 +206,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .select-bar .acts { display: flex; gap: 18px; align-items: center; margin-left: auto; }
 .select-bar button, .select-bar a { font: inherit; color: var(--blue); background: none; border: none; padding: 8px 0; cursor: pointer; text-decoration: none; }
 .select-bar .danger { color: var(--red); }
-.wrap:has(.select-bar:not(.hidden)) .note.flash { bottom: 80px; } /* above the bar */
+.select-bar .hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.wrap:has(.select-bar:not(.hidden)) .note.flash { bottom: 120px; } /* above the bar */
 .row .acts { display: flex; gap: 14px; align-items: center; flex: 0 1 auto; min-width: 0; }
 .row .acts .field { min-width: 0; max-width: 100%; } /* a long app name must not widen the page on a phone */
 .row .del { color: var(--muted); }
