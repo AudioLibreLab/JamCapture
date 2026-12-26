@@ -93,6 +93,7 @@ function select(name) {
 select('Blues.mp3');
 const stored = {};
 let backingFails = false;
+let settingsFail = false;
 let link = { running: false, percent: 0, file: '', error: '', pages: true };
 let linkRefused = '';
 let suggested = 'Jam';
@@ -106,6 +107,12 @@ const routes = {
         const name = JSON.parse(body).recording_name;
         backing = [track(name)].concat(backing);
         select(name);
+        return { success: true };
+    },
+    '/api/backingtracks/settings': body => {
+        if (settingsFail) return { success: false, error: 'disk full' };
+        const { name, ...settings } = JSON.parse(body);
+        backing = backing.map(b => (b.name === name ? Object.assign({}, b, { settings }) : b));
         return { success: true };
     },
     '/api/backingtracks/trash': body => {
@@ -258,7 +265,8 @@ async function pressRec() {
         if (player.volume !== 1) fail('volume not restored: ' + player.volume);
     } else if (scenario === 'backing-passage') {
         // What the Practice page set: shown, played by REC from A, not by takes.
-        if (el('backing-played').textContent !== 'Loop 0:33.505 – 1:17.039 · 70 % · original key here') fail(el('backing-played').textContent);
+        if (el('backing-loop-text').textContent !== 'Loop 0:33 – 1:17') fail(el('backing-loop-text').textContent);
+        if (el('backing-played').textContent !== 'Speed 70 % · original key here') fail(el('backing-played').textContent);
         if (!el('takes-group').classList.contains('hidden')) fail('auto takes shown with a loop');
         await pressRec();
         const ready = new URLSearchParams(sent('/ready')[0].split('?')[1]);
@@ -287,7 +295,40 @@ async function pressRec() {
         pageOn.pageshow({ persisted: true });
         await flush();
         if (!player.loop || player.playbackRate !== 1) fail('change of settings not followed');
-        if (el('backing-played').textContent !== 'Whole track, looped · 100 %') fail(el('backing-played').textContent);
+        if (el('backing-played').textContent !== 'Speed 100 %') fail(el('backing-played').textContent);
+        if (el('backing-loop-text').textContent !== 'Loop whole track') fail(el('backing-loop-text').textContent);
+    } else if (scenario === 'loop-switch') {
+        const press = async () => { clickId('backing-loop'); for (let i = 0; i < 5; i++) await advance(20); };
+        const on = () => el('backing-loop').classList.contains('on');
+        const text = () => el('backing-loop-text').textContent;
+        const saved = () => JSON.stringify(backing[0].settings);
+        if (on() || text() !== 'Loop whole track' || el('backing-loop-row').classList.contains('hidden')) fail('at first: ' + text());
+        await press();
+        if (!on() || saved() !== '{"loop":{"enabled":true,"start":0,"end":0},"speed":100}') fail('whole track: ' + saved());
+        // A passage set meanwhile on another device is not lost.
+        const set = enabled => ({ loop: { enabled, start: 33.505, end: 77.039 }, speed: 70, transpose: 2, tune: -8 });
+        backing = [Object.assign({}, backing[0], { settings: set(true) })];
+        await press();
+        if (on() || saved() !== JSON.stringify(set(false))) fail('switched off: ' + saved());
+        if (text() !== 'Loop 0:33 – 1:17' || !el('backing-loop-row').classList.contains('off')) fail('passage not shown any more: ' + text());
+        document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url: '/bt/Blues.mp3' } } : null) }, preventDefault() {} });
+        player.currentTime = 80;
+        await advance(20);
+        if (player.currentTime !== 80) fail('repeats with the loop off');
+        await press(); // heard at once
+        await advance(20);
+        if (player.currentTime !== 33.505) fail('not looped live: ' + player.currentTime);
+        settingsFail = true;
+        await press();
+        if (!on() || !/disk full/.test(el('detail').textContent)) fail('refused, but shown off, or not told: ' + el('detail').textContent);
+        settingsFail = false;
+        backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: true, start: 5.1, end: 5.6 }, speed: 100 } })];
+        pageOn.pageshow({ persisted: true }); await flush();
+        if (text() !== 'Loop 0:05.100 – 0:05.600') fail('short passage: ' + text());
+        await pressRec();
+        const before = posts.length;
+        await press();
+        if (posts.length !== before) fail('changed while recording');
     } else if (scenario === 'takes-or-backing') {
         // Auto takes is for the music of another app: not shown when REC
         // plays a backing track, even once. The saved setting stays.

@@ -292,6 +292,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-refreshed-on-return", // changed from another device
 		"backing-locked",              // no backing change mid-take
 		"backing-passage",             // loop and speed of the Practice page, also with REC
+		"loop-switch",                 // same setting as on the Practice page
 		"link-added",                  // a backing track from a link
 		"link-added-while-recording",
 		"link-error",
@@ -767,7 +768,7 @@ func TestLinkFieldAboveBackingTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := -1
-	for _, id := range []string{"backing-options", "backing-link", "link-running", "backing-search", "backing-list"} {
+	for _, id := range []string{"backing-chooser", "backing-loop-row", "backing-options", "backing-link", "link-running", "backing-search", "backing-list"} {
 		at := strings.Index(string(page), `id="`+id+`"`)
 		if at <= last {
 			t.Errorf("%s is missing or not after the one before it", id)
