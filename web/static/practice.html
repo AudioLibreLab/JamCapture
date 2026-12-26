@@ -22,6 +22,7 @@
     <div id="practice" class="hidden">
         <div class="note hidden" id="blocked" role="status">Recording: the track plays from the Record page.</div>
         <canvas class="wave" id="wave" role="img" aria-label="The track: drag to choose a passage"></canvas>
+        <div class="zoom"><span>Zoom</span> <button type="button" class="step" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" class="step" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" class="step" id="zoom-loop" title="Show the passage from A to B" aria-label="Zoom on A to B">A–B</button><button type="button" class="step" id="zoom-all" title="Show the whole track" aria-label="Show the whole track">all</button></div>
         <div class="group">
             <div class="row">
                 <span class="acts"><button type="button" class="primary" id="play">▶ Play</button><span class="pos" id="pos">0:00.000</span></span>
@@ -35,6 +36,9 @@
                 <button type="button" class="here b" id="b-here">B here</button>
                 <span class="acts"><button type="button" class="step" id="b-minus" aria-label="B earlier">‹</button><input class="field" id="b-time" placeholder="–" inputmode="decimal" autocomplete="off" aria-label="End of the passage"><button type="button" class="step" id="b-plus" aria-label="B later">›</button></span>
             </div>
+            <div class="row clear"><a id="clear" role="button" tabindex="0">clear A and B</a></div>
+        </div>
+        <div class="group" id="sound">
             <div class="row">
                 <span class="speed">Speed <input type="range" id="speed" min="50" max="100" step="5" value="100" aria-label="Speed, in percent"> <button type="button" id="speed-value" title="Back to 100 %">100 %</button></span>
             </div>
@@ -44,10 +48,6 @@
             </div>
             <div class="row">
                 <span class="speed">Tuning <small>cents</small> <input type="range" id="tune" min="-50" max="50" step="1" value="0" aria-label="Fine tuning, in cents"> <button type="button" id="tune-value" title="Back to 0">0</button></span>
-            </div>
-            <div class="row">
-                <span class="acts zoom">Zoom <button type="button" class="step" id="zoom-out" aria-label="Zoom out">−</button><button type="button" class="step" id="zoom-in" aria-label="Zoom in">+</button><button type="button" class="step" id="zoom-loop">loop</button><button type="button" class="step" id="zoom-all">all</button></span>
-                <a id="clear" role="button" tabindex="0">clear A and B</a>
             </div>
         </div>
         <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.</div>
