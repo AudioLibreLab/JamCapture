@@ -531,9 +531,11 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else if (scenario === 'select-download') {
         clickOn('select', '1');
         if (bar().includes('href=')) fail('downloads nothing');
-        tick('r:New-take02', true);
         tick('r:R&B #1', true); // never mixed: its MKV
         tick('b:B.mp3', true);
+        if (bar().includes('mix only')) fail('no track is left out: ' + bar());
+        tick('r:New-take02', true);
+        if (!bar().includes('Downloads the mix only; the separate tracks stay in the Recordings folder')) fail('left out tracks not told: ' + bar());
         const href = (bar().match(/href="([^"]*)"/) || [])[1];
         if (href !== '/api/recordings/download?file=New-take02.flac&amp;file=R%26B+%231.mkv&amp;backing=B.mp3') fail(href);
     } else if (scenario === 'select-and-search') {

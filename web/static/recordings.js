@@ -414,10 +414,12 @@
         render();
     }
 
+    const tickedRecordings = () => recordings.flatMap(songAndTakes).filter(x => selection.keys.has('r:' + x.name));
+
     // One archive, with the file that the download icon of each one gives.
     function downloadUrl() {
         const query = new URLSearchParams();
-        recordings.flatMap(songAndTakes).filter(x => selection.keys.has('r:' + x.name) && (x.mixed || x.mkv))
+        tickedRecordings().filter(x => x.mixed || x.mkv)
             .forEach(x => query.append('file', x.mixed || x.mkv));
         backingTracks.filter(bt => selection.keys.has('b:' + bt.name)).forEach(bt => query.append('backing', bt.name));
         return '/api/recordings/download?' + query;
@@ -446,7 +448,9 @@
                 `<button type="button" data-select-all="1">${all ? 'none' : 'all'}</button>` +
                 (n ? `<a href="${escapeHtml(downloadUrl())}" download>Download</a>` +
                     '<button type="button" class="danger" data-select-delete="1">Delete</button>' : '') +
-                '<button type="button" data-select-cancel="1">Cancel</button></span>';
+                '<button type="button" data-select-cancel="1">Cancel</button></span>' +
+                (tickedRecordings().some(x => x.mixed && x.mkv)
+                    ? '<span class="hint">Downloads the mix only; the separate tracks stay in the Recordings folder</span>' : '');
         }
     }
 
