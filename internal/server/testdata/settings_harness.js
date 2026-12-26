@@ -3,6 +3,7 @@
 // Prints "ok" or the reason it failed.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 const [, , scriptPath, scenario] = process.argv;
 
@@ -52,7 +53,14 @@ let sources = [
     { id: 'carla2', name: 'MyApp', enabled: true, playing: false, custom: true },
 ];
 let playing = [{ name: 'Carla', suggested_match: 'Carla', jack: true, running: true }];
+const CARD = 'Meteor Lake-P HD Audio Controller ';
+const MIC = CARD + 'SoundWire microphones';
 function details(name) {
+    if (scenario === 'plain-inputs') {
+        const channel = n => ({ name: n, role: 'instrument', sources: ['alsa_input.pci-0:capture_FL', 'alsa_input.pci-0:capture_FR'], volume: 4 });
+        return { config: { channels: [channel(MIC), channel(CARD + 'Headset Microphone'), { name: 'backingtrack', role: 'backing' }],
+            output_dir: '/music', format: 'flac', sample_rate: 48000 } };
+    }
     if (brokenProfiles.has(name)) return { success: false, error: 'bad yaml' };
     return { config: { channels: [{ name: 'guitar', role: 'instrument', type: 'hardware', sources: ['in_FL'], volume: 1, delay: 0 },
         { name: 'ch1', role: 'instrument', type: 'hardware', volume: 4, delay: 0,
@@ -112,6 +120,7 @@ const html = id => $(id).innerHTML;
     if (scenario === 'escapes-names') profiles = ['a"<b', 'xr18'];
     if (scenario === 'add-source-none-playing') playing = [];
 
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
 
@@ -177,8 +186,7 @@ const html = id => $(id).innerHTML;
         if (!posts.includes('/api/backing-sources/toggle id=firefox&enabled=true')) fail('saved the cached state, not the box: ' + posts);
     } else if (scenario === 'source-labels') {
         const h = html('sources');
-        if (!/Firefox[^]*unverified/.test(h)) fail('unverified label missing: ' + h);
-        if (/Chrome[^<]*<[^]*unverified[^]*Firefox/.test(h)) fail('verified app labelled unverified: ' + h);
+        if (/unverified/.test(h)) fail('a word that worries for nothing: ' + h);
         if (!/MyApp[^]*custom/.test(h)) fail('custom label missing: ' + h);
         if (!html('source-pick').includes('● Carla')) fail('running mark missing: ' + html('source-pick'));
     } else if (scenario === 'add-source-refused') {
@@ -204,6 +212,15 @@ const html = id => $(id).innerHTML;
         if (!summary(main).includes('BEHRINGER XR18 · AUX16 + AUX17')) fail('device repeated for each port: ' + summary(main));
         const mic = items.find(it => summary(it).includes('mic'));
         if (!mic.includes('20 ms')) fail('mic delay missing: ' + mic);
+    } else if (scenario === 'plain-inputs') {
+        const h = html('profiles');
+        for (const want of ['>Microphone<', '>Headset microphone<', '>backing track<', `title="${MIC}"`]) {
+            if (!h.includes(want)) fail('no ' + want + ': ' + h);
+        }
+        if (h.includes('FL + FR</span></summary>')) fail('port names in the folded line: ' + h);
+        if (!h.includes('capture_FL')) fail('the ports are no longer in the details: ' + h);
+        if (h.includes('48000')) fail('format not under Advanced: ' + h);
+        if (!$('format').textContent.includes('flac · 48000 Hz')) fail('format: ' + $('format').textContent);
     } else if (scenario === 'escapes-names') {
         const h = html('profiles');
         if (h.includes('a"<b')) fail('raw name in HTML: ' + h);

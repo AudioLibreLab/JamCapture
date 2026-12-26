@@ -144,6 +144,8 @@
             `${selection.busy ? ' disabled' : ''} aria-label="Select ${escapeHtml(name)}"> `;
     }
 
+    const songName = name => window.JCNames.song(name);
+
     // One row: play what can be played (the mix, else the MKV), then the icons.
     function rowHtml(r, label, sub) {
         const file = r.mixed || r.mkv;
@@ -175,12 +177,12 @@
     function addedRowHtml(r) {
         const bt = r.added;
         if (selection) {
-            return `<div class="row"><label class="pick">${tickHtml('b:' + bt.name, r.name)}<span>${escapeHtml(r.name)} ` +
+            return `<div class="row"><label class="pick">${tickHtml('b:' + bt.name, r.name)}<span>${escapeHtml(songName(r.name))} ` +
                 `<span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span></label>` +
                 `<button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button></div>`;
         }
         return `<div class="row"><span><button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" ` +
-            `data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> <span>${escapeHtml(r.name)}</span>` +
+            `data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> <span>${escapeHtml(songName(r.name))}</span>` +
             `${bt.is_selected ? CURRENT : ''} <span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span>` +
             `<span class="acts">${window.JCIcons.addedActions(bt)}</span></div>`;
     }
@@ -197,7 +199,7 @@
             ? document.activeElement.dataset.tick : undefined;
         const list = sorted(all);
         $('list').innerHTML = list.length
-            ? list.map(r => '<div class="group">' + (r.added ? addedRowHtml(r) : rowHtml(r, r.name, false)) +
+            ? list.map(r => '<div class="group">' + (r.added ? addedRowHtml(r) : rowHtml(r, songName(r.name), false)) +
                 (r.takes || []).map(t => rowHtml(t, takeLabel(t.name), true)).join('') + '</div>').join('')
             : '<div class="group"><div class="row sub">No recording yet</div></div>';
         renderSelection();
@@ -302,7 +304,7 @@
             }
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
-            showNote(`Moved ${name} to the trash${folder ? ' (' + folder + ')' : ''}`);
+            showNote(`Moved ${songName(name)} to the trash${folder ? ' (' + folder + ')' : ''}`);
             await load();
         } catch (e) {
             showNote(e.message);
@@ -310,7 +312,8 @@
     }
 
     function openRename(name) {
-        renaming = { name, value: name };
+        const stamp = window.JCNames.stamp(name); // not shown, kept
+        renaming = { name, stamp, value: name.slice(0, name.length - stamp.length) };
         render();
         const input = $('rename-input');
         input.focus();
@@ -326,9 +329,10 @@
         if (renaming.saving) {
             return; // Enter pressed twice
         }
-        const { name } = renaming;
-        const newName = $('rename-input').value.trim();
-        renaming.value = newName;
+        const { name, stamp } = renaming;
+        const typed = $('rename-input').value.trim();
+        const newName = typed && typed + stamp; // empty: the server says so
+        renaming.value = typed;
         if (newName === name) {
             closeRename();
             return;
@@ -527,7 +531,7 @@
                 return; // another click since
             }
             const tracks = (data.analysis && data.analysis.tracks) || [];
-            remix = { file, label: takeLabel(withoutExt(file)), tracks, saving: false };
+            remix = { file, label: takeLabel(songName(withoutExt(file))), tracks, saving: false };
             setVolumes(data.saved); // as the last mix was saved
             remixAsked = null;
             render();
@@ -556,19 +560,22 @@
         return t.title || t.name || 'Track ' + (i + 1);
     }
 
+    const percent = volume => Math.round(volume * 100) + ' %';
+
     function sliderRow(label, attr, value, max) {
         return `<div class="row sub"><span>${escapeHtml(label)}</span>` +
             `<input type="range" min="0" max="${max}" step="0.1" value="${value}" ${attr} aria-label="${escapeHtml(label)} volume">` +
-            `<span class="v">${Number(value).toFixed(1)}</span></div>`;
+            `<span class="v">${percent(value)}</span></div>`;
     }
 
     function remixHtml() {
+        const labels = window.JCNames.inputs(remix.tracks.map(trackKey));
         return `<div class="mixer" id="remix"><div class="row"><b>Remix ${escapeHtml(remix.label)}</b>` +
             '<span class="acts"><a data-remix-reset="1" title="Back to the default volumes">reset</a>' +
             '<a data-remix-close="1">close</a></span></div>' +
             remix.tracks.map((t, i) => {
                 const key = trackKey(t, i);
-                return sliderRow(key, `data-vol="${escapeHtml(key)}"`, remix.volumes[key], 2);
+                return sliderRow(labels[i], `data-vol="${escapeHtml(key)}"`, remix.volumes[key], 2);
             }).join('') +
             sliderRow('Overall', 'data-global="1"', remix.global, 3) +
             '<div class="row"><span class="small">Replaces the mix of this recording</span>' +
@@ -594,7 +601,7 @@
         }
         const value = el.nextElementSibling;
         if (value) {
-            value.textContent = parseFloat(el.value).toFixed(1);
+            value.textContent = percent(parseFloat(el.value));
         }
     }
 
@@ -702,7 +709,7 @@
         if (added) {
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
-            showNote(`Moved ${name} to the trash${folder ? ' (' + folder + ')' : ''}` +
+            showNote(`Moved ${songName(name)} to the trash${folder ? ' (' + folder + ')' : ''}` +
                 (wasCurrent ? '. ' + currentText() : ''));
         } else {
             showNote(wasCurrent ? currentText() : withoutExt(name) + ' removed from the backing tracks');

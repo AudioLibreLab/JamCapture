@@ -103,7 +103,7 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   multitrack MKV and the takes of the song are renamed together. Not while the song is
   being recorded or mixed.
 - **Remix** opens the mixer under the song, one at a time; the same icon closes it. One volume
-  per track (0 to 2) and an overall volume, then **Save mix** replaces the recording's mix and plays it.
+  per track (0 to 200 %) and an overall volume, then **Save mix** replaces the recording's mix and plays it.
   The mixer opens with the volumes last saved for that recording (kept in `mixes.yaml`, in the
   recordings folder); **reset** goes back to the default ones. Needs the multitrack MKV, so it is
   not offered for a take whose MKV was removed.
@@ -156,8 +156,11 @@ and where to report a problem. `jamcapture --version` gives the version too.
 ## Settings page
 
 - **Profiles**: the active one first (✓); click a name to see its channels, *activate* to
-  switch. Profiles are edited in `~/.config/jamcapture.yaml` (see
-  [Configuration](configuration.md#profiles)).
+  switch. *Advanced* shows the format, the folder and the file where profiles are edited,
+  `~/.config/jamcapture.yaml` (see [Configuration](configuration.md#profiles)). The Record page
+  shows the profile from two profiles on.
+- Built-in inputs are shown as *Microphone* or *Headset microphone*, and songs without the date and
+  time of their file name: the configuration and the files keep the full names.
 - **Backing sources**: the apps recorded on the backing track, ticked by default; *playing*
   = playing now. Untick an app to never record it.
 - **Add a source**: start the app, pick it in the list, then choose **Backing** (recorded on

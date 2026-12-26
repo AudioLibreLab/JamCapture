@@ -90,7 +90,8 @@
     }
 
     // A folded line per channel: name and short input; unfolded, the details.
-    function channelRow(c) {
+    // label: its name, short.
+    function channelRow(c, label) {
         let from;
         let full; // HTML
         if (c.role === 'backing') {
@@ -110,11 +111,15 @@
                 device = dev;
                 return same ? p.slice(at + 3) : p;
             }).join(' + ');
+            if (/^(FL|FR|MONO)( \+ (FL|FR))*$/.test(from)) {
+                from = ''; // left and right of the only input: nothing to tell apart
+            }
             full = ports.map(escapeHtml).join('<br>');
         }
-        return `<details class="chan"><summary><span class="chan-name">${escapeHtml(c.name)}</span>` +
+        return `<details class="chan"><summary><span class="chan-name" title="${escapeHtml(c.name)}">${escapeHtml(label)}</span>` +
             `<span class="chan-from">${escapeHtml(from)}</span></summary>` +
             '<div class="chan-info">' +
+            (label === c.name ? '' : `<span>Name</span><span>${escapeHtml(c.name)}</span>`) +
             `<span>Input</span><span class="chan-full">${full}</span>` +
             `<span>Volume</span><span>${escapeHtml(c.volume)}</span>` +
             `<span>Delay</span><span>${escapeHtml(c.delay || 0)} ms</span>` +
@@ -130,9 +135,9 @@
         if (p.error) {
             detail = `<div class="row sub detail-row err">${escapeHtml(p.error)}</div>`;
         } else if (openProfile === p.name) {
-            const cfg = p.config;
-            detail = `<div class="row sub detail-row"><div class="chans">${(cfg.channels || []).map(channelRow).join('')}</div>` +
-                `<div>${escapeHtml(cfg.format)} · ${escapeHtml(cfg.sample_rate)} Hz · into <span class="path">${escapeHtml(cfg.output_dir)}</span></div></div>`;
+            const channels = p.config.channels || [];
+            const labels = window.JCNames.inputs(channels.map(c => c.name));
+            detail = `<div class="row sub detail-row"><div class="chans">${channels.map((c, i) => channelRow(c, labels[i])).join('')}</div></div>`;
         }
         const n = p.config ? (p.config.channels || []).length : 0;
         const count = p.config ? ` <span class="date">${n} channel${n === 1 ? '' : 's'}</span>` : '';
@@ -146,6 +151,9 @@
         $('profiles').innerHTML = list.length
             ? list.map(profileHtml).join('')
             : '<div class="row sub">No profile found</div>';
+        const shown = list.find(p => p.config && p.name === openProfile) || list.find(p => p.config);
+        $('format').textContent = shown
+            ? `${shown.config.format} · ${shown.config.sample_rate} Hz · into ${shown.config.output_dir}` : '';
     }
 
     async function activate(name) {
@@ -180,11 +188,7 @@
     }
 
     function sourceLabel(s) {
-        if (s.custom) {
-            return ' <span class="date">custom</span>';
-        }
-        return s.verified ? ''
-            : ' <span class="date" title="Not yet checked on a real stream: JamCapture still tries to recognise this app">unverified</span>';
+        return s.custom ? ' <span class="date">custom</span>' : '';
     }
 
     // Saves what the box shows (the browser has already flipped it); the box

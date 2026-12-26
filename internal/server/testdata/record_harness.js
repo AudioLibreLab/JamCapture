@@ -155,7 +155,8 @@ const routes = {
     '/api/recordings': () => ({ success: true, recordings }),
     '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
     '/config/active': () => ({ active_profile: 'p' }),
-    '/api/backing-sources': () => ({ sources: [] }),
+    '/config/profiles': () => ({ profiles }),
+    '/api/backing-sources': () => ({ sources: apps }),
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
 };
 function fetch(url, options) {
@@ -180,6 +181,8 @@ function fetch(url, options) {
     return Promise.resolve(response);
 }
 
+let profiles = ['p'];
+let apps = [];
 // The progress line (progress.js): the row it is shown under.
 let progressRow = null;
 const playButton = (data, row) => ({ dataset: data, setAttribute() {}, closest: () => row });
@@ -223,6 +226,14 @@ async function pressRec() {
             .map(name => ({ name }));
     }
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
+    if (scenario === 'nothing-to-play') backing = [];
+    if (scenario === 'profile-card-from-two') profiles = ['p', 'q'];
+    if (scenario === 'plain-names') {
+        latestFile = 'Jam_20261209_101500.flac';
+        recordings = [{ name: 'Jam_20261209_101500', mixed: latestFile }];
+        backing = [track('Jam_20261209_101500.flac'), track('Solo_20261208_101500.flac'), track('Solo_20261207_101500.flac')];
+        select(latestFile);
+    }
     if (scenario.startsWith('latest-')) {
         latestFile = 'Jam.flac';
         recordings = [{ name: 'Jam', mixed: 'Jam.flac', mkv: 'Jam.mkv' }];
@@ -236,6 +247,7 @@ async function pressRec() {
         if (scenario !== 'backing-search-hidden') backing.push(track('e.mp3'));
     }
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context);
     if (scenario === 'link-resumed') {
         link = { running: true, percent: 55, file: '', error: '', pages: true };
@@ -251,7 +263,38 @@ async function pressRec() {
     await flush();
     await advance(600);
 
-    if (scenario === 'backing-restarts') {
+    if (scenario === 'nothing-to-play') {
+        // One sentence says what to do, not two that say what is missing.
+        const text = () => el('backing-name').textContent + '|' + el('backing-now').textContent;
+        if (text() !== 'Choose a track, or play music in another app|') fail(text());
+        apps = [{ id: 'chrome', name: 'Chrome', playing: true, enabled: true }];
+        await advance(6000);
+        if (el('backing-now').textContent !== 'Backing: Chrome playing') fail('playing: ' + text());
+        apps = [];
+        await advance(6000);
+        clickId('backing-switch');
+        if (el('backing-now').textContent !== 'Play music in another app: it is recorded too') fail('switch off: ' + text());
+    } else if (scenario === 'one-profile' || scenario === 'profile-card-from-two') {
+        const hidden = () => el('profile-group').classList.contains('hidden');
+        if (hidden() !== (scenario === 'one-profile')) fail('profile card hidden: ' + hidden());
+        await pressRec();
+        await advance(600);
+        if (!hidden()) fail('profile card shown during a session');
+    } else if (scenario === 'plain-names') {
+        if (!latest().includes('>Jam<')) fail('latest: ' + latest());
+        if (el('backing-name').textContent !== 'Jam') fail('current: ' + el('backing-name').textContent);
+        clickId('backing-change');
+        const names = [...el('backing-list').innerHTML.matchAll(/<a [^>]*>([^<]*)</g)].map(m => m[1]).join();
+        if (names !== 'Jam,Solo_20261208_101500.flac,Solo_20261207_101500.flac') fail('two of the same name must differ: ' + names);
+        clickOn('rename', 'Jam_20261209_101500');
+        const input = el('rename-input');
+        if (!latest().includes('value="Jam"')) fail('field: ' + latest());
+        input.value = 'Slow';
+        document.on_keydown({ key: 'Enter', target: input, preventDefault() {} });
+        await flush();
+        const post = sent('/api/recordings/rename').join();
+        if (!post.includes('"name":"Jam_20261209_101500","new_name":"Slow_20261209_101500"')) fail('posted ' + post);
+    } else if (scenario === 'backing-restarts') {
         // The track ends while the session waits in READY: RECORDING must
         // play it again from the top, not only rewind it.
         await pressRec();

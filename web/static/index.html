@@ -41,7 +41,7 @@
         </div>
         <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Loop repeats it until STOP. The list icon chooses another track. The sliders icon sets the passage to loop, the speed and the key: REC then plays it that way. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
         <div class="row sub" id="backing-chooser">
-            <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">No track selected</span></span>
+            <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">Choose a track, or play music in another app</span></span>
             <button type="button" class="icon" id="backing-change" title="Choose another track" aria-label="Choose another track"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 11h9M4 16h6M17.5 17.5V10l3 1.5"/><circle cx="15.5" cy="17.5" r="2"/></svg></button>
         </div>
         <div class="row sub hidden" id="backing-loop-row">
@@ -91,7 +91,7 @@
         <div class="note flash hidden" id="note" role="status"></div>
     </div>
 
-    <div class="group" id="profile-group">
+    <div class="group hidden" id="profile-group">
         <div class="row">
             <span><b>Profile</b> <button type="button" class="help" data-help="help-profile" aria-label="Help">ⓘ</button></span>
             <a id="profile-name">…</a>
@@ -104,6 +104,7 @@
     <div class="note about"><a href="/about">JamCapture {{version}}</a></div>
     <audio id="player" preload="none"></audio>
 </div>
+<script src="/static/names.js"></script>
 <script src="/static/progress.js"></script>
 <script src="/static/icons.js"></script>
 <script src="/static/stretch.js"></script>

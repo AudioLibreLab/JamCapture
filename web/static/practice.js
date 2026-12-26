@@ -271,7 +271,7 @@
         $('speed').value = set.speed;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
-        $('track-name').textContent = current.name.replace(/\.[^.]+$/, '');
+        $('track-name').textContent = window.JCNames.song(current.name.replace(/\.[^.]+$/, ''));
         $('practice').classList.remove('hidden');
         const other = player.url !== current.stream_url;
         player.load(current.stream_url, settings());

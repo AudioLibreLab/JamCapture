@@ -183,6 +183,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else {
         recordings = [song('Blues', 20), song('Old', 1)];
     }
+    if (scenario === 'plain-names') recordings = [song('Blues_20261209_101500', 15)];
     if (scenario === 'select-download') recordings[1] = song('R&B #1', 1, { mixed: '' });
     if (scenario.startsWith('search-')) {
         backing = [];
@@ -198,10 +199,34 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         recordings = [song('Raw', 20, { mixed: '' })];
     }
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
+    vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
 
-    if (scenario === 'list-newest-first') {
+    if (scenario === 'plain-names') {
+        // The date is under the name, not in it; the files keep it.
+        if (!list().includes('>Blues<') || list().includes('>Blues_20261209_101500<')) fail('date in the name: ' + list());
+        clickOn('rename', 'Blues_20261209_101500');
+        const input = document.getElementById('rename-input');
+        if (!list().includes('value="Blues"')) fail('date in the field: ' + list());
+        input.value = 'Slow';
+        clickOn('rename-save', '1');
+        await flush();
+        if (posts.join() !== 'rename Blues_20261209_101500 -> Slow_20261209_101500') fail('posted ' + posts);
+        clickOn('rename', 'Slow_20261209_101500');
+        input.value = ' ';
+        clickOn('rename-save', '1');
+        await flush();
+        if (!posts.pop().endsWith('-> ')) fail('an empty name must stay empty, for the server to refuse it');
+    } else if (scenario === 'mixer-percent') {
+        clickOn('remix', 'Blues.mkv');
+        await flush();
+        if (!/>100 %</.test(list()) || !/>150 %</.test(list()) || />1\.\d</.test(list())) fail('volumes: ' + list());
+        if (!/>backing track</.test(list()) || !list().includes('data-vol="backingtrack"')) fail('track name: ' + list());
+        const value = { textContent: '' };
+        document.on_input({ target: { id: '', dataset: { vol: 'guitar' }, value: '1.3', nextElementSibling: value } });
+        if (value.textContent !== '130 %') fail('moved: ' + value.textContent);
+    } else if (scenario === 'list-newest-first') {
         const html = list();
         const iNew = html.indexOf('>New<'), iTake = html.indexOf('take 1'), iOld = html.indexOf('>Old<');
         if (iNew < 0 || iOld < 0) fail('songs missing from the list: ' + html);
