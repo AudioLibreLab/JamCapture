@@ -94,6 +94,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   Per row: ▶ play, then four icons, also on *Latest takes*: download, remix, backing track
   (the record) and delete. Search and sort (newest, oldest, name, backing tracks first) show
   up past 10 rows.
+- **Several at once**: the *Select several* button, above the list, shows checkboxes. Tick songs (with their takes),
+  single takes or backing tracks, or *all* that the search shows; the bar at the bottom then
+  downloads them as one zip, or moves them to the trash after one question.
 - While a song plays, the line under it shows the time; drag it to move in the song,
   or press ⏮ to play from the start.
 - **Rename**: click a song's name ✎, here or in *Latest takes*, then Enter. The mix, the
@@ -128,7 +131,7 @@ Profiles and channels are described in [configuration.md](configuration.md).
 ### Deleted recordings: the trash
 
 **delete** moves a song (its mix, its multitrack MKV and its takes), a single take or a
-backing track to a `.trash` folder next to it, with no question asked:
+backing track to a `.trash` folder next to it, with no question asked (one, for several at once):
 `~/Audio/JamCapture/Recordings/.trash/` for recordings, `.trash/` inside the backing tracks
 folder for backing tracks. Files stay there 30 days after they were deleted, then go at the
 next delete. A file deleted twice under the same name keeps both versions (`Blues.flac`,

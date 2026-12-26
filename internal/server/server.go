@@ -309,6 +309,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/files", s.handleFiles)
 	mux.HandleFunc("/api/recordings", s.handleRecordings)
 	mux.HandleFunc("/api/recordings/delete", s.handleDeleteRecording)
+	mux.HandleFunc("/api/recordings/download", s.handleDownloadSeveral)
 	mux.HandleFunc("/api/recordings/rename", s.handleRenameRecording)
 	mux.HandleFunc("/api/song-name", s.handleSongName)
 	mux.HandleFunc("/api/backingtracks/trash", s.handleTrashBackingtrack)

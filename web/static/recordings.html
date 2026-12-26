@@ -16,7 +16,7 @@
         </span>
     </nav>
 
-    <div class="label">Recordings</div>
+    <div class="label split"><span>Recordings</span> <button type="button" data-select="1" id="select" class="hidden" title="Tick several songs, to download or delete them together"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5.5-6.5"/></svg>Select several</button></div>
     <div class="search hidden" id="search-row">
         <input id="search" type="search" placeholder="Search" aria-label="Search recordings">
         <select id="sort" aria-label="Sort">
@@ -35,6 +35,7 @@
             <input type="file" id="local-file" accept="audio/*" aria-label="Play a file from this device">
         </div>
     </div>
+    <div class="select-bar hidden" id="select-bar" role="toolbar" aria-label="Selected recordings"></div>
     <div class="note about"><a href="/about">JamCapture {{version}}</a></div>
 </div>
 <audio id="player" preload="none"></audio>
