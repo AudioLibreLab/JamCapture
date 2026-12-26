@@ -46,7 +46,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    until the recording runs, then restarts from the top after 2 seconds.
    The **Loop** switch repeats the passage chosen on the Practice page, or the whole track, until
    STOP; off, the track plays once.
-   **adjust ›** opens the Practice page, to loop a passage of the track and play it slower in the
+   The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage, or drag across the picture of the track; ‹ › move a marker by
    10 ms (100 with Shift, 1 with Alt). **Transpose** changes the key by up to 12 semitones,
@@ -112,7 +112,7 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   which REC plays; turning it off moves that copy to the trash, the recording stays. If it was
   the current one, the most recent other backing track takes over. A renamed or remixed song
   keeps its backing track up to date; a deleted one leaves it.
-- **Current backing track**: *change ›* on the Record page picks another one, with a search
+- **Current backing track**: the list icon on the Record page picks another one, with a search
   past 5 tracks. It is kept until you choose or turn on another one.
 - **Add from a link**: at the top of that same list, paste the address of an MP3, FLAC or WAV
   file. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed on the computer (not part of

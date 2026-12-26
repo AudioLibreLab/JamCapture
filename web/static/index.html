@@ -39,10 +39,10 @@
             <span><b>Backing track</b> <button type="button" class="help" data-help="help-backing" aria-label="Help">ⓘ</button></span>
             <button type="button" class="switch" id="backing-switch" role="switch" aria-label="Backing track"></button>
         </div>
-        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Loop repeats it until STOP. With adjust, choose the passage to loop, play it slower or in another key: REC then plays it that way. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
+        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Loop repeats it until STOP. The list icon chooses another track. The sliders icon sets the passage to loop, the speed and the key: REC then plays it that way. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
         <div class="row sub" id="backing-chooser">
             <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">No track selected</span></span>
-            <a id="backing-change">change ›</a>
+            <button type="button" class="icon" id="backing-change" title="Choose another track" aria-label="Choose another track"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 11h9M4 16h6M17.5 17.5V10l3 1.5"/><circle cx="15.5" cy="17.5" r="2"/></svg></button>
         </div>
         <div class="row sub hidden" id="backing-loop-row">
             <span>Loop</span>
@@ -50,7 +50,7 @@
         </div>
         <div class="row sub hidden" id="backing-options">
             <span id="backing-played">Whole track · 100 %</span>
-            <a href="/practice" id="backing-adjust" title="Choose the passage to loop, play it slower or in another key">adjust ›</a>
+            <a href="/practice" class="icon" id="backing-adjust" title="Set the loop, speed and key" aria-label="Set the loop, speed and key"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="17" r="2"/></svg></a>
         </div>
         <div class="row sub hidden" id="backing-link">
             <input type="url" id="link-url" class="field" placeholder="Add from a link" aria-label="Link of a track to add" autocomplete="off" maxlength="2048">
