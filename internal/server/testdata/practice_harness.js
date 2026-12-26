@@ -64,6 +64,7 @@ if (scenario === 'no-track') track = null;
 const fakePlayer = context.JCPlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
 context.JCPlayer = fakePlayer;
+vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 
 const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });

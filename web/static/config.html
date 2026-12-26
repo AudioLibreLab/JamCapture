@@ -21,9 +21,13 @@
     <div class="label">Profiles</div>
     <div class="group">
         <div id="profiles"><div class="row sub">Loading…</div></div>
+        <details class="advanced">
+        <summary class="row sub">Advanced</summary>
+        <div class="row sub"><span id="format" class="path"></span></div>
         <div class="row sub"><span>Profiles are edited in <code>~/.config/jamcapture.yaml</code></span>
             <a href="https://github.com/AudioLibreLab/JamCapture/blob/main/docs/configuration.md#profiles"
                target="_blank" rel="noopener">How to edit profiles ›</a></div>
+        </details>
     </div>
 
     <div class="label">Backing sources</div>
@@ -52,6 +56,7 @@
     </div>
     <div class="note about"><a href="/about">JamCapture {{version}}</a></div>
 </div>
+<script src="/static/names.js"></script>
 <script src="/static/settings.js"></script>
 </body>
 </html>

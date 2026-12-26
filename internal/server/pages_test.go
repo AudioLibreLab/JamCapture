@@ -53,7 +53,9 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
-		"list-newest-first",    // songs newest first, takes under their song
+		"list-newest-first", // songs newest first, takes under their song
+		"plain-names",       // without the date of the file name, kept by a rename
+		"mixer-percent",
 		"delete-to-trash",      // no dialog, row gone, the note says where
 		"search-hidden-for-10", // search only past 10 songs
 		"search-shown-for-11",
@@ -116,6 +118,46 @@ func TestIconsScriptServed(t *testing.T) {
 		if !strings.Contains(string(data), `src="/static/icons.js"`) {
 			t.Errorf("%s does not load icons.js", page)
 		}
+	}
+}
+
+// Every script and style a page asks for is served.
+func TestPageAssetsServed(t *testing.T) {
+	s := newTestServer(t)
+	asset := regexp.MustCompile(`(?:src|href)="(/static/[^"]+)"`)
+	for _, page := range []string{"index.html", "recordings.html", "practice.html", "config.html", "about.html"} {
+		data, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range asset.FindAllStringSubmatch(string(data), -1) {
+			w := httptest.NewRecorder()
+			s.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, m[1], nil))
+			if w.Code != http.StatusOK {
+				t.Errorf("%s: GET %s = %d", page, m[1], w.Code)
+			}
+		}
+	}
+}
+
+// The names shown on the pages (web/static/names.js).
+func TestNames(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, page := range []string{"index.html", "recordings.html", "practice.html", "config.html"} {
+		data, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `src="/static/names.js"`) {
+			t.Errorf("%s does not load names.js", page)
+		}
+	}
+	out, err := exec.Command(node, "testdata/names_harness.js", "../../web/static/names.js").CombinedOutput()
+	if got := strings.TrimSpace(string(out)); err != nil || got != "ok" {
+		t.Errorf("%v: %s", err, got)
 	}
 }
 
@@ -281,6 +323,10 @@ func TestRecordPageBehaviour(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
+		"nothing-to-play", // says what to do
+		"one-profile",     // nothing to choose: no card
+		"profile-card-from-two",
+		"plain-names",          // without the date of the file name, kept by a rename
 		"backing-restarts",     // a track that ended in READY plays again on RECORDING
 		"latest-actions",       // the icons of the Recordings page
 		"latest-backing-on",    // copied, current, switch on, REC plays it
@@ -381,7 +427,8 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		"escapes-names",           // quotes and < in names
 		"sources-error",           // a failed list shows the error, not "No backing source"
 		"toggle-sends-box-state",  // a quick untick + re-tick saves what the box shows
-		"source-labels",           // unverified / custom labels, running mark
+		"source-labels",           // custom label, running mark
+		"plain-inputs",            // Microphone, not the model of the sound card
 	} {
 		out, err := exec.Command(node, "testdata/settings_harness.js", "../../web/static/settings.js", scenario).CombinedOutput()
 		if err != nil {

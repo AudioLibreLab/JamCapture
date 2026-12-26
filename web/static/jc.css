@@ -282,6 +282,8 @@ button.icon { cursor: pointer; }
 .mixer:last-child { border-bottom: none; }
 .mixer b { min-width: 0; overflow-wrap: anywhere; } /* a long name must not push the links out */
 .mixer .acts { flex: none; }
+.mixer .row.sub > span:first-child { flex: none; width: 30%; overflow-wrap: anywhere; } /* the sliders in line */
+.mixer .row.sub .v { width: 4em; flex: none; text-align: right; }
 .progress button { color: var(--blue); background: none; border: none; padding: 4px; margin: -4px; font: inherit;
                    font-size: 16px; line-height: 1; cursor: pointer; }
 .progress input { flex: 1; min-width: 0; margin: 0; accent-color: var(--blue); }
@@ -295,6 +297,9 @@ button.icon { cursor: pointer; }
 .row.detail-row { display: block; color: var(--muted); font-size: 13px; }
 .row button.primary:disabled { opacity: .4; cursor: default; }
 .chans { margin-bottom: 6px; }
+.advanced summary { display: block; cursor: pointer; }
+.advanced summary::before { content: "› "; }
+.advanced[open] summary::before { content: "⌄ "; }
 .chan summary { display: flex; gap: 12px; cursor: pointer; padding: 3px 0; }
 .chan .chan-name { color: var(--text); font-weight: 600; min-width: 7em; }
 .chan .chan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

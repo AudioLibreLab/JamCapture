@@ -20,6 +20,7 @@
     let channelNames = [];
     let suggestedSong = '';
     let songEdited = false;     // the musician typed a name: keep it
+    let profileCount = 0;       // one: nothing to choose, no card
     let busy = false;           // a REC/STOP request is in flight
     let recordingSince = null;  // when this page saw RECORDING start
     let sourceNames = {};       // backing app id -> display name
@@ -130,6 +131,8 @@
     function withoutExt(file) {
         return file.replace(/\.[^.]+$/, '');
     }
+
+    const names = window.JCNames;
 
     // The server dates every take (Jam -> Jam_20261209_195837) to keep
     // files apart; the song field shows it without the date.
@@ -249,7 +252,7 @@
 
         // Nothing to change mid-take: profile, backing choice and latest takes go away,
         // the backing apps playing take their place.
-        $('profile-group').classList.toggle('hidden', active);
+        $('profile-group').classList.toggle('hidden', active || profileCount < 2);
         $('backing-group').classList.toggle('hidden', active);
         $('latest-group').classList.toggle('hidden', active);
         $('apps-group').classList.toggle('hidden', status !== 'RECORDING');
@@ -292,8 +295,9 @@
         const key = channelNames.join('\n');
         if (lights.dataset.key !== key) {
             lights.dataset.key = key;
-            lights.innerHTML = channelNames.map(name =>
-                `<span class="light" data-name="${escapeHtml(name)}">${escapeHtml(name)}</span>`).join('') +
+            const labels = names.inputs(channelNames);
+            lights.innerHTML = channelNames.map((name, i) =>
+                `<span class="light" data-name="${escapeHtml(name)}" title="${escapeHtml(name)}">${escapeHtml(labels[i])}</span>`).join('') +
                 (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">ⓘ</button>' : '');
         }
         lights.querySelectorAll('.light').forEach(el => {
@@ -576,7 +580,8 @@
             openBackingList(false);
         }
         const play = $('backing-play');
-        $('backing-name').textContent = selectedTrack ? withoutExt(selectedTrack.name) : 'No track selected';
+        $('backing-name').textContent = selectedTrack ? names.song(withoutExt(selectedTrack.name)) : 'Choose a track, or play music in another app';
+        renderBackingNow();
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
         if (selectedTrack) {
@@ -634,10 +639,11 @@
         $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < BACKING_SEARCH_FROM);
         renderLink();
         const found = foundTracks();
+        const labels = names.distinct(found.map(bt => bt.name), file => names.song(withoutExt(file)));
         $('backing-list').innerHTML = !backingTracks.length
             ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link</div>'
             : !found.length ? '<div class="row sub">No match</div>'
-                : found.map(bt => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}">${escapeHtml(bt.name)}</a>` +
+                : found.map((bt, i) => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}" title="${escapeHtml(bt.name)}">${escapeHtml(labels[i])}</a>` +
                     `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
     }
 
@@ -767,7 +773,7 @@
     }
 
     function currentText() {
-        return selectedTrack ? 'REC will play ' + withoutExt(selectedTrack.name) : 'No track selected';
+        return selectedTrack ? 'REC will play ' + names.song(withoutExt(selectedTrack.name)) : 'No track selected';
     }
 
     // Copies the mix to the backing tracks; REC plays it from now on.
@@ -786,7 +792,7 @@
         stopIfPlaying([track && track.stream_url]);
         await postJSON('/api/backingtracks/trash', { name: file });
         await loadBackingTracks();
-        showNote(wasCurrent ? currentText() : withoutExt(file) + ' removed from the backing tracks');
+        showNote(wasCurrent ? currentText() : names.song(withoutExt(file)) + ' removed from the backing tracks');
     }
 
     async function deleteTake(name) {
@@ -794,10 +800,20 @@
         stopIfPlaying(gone.map(r => '/api/recording/' + encodeURIComponent(r.mixed || r.mkv)));
         await postJSON('/api/recordings/delete', { name });
         await loadLatest();
-        showNote(`Moved ${name} to the trash`);
+        showNote(`Moved ${names.song(name)} to the trash`);
     }
 
     // ===== backing apps playing (at rest and READY) =====
+
+    let appsPlaying = null; // their names; null: not known
+
+    // Nothing playing is only worth a line when the music must come from
+    // another app: the backing track section says the rest.
+    function renderBackingNow() {
+        $('backing-now').textContent = !appsPlaying ? ''
+            : appsPlaying.length ? `Backing: ${appsPlaying.join(', ')} playing`
+                : isOn($('backing-switch')) ? '' : 'Play music in another app: it is recorded too';
+    }
 
     async function pollBackingApps() {
         if (document.hidden) {
@@ -810,12 +826,11 @@
             sources.forEach(s => { sourceNames[s.id] = s.name; });
             const playing = sources.filter(s => s.playing && s.enabled).map(s => s.name);
             backingPlaying = playing.length > 0;
-            $('backing-now').textContent = playing.length
-                ? `Backing: ${playing.join(', ')} playing`
-                : 'No backing app playing';
+            appsPlaying = playing;
         } catch (e) {
-            $('backing-now').textContent = '';
+            appsPlaying = null;
         }
+        renderBackingNow();
         try {
             const data = await getJSON('/sources');
             sourceStatus = {};
@@ -883,8 +898,8 @@
             const data = await getJSON('/api/recordings');
             recordings = [];
             (data.recordings || []).forEach(r => recordings.push(r, ...(r.takes || [])));
-            const names = (data.recordings || []).map(r => songLabel(r.name.replace(/_take\d+$/, '')));
-            $('song-names').innerHTML = Array.from(new Set(names)).filter(Boolean)
+            const songs = (data.recordings || []).map(r => songLabel(r.name.replace(/_take\d+$/, '')));
+            $('song-names').innerHTML = Array.from(new Set(songs)).filter(Boolean)
                 .map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
         } catch (e) {
             // only a help for typing: keep the previous ones
@@ -929,7 +944,7 @@
                 ? `<span class="acts">${window.JCIcons.actions(recording, { backing, remixLink: true })}</span>` : '';
             return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(file)}" ` +
                 `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ` +
-                `<a class="name" data-rename="${escapeHtml(name)}" title="Rename the song and its takes">${escapeHtml(name)}</a></span>` +
+                `<a class="name" data-rename="${escapeHtml(name)}" title="Rename the song and its takes">${escapeHtml(names.song(name))}</a></span>` +
                 `<span class="v" data-duration="${escapeHtml(url)}"></span>${icons}</div>`;
         }).join('');
         // Keep the probes referenced until they answer, or the browser may drop them.
@@ -950,7 +965,9 @@
 
     // The field holds the song's name: its takes are renamed with it.
     function openRename(name) {
-        renaming = { name, song: songOf(name), value: songOf(name) };
+        const song = songOf(name);
+        const stamp = names.stamp(song); // not shown, kept
+        renaming = { name, song, stamp, value: song.slice(0, song.length - stamp.length) };
         renderLatest();
         const input = $('rename-input');
         input.focus();
@@ -966,8 +983,9 @@
         if (renaming.saving) {
             return; // Enter pressed twice
         }
-        const { song } = renaming;
-        const newName = $('rename-input').value.trim();
+        const { song, stamp } = renaming;
+        const typed = $('rename-input').value.trim();
+        const newName = typed && typed + stamp; // empty: the server says so
         if (newName === song) {
             closeRename();
             return;
@@ -1010,7 +1028,9 @@
 
     async function loadProfile() {
         try {
-            const data = await getJSON('/config/active');
+            const [data, all] = await Promise.all([getJSON('/config/active'), getJSON('/config/profiles')]);
+            profileCount = (all.profiles || []).length;
+            render();
             $('profile-name').textContent = (data.active_profile || 'default') + ' ›';
         } catch (e) {
             $('profile-name').textContent = '?';
