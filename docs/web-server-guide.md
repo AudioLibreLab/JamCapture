@@ -94,7 +94,7 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   Per row: ▶ play, then four icons, also on *Latest takes*: download, remix, backing track
   (the record) and delete. Search and sort (newest, oldest, name, backing tracks first) show
   up past 10 rows.
-- **Several at once**: *select*, above the list, shows checkboxes. Tick songs (with their takes),
+- **Several at once**: the *Select several* button, above the list, shows checkboxes. Tick songs (with their takes),
   single takes or backing tracks, or *all* that the search shows; the bar at the bottom then
   downloads them as one zip, or moves them to the trash after one question.
 - While a song plays, the line under it shows the time; drag it to move in the song,

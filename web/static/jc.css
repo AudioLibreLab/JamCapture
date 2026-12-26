@@ -195,8 +195,10 @@ a { color: var(--blue); }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
 
 /* Lists (Recordings page) */
-.label.split { display: flex; justify-content: space-between; }
-.label.split button { font: inherit; color: var(--blue); background: none; border: none; cursor: pointer; padding: 8px 2px; margin: -8px 0; font-size: 14px; }
+.label.split { display: flex; justify-content: space-between; align-items: center; }
+.label.split button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; color: var(--blue); background: var(--card);
+                      border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.label.split svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
 .pick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
 .tick { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--blue); }
 .select-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
