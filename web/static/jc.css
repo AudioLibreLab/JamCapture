@@ -310,11 +310,15 @@ button.icon { cursor: pointer; }
              border-radius: 8px; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
 .row .here.a { border-color: var(--green); }
 .row .here.b { border-color: var(--orange); }
-.row .step { font: inherit; color: var(--blue); background: none; border: 1px solid var(--line); border-radius: 8px;
+.row .step, .zoom .step { font: inherit; color: var(--blue); background: none; border: 1px solid var(--line); border-radius: 8px;
              min-width: 40px; min-height: 40px; padding: 0 8px; cursor: pointer; }
-.row.marker .acts, .row .acts.zoom { gap: 8px; }
+.row.marker .acts { gap: 8px; }
+.zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
+.row.clear { justify-content: flex-end; }
+.row:has(+ .row.clear > .hidden) { border-bottom: none; }
+.row.clear:has(.hidden) { display: none; }
 .row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }
 .row.marker .value { font: inherit; color: var(--blue); background: none; border: none; width: 48px; min-height: 40px; padding: 0;
                      cursor: pointer; font-variant-numeric: tabular-nums; }
-.row .step:disabled, .row .value:disabled, .row .speed :disabled { opacity: .4; cursor: default; }
+.row .step:disabled, .zoom .step:disabled, .row .value:disabled, .row .speed :disabled { opacity: .4; cursor: default; }
 .row button.primary:disabled { opacity: .4; cursor: default; }
