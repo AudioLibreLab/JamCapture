@@ -69,6 +69,9 @@ function fetch(url, options) {
         body = { success: true, recordings };
     } else if (url === '/api/recordings/delete' && method === 'POST') {
         const name = JSON.parse(options.body).name;
+        if (refused[name]) {
+            return Promise.resolve({ ok: false, json: () => Promise.resolve({ success: false, error: refused[name] }) });
+        }
         posts.push(name);
         recordings = recordings.filter(r => r.name !== name);
         body = { success: true, files: [`/music/out/.trash/${name}.flac`] };
@@ -135,6 +138,7 @@ const stored = {};
 let backingFails = false;
 const slowAnalyze = {}; // file -> promise that holds the answer
 let slowRender = null;
+const refused = {}; // recording -> why it cannot be deleted
 const savedMix = {}; // file -> the volumes of its last mix
 const context = {
     FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
@@ -159,11 +163,16 @@ function mixerUnder() {
     return deletes.length ? deletes.pop()[1] : 'nothing';
 }
 const note = () => document.getElementById('note').textContent;
+// The selection: what is ticked, the text of the bar, and its links.
+const tick = (key, checked) => { document.on_change({ target: { checked, dataset: { tick: key }, closest: () => null } }); };
+const ticked = () => [...list().matchAll(/data-tick="([^"]*)" checked/g)].map(m => m[1]).join();
+const bar = () => document.getElementById('select-bar').innerHTML;
+const barText = () => bar().replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 // The row of a song or an added file, by the name shown.
 const rowOf = name => list().split('<div class="row').find(row => row.includes('>' + name + '<')) || '';
 
 (async () => {
-    if (scenario === 'list-newest-first' || scenario === 'rename-songs-only' || scenario === 'remix-of-a-take') {
+    if (scenario === 'list-newest-first' || scenario.startsWith('select-') || scenario === 'rename-songs-only' || scenario === 'remix-of-a-take') {
         recordings = [song('New', 30, { takes: [song('New-take01', 29), song('New-take02', 30)] }), song('Old', 1)];
     } else if (scenario === 'remix-needs-mkv') {
         recordings = [song('Blues', 20), song('Old', 1, { mkv: '' })];
@@ -174,6 +183,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else {
         recordings = [song('Blues', 20), song('Old', 1)];
     }
+    if (scenario === 'select-download') recordings[1] = song('R&B #1', 1, { mixed: '' });
     if (scenario.startsWith('search-')) {
         backing = [];
     } else if (scenario === 'added-files-listed' || scenario.startsWith('backing-off') || scenario === 'delete-keeps-backing') {
@@ -449,6 +459,67 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         clickOn('delete', 'Blues');
         await flush();
         if (!player.paused || player.src) fail('player still on a deleted file: ' + player.src);
+    } else if (scenario === 'select-ticks') {
+        if (list().includes('data-tick')) fail('checkboxes before "select"');
+        clickOn('select', '1');
+        if (!list().includes('data-tick="r:Old"') || list().includes('data-delete')) fail('no checkbox, or the icons still there');
+        if (!barText().startsWith('0 selected')) fail('bar: ' + barText());
+        tick('r:New', true);
+        if (ticked() !== 'r:New,r:New-take01,r:New-take02') fail('a song without its takes: ' + ticked());
+        tick('r:New-take01', false); // to keep it: the song must not go
+        if (ticked() !== 'r:New-take02') fail('a take kept: ' + ticked());
+        clickOn('select-all', '1');
+        if (!barText().startsWith('6 selected')) fail('all: ' + barText()); // 2 songs, 2 takes, 2 added files
+        clickOn('select-all', '1');
+        if (ticked()) fail('none: ' + ticked());
+        tick('b:B.mp3', true);
+        clickOn('select-cancel', '1');
+        if (list().includes('data-tick') || !document.getElementById('select-bar').classList.contains('hidden')) fail('not closed');
+        clickOn('select', '1');
+        if (ticked()) fail('still ticked the next time: ' + ticked());
+        if (posts.length) fail('posted ' + posts);
+    } else if (scenario === 'select-delete') {
+        clickOn('play', 'Old.flac');
+        clickOn('select', '1');
+        ['r:New', 'r:Old', 'b:B.mp3'].forEach(key => tick(key, true));
+        clickOn('select-delete', '1');
+        await flush();
+        if (posts.length) fail('deleted without asking: ' + posts);
+        if (!barText().includes('Move 5 to the trash?')) fail('asks: ' + barText());
+        clickOn('select-keep', '1');
+        if (!barText().startsWith('5 selected')) fail('after keep: ' + barText());
+        clickOn('select-delete', '1');
+        refused.New = 'being recorded';
+        clickOn('select-confirm', '1');
+        clickOn('select-confirm', '1'); // twice: once
+        for (let i = 0; i < 5; i++) await flush();
+        if (posts.join() !== 'Old,trash B.mp3') fail('posted ' + posts); // the takes go with their song
+        if (!player.paused || player.src) fail('plays a deleted file');
+        if (!/Moved 2 to the trash/.test(note()) || !/New: being recorded/.test(note())) fail('note: ' + note());
+        if (ticked() !== 'r:New,r:New-take01,r:New-take02') fail('the one refused is not ticked any more: ' + ticked());
+        delete refused.New;
+        clickOn('select-delete', '1');
+        clickOn('select-confirm', '1');
+        for (let i = 0; i < 5; i++) await flush();
+        if (posts.join() !== 'Old,trash B.mp3,New') fail('then posted ' + posts);
+        if (list().includes('data-tick')) fail('still selecting when all is done');
+    } else if (scenario === 'select-download') {
+        clickOn('select', '1');
+        if (bar().includes('href=')) fail('downloads nothing');
+        tick('r:New-take02', true);
+        tick('r:R&B #1', true); // never mixed: its MKV
+        tick('b:B.mp3', true);
+        const href = (bar().match(/href="([^"]*)"/) || [])[1];
+        if (href !== '/api/recordings/download?file=New-take02.flac&amp;file=R%26B+%231.mkv&amp;backing=B.mp3') fail(href);
+    } else if (scenario === 'select-and-search') {
+        clickOn('select', '1');
+        tick('r:Old', true);
+        document.getElementById('search').value = 'new';
+        document.getElementById('search').fire('input');
+        clickOn('select-all', '1');
+        if (!barText().startsWith('4 selected')) fail('ticks: ' + barText());
+        clickOn('select-delete', '1');
+        if (!barText().includes('Move 4 to the trash? 1 is hidden by the search')) fail('hidden one not told: ' + barText());
     } else {
         fail('unknown scenario ' + scenario);
     }

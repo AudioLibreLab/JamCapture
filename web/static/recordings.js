@@ -1,7 +1,8 @@
 // JamCapture Recordings page: every song, newest first, with the takes
 // split from it, and the files put by hand in the backing tracks folder. Play,
 // rename, and the icon buttons (icons.js): download, remix, backing track
-// on/off, delete (to the trash folder, no undo).
+// on/off, delete (to the trash folder, no undo). "select" ticks several of
+// them, to delete or download together.
 (function () {
     'use strict';
 
@@ -23,6 +24,7 @@
     let playing = null; // file played by the page player
     let renaming = null; // { name, value } while a song is being renamed
     let noteTimer = null;
+    let selection = null; // { keys, asking, busy } while selecting: 'r:<recording>', 'b:<backing track file>'
 
     function escapeHtml(text) {
         const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -136,6 +138,12 @@
 
     const CURRENT = ' <span class="current">current</span>';
 
+    // The checkbox of a row, while selecting.
+    function tickHtml(key, name) {
+        return `<input type="checkbox" class="tick" data-tick="${escapeHtml(key)}"${selection.keys.has(key) ? ' checked' : ''}` +
+            `${selection.busy ? ' disabled' : ''} aria-label="Select ${escapeHtml(name)}"> `;
+    }
+
     // One row: play what can be played (the mix, else the MKV), then the icons.
     function rowHtml(r, label, sub) {
         const file = r.mixed || r.mkv;
@@ -150,6 +158,10 @@
         // A take keeps its number and follows its song.
         const name = sub ? `<span>${escapeHtml(label)}</span>`
             : `<a class="name" data-rename="${escapeHtml(r.name)}" title="Rename the song and its takes">${escapeHtml(label)}</a>`;
+        if (selection) {
+            return `<div class="row${sub ? ' sub' : ''}"><label class="pick">${tickHtml('r:' + r.name, r.name)}<span>${escapeHtml(label)}` +
+                (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + `</span></label>${play}</div>`;
+        }
         const selected = currentBacking();
         const current = selected && selected.name === r.mixed ? CURRENT : '';
         const mixing = !!remix && !!r.mkv && remix.file === r.mkv;
@@ -162,6 +174,11 @@
     // The row of a file put by hand in the backing tracks folder.
     function addedRowHtml(r) {
         const bt = r.added;
+        if (selection) {
+            return `<div class="row"><label class="pick">${tickHtml('b:' + bt.name, r.name)}<span>${escapeHtml(r.name)} ` +
+                `<span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span></label>` +
+                `<button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button></div>`;
+        }
         return `<div class="row"><span><button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" ` +
             `data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> <span>${escapeHtml(r.name)}</span>` +
             `${bt.is_selected ? CURRENT : ''} <span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span>` +
@@ -171,15 +188,25 @@
     function render() {
         const all = entries();
         $('search-row').classList.toggle('hidden', all.length < SEARCH_FROM);
+        $('select').classList.toggle('hidden', !all.length || !!selection);
         const field = document.activeElement && document.activeElement.id === 'rename-input'
             ? document.activeElement : null;
         const slider = remix && document.activeElement && document.activeElement.dataset
             ? Object.assign({}, document.activeElement.dataset) : {};
+        const box = selection && document.activeElement && document.activeElement.dataset
+            ? document.activeElement.dataset.tick : undefined;
         const list = sorted(all);
         $('list').innerHTML = list.length
             ? list.map(r => '<div class="group">' + (r.added ? addedRowHtml(r) : rowHtml(r, r.name, false)) +
                 (r.takes || []).map(t => rowHtml(t, takeLabel(t.name), true)).join('') + '</div>').join('')
             : '<div class="group"><div class="row sub">No recording yet</div></div>';
+        renderSelection();
+        if (box !== undefined) { // ticked with the keyboard: go on from there
+            const same = [...document.querySelectorAll('[data-tick]')].find(el => el.dataset.tick === box);
+            if (same) {
+                same.focus();
+            }
+        }
         const input = field && renaming && $('rename-input');
         if (input) { // typing a name: go on where it was
             input.focus();
@@ -328,6 +355,10 @@
     }
 
     function onKey(event) {
+        if (selection && !selection.busy && event.key === 'Escape') {
+            closeSelection();
+            return;
+        }
         if (!renaming || !event.target || event.target.id !== 'rename-input') {
             return;
         }
@@ -337,6 +368,132 @@
         } else if (event.key === 'Escape') {
             event.preventDefault();
             closeRename();
+        }
+    }
+
+    // ===== several at once =====
+
+    // The keys of an entry of the list: a song and its takes, or an added file.
+    const keysOf = r => (r.added ? ['b:' + r.added.name] : songAndTakes(r).map(x => 'r:' + x.name));
+    const shownKeys = () => sorted(entries()).flatMap(keysOf);
+
+    function openSelection() {
+        selection = { keys: new Set(), asking: false, busy: false };
+        renaming = null; // the icons and the mixer make room for the checkboxes
+        remix = null;
+        remixAsked = null;
+        render();
+    }
+
+    function closeSelection() {
+        selection = null;
+        render();
+    }
+
+    // A song goes with its takes, so a take left out leaves its song out too.
+    function tick(key, on) {
+        const song = recordings.find(r => keysOf(r).includes(key));
+        const keys = song && key === 'r:' + song.name ? keysOf(song) : [key];
+        keys.forEach(k => (on ? selection.keys.add(k) : selection.keys.delete(k)));
+        if (!on && song) {
+            selection.keys.delete('r:' + song.name);
+        }
+        selection.asking = false;
+        render();
+    }
+
+    function tickAll() {
+        const shown = shownKeys();
+        const all = shown.every(k => selection.keys.has(k));
+        shown.forEach(k => (all ? selection.keys.delete(k) : selection.keys.add(k)));
+        selection.asking = false;
+        render();
+    }
+
+    // One archive, with the file that the download icon of each one gives.
+    function downloadUrl() {
+        const query = new URLSearchParams();
+        recordings.flatMap(songAndTakes).filter(x => selection.keys.has('r:' + x.name) && (x.mixed || x.mkv))
+            .forEach(x => query.append('file', x.mixed || x.mkv));
+        backingTracks.filter(bt => selection.keys.has('b:' + bt.name)).forEach(bt => query.append('backing', bt.name));
+        return '/api/recordings/download?' + query;
+    }
+
+    function renderSelection() {
+        const bar = $('select-bar');
+        bar.classList.toggle('hidden', !selection);
+        if (!selection) {
+            bar.innerHTML = '';
+            return;
+        }
+        const n = selection.keys.size;
+        const shown = shownKeys();
+        if (selection.busy) {
+            bar.innerHTML = '<span>Moving to the trash…</span>';
+        } else if (selection.asking) {
+            const hidden = [...selection.keys].filter(k => !shown.includes(k)).length;
+            bar.innerHTML = `<span>Move ${n} to the trash?` +
+                (hidden ? ` ${hidden} ${hidden > 1 ? 'are' : 'is'} hidden by the search` : '') + '</span>' +
+                '<span class="acts"><button type="button" class="danger" data-select-confirm="1">Move to trash</button>' +
+                '<button type="button" data-select-keep="1">Keep</button></span>';
+        } else {
+            const all = shown.length > 0 && shown.every(k => selection.keys.has(k));
+            bar.innerHTML = `<span role="status">${n} selected</span><span class="acts">` +
+                `<button type="button" data-select-all="1">${all ? 'none' : 'all'}</button>` +
+                (n ? `<a href="${escapeHtml(downloadUrl())}" download>Download</a>` +
+                    '<button type="button" class="danger" data-select-delete="1">Delete</button>' : '') +
+                '<button type="button" data-select-cancel="1">Cancel</button></span>';
+        }
+    }
+
+    // One after the other: one that is refused (being recorded...) stays
+    // ticked and is named, the others go.
+    async function removeSelected() {
+        if (!selection || selection.busy) {
+            return;
+        }
+        const mine = selection;
+        mine.busy = true;
+        render();
+        const jobs = [];
+        recordings.forEach(r => {
+            const whole = mine.keys.has('r:' + r.name);
+            (whole ? [r] : r.takes || []).filter(x => mine.keys.has('r:' + x.name)).forEach(x => jobs.push({
+                url: '/api/recordings/delete', name: x.name, keys: whole ? keysOf(r) : ['r:' + x.name], files: filesOf(x.name),
+            }));
+        });
+        backingTracks.filter(bt => mine.keys.has('b:' + bt.name)).forEach(bt => jobs.push({
+            url: '/api/backingtracks/trash', name: bt.name, keys: ['b:' + bt.name], files: ['bt:' + bt.name],
+        }));
+        let moved = 0;
+        const refused = [];
+        for (const job of jobs) {
+            if (job.files.includes(playingFile())) {
+                stopPlayer();
+            }
+            try {
+                const response = await fetch(job.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: job.name }),
+                });
+                const data = await response.json();
+                if (!data.success) {
+                    throw new Error(data.error || 'refused');
+                }
+                moved += job.keys.length;
+                job.keys.forEach(k => mine.keys.delete(k));
+            } catch (e) {
+                refused.push(`${job.name}: ${e.message}`);
+            }
+        }
+        mine.busy = false;
+        mine.asking = false;
+        if (!refused.length) {
+            selection = null;
+        }
+        if (await load() || refused.length) {
+            showNote([`Moved ${moved} to the trash`].concat(refused).join('. '));
         }
     }
 
@@ -575,6 +732,29 @@
             togglePlay(play.dataset.play, play.dataset.url);
             return;
         }
+        if (target.closest('[data-select]')) {
+            openSelection();
+            return;
+        }
+        if (selection && !selection.busy) {
+            if (target.closest('[data-select-all]')) {
+                tickAll();
+                return;
+            }
+            if (target.closest('[data-select-delete]') || target.closest('[data-select-keep]')) {
+                selection.asking = !!target.closest('[data-select-delete]');
+                render();
+                return;
+            }
+            if (target.closest('[data-select-confirm]')) {
+                removeSelected();
+                return;
+            }
+            if (target.closest('[data-select-cancel]')) {
+                closeSelection();
+                return;
+            }
+        }
         const remixOpen = target.closest('[data-remix]');
         if (remixOpen) {
             event.preventDefault();
@@ -639,6 +819,11 @@
     function init() {
         document.addEventListener('click', onClick);
         document.addEventListener('input', onInput);
+        document.addEventListener('change', e => {
+            if (selection && !selection.busy && e.target.dataset && e.target.dataset.tick !== undefined) {
+                tick(e.target.dataset.tick, e.target.checked);
+            }
+        });
         document.addEventListener('keydown', onKey);
         $('search').addEventListener('input', render);
         $('sort').addEventListener('change', render);

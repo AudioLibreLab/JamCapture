@@ -86,6 +86,10 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-after-remix",
 		"rename-keeps-focus", // when the list is drawn again
 		"rename-songs-only",  // takes follow their song
+		"select-ticks",       // a song with its takes, all, none
+		"select-delete",      // asks once; one refused does not stop the others
+		"select-download",    // one zip
+		"select-and-search",  // what is ticked but not shown is told
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {

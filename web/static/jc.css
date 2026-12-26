@@ -197,6 +197,16 @@ a { color: var(--blue); }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
 
 /* Lists (Recordings page) */
+.label.split { display: flex; justify-content: space-between; }
+.label.split button { font: inherit; color: var(--blue); background: none; border: none; cursor: pointer; padding: 8px 2px; margin: -8px 0; font-size: 14px; }
+.pick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+.tick { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--blue); }
+.select-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+              gap: 4px 14px; margin: 16px -20px 0; padding: 10px 20px; background: var(--card); border-top: 1px solid var(--line); font-size: 14px; }
+.select-bar .acts { display: flex; gap: 18px; align-items: center; margin-left: auto; }
+.select-bar button, .select-bar a { font: inherit; color: var(--blue); background: none; border: none; padding: 8px 0; cursor: pointer; text-decoration: none; }
+.select-bar .danger { color: var(--red); }
+.wrap:has(.select-bar:not(.hidden)) .note.flash { bottom: 80px; } /* above the bar */
 .row .acts { display: flex; gap: 14px; align-items: center; flex: 0 1 auto; min-width: 0; }
 .row .acts .field { min-width: 0; max-width: 100%; } /* a long app name must not widen the page on a phone */
 .row .del { color: var(--muted); }
