@@ -175,7 +175,7 @@ a { color: var(--blue); }
 .row .v { color: var(--muted); text-align: right; }
 .row a, .row .play { color: var(--blue); cursor: pointer; text-decoration: none; background: none; border: none;
                      font: inherit; padding: 0; }
-#backing-change, #backing-adjust { white-space: nowrap; } /* in a wide font too */
+#backing-change, #backing-adjust { color: var(--blue); margin: -8px -1px -8px 0; } /* centred under the switches */
 #backing-name { overflow-wrap: anywhere; } /* a long name must not widen the page on a phone */
 .row select { font: inherit; color: var(--muted); background: none; border: none; text-align: right; max-width: 60%; }
 .switch { width: 38px; height: 22px; border-radius: 11px; background: var(--faint); position: relative; cursor: pointer;
