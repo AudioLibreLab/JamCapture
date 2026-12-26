@@ -490,18 +490,13 @@
         return isOn($('backing-switch')) && !!selectedTrack;
     }
 
+    // What REC plays: "0:33 – 1:31 · 70 % · +2 semitones".
     function playedText(settings) {
-        const pitch = window.JCFormatPitch(settings);
-        return `Speed ${settings.speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
-    }
-
-    // What the loop repeats, also while it is off.
-    function loopText({ start, end }) {
-        if (!(end > start)) {
-            return 'Loop whole track';
-        }
+        const { enabled, start, end } = settings.loop;
         const format = formatTime(start) === formatTime(end) ? window.JCFormatMs : formatTime;
-        return `Loop ${format(start)} – ${format(end)}`;
+        const what = enabled && end > start ? `${format(start)} – ${format(end)}` : 'Whole track';
+        const pitch = window.JCFormatPitch(settings);
+        return `${what} · ${settings.speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
     }
 
     function togglePlay(url) {
@@ -585,10 +580,7 @@
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
         if (selectedTrack) {
-            const loop = selectedTrack.settings.loop;
-            setSwitch($('backing-loop'), loop.enabled);
-            $('backing-loop-row').classList.toggle('off', !loop.enabled);
-            $('backing-loop-text').textContent = loopText(loop);
+            setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             $('backing-played').textContent = playedText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
