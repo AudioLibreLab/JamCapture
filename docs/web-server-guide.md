@@ -44,6 +44,8 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    shows it ("Backing: Chrome playing").
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
+   The **Loop** switch repeats the passage chosen on the Practice page, or the whole track, until
+   STOP; off, the track plays once.
    **adjust ›** opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage, or drag across the picture of the track; ‹ › move a marker by

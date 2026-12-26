@@ -490,13 +490,13 @@
         return isOn($('backing-switch')) && !!selectedTrack;
     }
 
+    // What REC plays: "0:33 – 1:31 · 70 % · +2 semitones".
     function playedText(settings) {
-        const { loop, speed } = settings;
-        const passage = loop.enabled && loop.end > loop.start;
-        const what = passage ? `Loop ${window.JCFormatMs(loop.start)} – ${window.JCFormatMs(loop.end)}`
-            : loop.enabled ? 'Whole track, looped' : 'Whole track';
+        const { enabled, start, end } = settings.loop;
+        const format = formatTime(start) === formatTime(end) ? window.JCFormatMs : formatTime;
+        const what = enabled && end > start ? `${format(start)} – ${format(end)}` : 'Whole track';
         const pitch = window.JCFormatPitch(settings);
-        return `${what} · ${speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
+        return `${what} · ${settings.speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
     }
 
     function togglePlay(url) {
@@ -578,8 +578,9 @@
         const play = $('backing-play');
         $('backing-name').textContent = selectedTrack ? withoutExt(selectedTrack.name) : 'No track selected';
         play.classList.toggle('hidden', !selectedTrack);
-        $('backing-options').classList.toggle('hidden', !on || !selectedTrack);
+        ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
         if (selectedTrack) {
+            setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             $('backing-played').textContent = playedText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
@@ -590,6 +591,20 @@
         renderTakes();
         renderBackingList();
         renderPlayButtons();
+    }
+
+    // The loop of the Practice page, on or off. Starts from what is saved: the
+    // passage may have changed on another device.
+    async function toggleLoop() {
+        const enabled = !isOn($('backing-loop'));
+        const name = selectedTrack.name;
+        const track = (await fetchBackingTracks()).find(bt => bt.name === name);
+        if (!track) {
+            throw new Error(withoutExt(name) + ' is no longer there');
+        }
+        const loop = Object.assign({}, track.settings.loop, { enabled });
+        await postJSON('/api/backingtracks/settings', Object.assign({ name }, track.settings, { loop }));
+        await loadBackingTracks();
     }
 
     // ----- the list opened by "change" -----
@@ -1067,6 +1082,10 @@
             setSwitch(sw, !isOn(sw));
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
+        } else if (target.closest('#backing-loop')) {
+            if (selectedTrack && !busy && status !== 'READY' && status !== 'RECORDING') {
+                change(toggleLoop);
+            }
         } else if (target.closest('#backing-change')) {
             openBackingList(!backingListOpen);
         } else if (target.closest('#link-add')) {
