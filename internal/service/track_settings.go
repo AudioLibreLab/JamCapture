@@ -151,6 +151,50 @@ func (s *JamCaptureService) forgetTrackSettingsLocked(name string) error {
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) { delete(c.Tracks, name) })
 }
 
+// setAsideTrackSettingsLocked keeps the settings of a backing track that is
+// turned off: its loops took minutes to place, and it may be a wrong click.
+func (s *JamCaptureService) setAsideTrackSettingsLocked(name string) error {
+	config, err := s.readBackingtrackConfig()
+	if err != nil {
+		return err
+	}
+	set, known := config.Tracks[name]
+	if !known {
+		return nil
+	}
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
+		if c.Removed == nil {
+			c.Removed = map[string]TrackSettings{}
+		}
+		c.Removed[name] = set
+		delete(c.Tracks, name)
+	})
+}
+
+// forgetRemovedLocked drops what was set aside for recordings that are deleted.
+func (s *JamCaptureService) forgetRemovedLocked(files map[string]string) error {
+	config, err := s.readBackingtrackConfig()
+	if errors.Is(err, errDamagedConfig) {
+		return nil // set aside by the next change
+	}
+	if err != nil {
+		return err
+	}
+	concerned := false
+	for name := range files {
+		_, known := config.Removed[name]
+		concerned = concerned || known
+	}
+	if !concerned {
+		return nil
+	}
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
+		for name := range files {
+			delete(c.Removed, name)
+		}
+	})
+}
+
 // renameInBackingtrackConfig follows files that changed name (old: new): the
 // current track stays current and keeps its settings. The caller holds
 // backingtrackMutex.
@@ -163,30 +207,37 @@ func (s *JamCaptureService) renameInBackingtrackConfig(names map[string]string) 
 		return err
 	}
 	_, concerned := names[config.SelectedBackingtrack]
-	for name := range config.Tracks {
-		_, moved := names[name]
-		concerned = concerned || moved
+	for _, tracks := range []map[string]TrackSettings{config.Tracks, config.Removed} {
+		for name := range tracks {
+			_, moved := names[name]
+			concerned = concerned || moved
+		}
 	}
 	if !concerned {
 		return nil
 	}
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
-		tracks := make(map[string]TrackSettings, len(c.Tracks))
-		for name, set := range c.Tracks {
-			if _, moved := names[name]; !moved {
-				tracks[name] = set
-			}
-		}
-		for from, to := range names {
-			if set, known := c.Tracks[from]; known {
-				tracks[to] = set
-			}
-		}
-		c.Tracks = tracks
+		c.Tracks = renamed(c.Tracks, names)
+		c.Removed = renamed(c.Removed, names)
 		if to, moved := names[c.SelectedBackingtrack]; moved {
 			c.SelectedBackingtrack = to
 		}
 	})
+}
+
+func renamed(tracks map[string]TrackSettings, names map[string]string) map[string]TrackSettings {
+	after := make(map[string]TrackSettings, len(tracks))
+	for name, set := range tracks {
+		if _, moved := names[name]; !moved {
+			after[name] = set
+		}
+	}
+	for from, to := range names {
+		if set, known := tracks[from]; known {
+			after[to] = set
+		}
+	}
+	return after
 }
 
 // readBackingtrackConfig reads conf.yaml of the backing tracks folder; a
