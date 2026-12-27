@@ -392,15 +392,19 @@ func (s *Server) Shutdown() error {
 	return nil
 }
 
-// readWebPage returns a page of the web UI. The copy on disk wins when the
-// server runs from the repository — handy while editing the UI — otherwise
-// the page embedded in the binary is served.
+// readWebPage returns a page of the web UI, the one built in the program: it
+// may not know what the pages of another version ask. While editing the pages,
+// JAMCAPTURE_WEB_DIR=web reads them from that folder at each request.
 func readWebPage(name string) ([]byte, error) {
-	content, err := os.ReadFile(filepath.Join("web", name))
+	var content []byte
+	var err error
+	if dir := os.Getenv("JAMCAPTURE_WEB_DIR"); dir != "" {
+		content, err = os.ReadFile(filepath.Join(dir, name))
+	} else {
+		content, err = web.Static.ReadFile(name)
+	}
 	if err != nil {
-		if content, err = web.Static.ReadFile(name); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	if strings.HasSuffix(name, ".html") {
 		content = bytes.ReplaceAll(content, []byte("{{version}}"), []byte(html.EscapeString(version.String())))
@@ -2459,7 +2463,10 @@ func (s *Server) handleBackingtrackSettings(w http.ResponseWriter, r *http.Reque
 		answer(http.StatusBadRequest, GenericResponse{Error: err.Error()})
 		return
 	}
-	answer(http.StatusOK, GenericResponse{Success: true})
+	// Tells the page that this version keeps the saved loops: one before v0.1.10
+	// says yes and drops them.
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"success": true, "loops_kept": true})
 }
 
 // handleConvertToBackingtrack converts a recording to a backing track

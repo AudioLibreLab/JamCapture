@@ -42,6 +42,7 @@ let track = { name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true,
     settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100 } };
 let status = 'STANDBY';
 let refuse = false;
+let oldServer = false;    // does not know the saved loops
 let hold = null;
 const saved = [];
 let poll = null;
@@ -59,7 +60,7 @@ const context = { document, localStorage, Math, Number, Object, String, JSON, Pr
             if (hold) await hold;
             if (refuse) return answer({ success: false, error: 'disk full' });
             saved.push(JSON.parse(options.body));
-            return answer({ success: true });
+            return answer(oldServer ? { success: true } : { success: true, loops_kept: true });
         }
         fail('unexpected request ' + url);
     } };
@@ -346,6 +347,18 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         press('delete');
         await flush();
         expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
+    } else if (scenario === 'saved-loops-old-server') {
+        oldServer = true;
+        type('a-time', '20'); type('b-time', '30');
+        await flush();
+        if ($('note').textContent) fail('complains without a saved loop: ' + $('note').textContent);
+        keep('Solo');
+        await flush();
+        if (!shown('note') || !/not kept/.test($('note').textContent)) fail('says nothing: ' + $('note').textContent);
+        oldServer = false;
+        key('l');
+        await flush();
+        expect('sent again', JSON.stringify(saved[saved.length - 1].loops.map(l => l.name)), '["Solo"]');
     } else if (scenario === 'saved-loops-full') {
         type('a-time', '20'); type('b-time', '30');
         if (shown('loop-save')) fail('a 51st loop is offered: every save would be refused');
