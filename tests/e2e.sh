@@ -44,7 +44,7 @@ mkdir -p "$OUT"
 for n in jc_guitar jc_backing jc_backing2; do
     pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$n node.description=$n media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" >/dev/null
 done
-for i in $(seq 1 20); do
+for _ in $(seq 1 20); do
     [ "$(pw-link -o | grep -c '^jc_.*:monitor_F[LR]$')" -ge 6 ] && break
     sleep 0.25
 done
@@ -187,19 +187,18 @@ sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= t for a, b in
 status() { curl -s --max-time 10 "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
 
 wait_status() { # wait_status STATUS SECONDS
-    local i
-    for i in $(seq 1 $(($2 * 4))); do [ "$(status)" = "$1" ] && return 0; sleep 0.25; done
+    for _ in $(seq 1 $(($2 * 4))); do [ "$(status)" = "$1" ] && return 0; sleep 0.25; done
     return 1
 }
 
 # --- web server --------------------------------------------------------------
 "$BIN" serve --config "$WORK/config.yaml" --port "$PORT" > "$WORK/serve.log" 2>&1 &
 SERVER_PID=$!
-for i in $(seq 1 40); do curl -s --max-time 5 -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
+for _ in $(seq 1 40); do curl -s --max-time 5 -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
 
 # web_session NAME "pattern" KEEP_FULL [EXPECTED [TOLERANCE]]
 web_session() {
-    local name=$1 pattern=$2 keep=$3 want=${4:-} tol=${5:-0.3} resp status
+    local name=$1 pattern=$2 keep=$3 want=${4:-} tol=${5:-0.3} resp
     make_audio "$name" "$pattern"
     resp=$(curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=$name&auto_takes=true&keep_full=$keep" "localhost:$PORT/ready" || true)
     local effective
@@ -377,11 +376,11 @@ pattern="s6 m12 s7 m11 s6"
 make_audio cli "$pattern"
 "$BIN" record --config "$WORK/config.yaml" --profile e2e_takes --auto-takes cli > "$WORK/cli.log" 2>&1 &
 cli_pid=$!
-for i in $(seq 1 40); do pw-link -i | grep -q '^jamcapture_rec:' && break; sleep 0.25; done
+for _ in $(seq 1 40); do pw-link -i | grep -q '^jamcapture_rec:' && break; sleep 0.25; done
 sleep 2
 play cli
 kill -INT "$cli_pid"
-for i in $(seq 1 240); do kill -0 "$cli_pid" 2>/dev/null || break; sleep 0.25; done
+for _ in $(seq 1 240); do kill -0 "$cli_pid" 2>/dev/null || break; sleep 0.25; done
 if kill -0 "$cli_pid" 2>/dev/null; then
     fail "cli: record did not exit within 60 s after Ctrl+C; its log:"
     tail -30 "$WORK/cli.log"

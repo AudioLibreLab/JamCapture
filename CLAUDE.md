@@ -38,6 +38,7 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 |---|---|
 | `go build` | Build `./jamcapture` |
 | `go vet ./...` | Static checks (run in CI) |
+| `golangci-lint run ./...` | Lint, few rules (`.golangci.yml`); the CI also looks for unused functions, known vulnerabilities and shell mistakes |
 | `go test -race -count=1 ./...` | Unit tests with the race detector (run in CI) |
 | `./jamcapture serve --port 8080` | Start the web server |
 | `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |

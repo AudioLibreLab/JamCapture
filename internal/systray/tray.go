@@ -334,33 +334,6 @@ func (st *SystemTray) Shutdown() {
 	systray.Quit()
 }
 
-// IsSupported checks if system tray is supported on the current platform
-func IsSupported() bool {
-	if runtime.GOOS != "linux" {
-		// Only support Linux for now
-		return false
-	}
-
-	// Check if we have a display server (X11 or Wayland)
-	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-		return false
-	}
-
-	// Check if we have XDG session (indicates desktop environment)
-	if os.Getenv("XDG_CURRENT_DESKTOP") == "" {
-		return false
-	}
-
-	// Try to ping DBus session bus (required for system tray)
-	cmd := exec.Command("busctl", "--user", "status")
-	if err := cmd.Run(); err != nil {
-		slog.Debug("DBus session bus not available, system tray not supported", "error", err)
-		return false
-	}
-
-	return true
-}
-
 // IsSupportedVerbose checks if system tray is supported and logs detailed reasons
 func IsSupportedVerbose() bool {
 	if runtime.GOOS != "linux" {

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"io/ioutil"
 	"os"
 	"strings"
 	"testing"
@@ -568,7 +567,7 @@ func TestConvertProfileToConfig_EmptyRef(t *testing.T) {
 
 // Helper function to create temporary config file for testing
 func createTempConfig(t *testing.T, content string) string {
-	tmpfile, err := ioutil.TempFile("", "jamcapture-test-*.yaml")
+	tmpfile, err := os.CreateTemp("", "jamcapture-test-*.yaml")
 	if err != nil {
 		t.Fatalf("Failed to create temp file: %v", err)
 	}

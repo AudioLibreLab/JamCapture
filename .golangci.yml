@@ -1,0 +1,12 @@
+# Few rules, each about a real mistake: more would only be noise.
+version: "2"
+linters:
+  default: none
+  enable:
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    staticcheck:
+      checks: ["all", "-ST*", "-QF*"] # bugs and simplifications, not style

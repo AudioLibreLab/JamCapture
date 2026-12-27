@@ -34,6 +34,37 @@ jobs:
     - name: Build without systray (release configuration)
       run: CGO_ENABLED=0 go build -tags nosystray ./...
 
+  lint:
+    name: Lint, unused code, known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Lint (rules in .golangci.yml)
+      uses: golangci/golangci-lint-action@v8
+      with:
+        version: v2.10.1
+
+    - name: Functions nothing calls
+      run: |
+        go run golang.org/x/tools/cmd/deadcode@v0.54.0 ./... > unused.txt
+        ! grep -v '^internal/testutil/' unused.txt # those serve the tests
+
+    - name: Known vulnerabilities in the libraries
+      run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+    - name: Shell scripts
+      shell: bash # with pipefail
+      run: | # each message is shown on its line of the pull request
+        shellcheck --severity=warning --format=gcc install.sh tests/*.sh |
+          sed -E 's/^([^:]+):([0-9]+):[0-9]+: [a-z]+: (.*)$/::error file=\1,line=\2::\3/'
+
   fuzz:
     # Searches for new inputs that break the web interface, for a short time.
     # On a failure, the log gives the input: keep it under testdata/fuzz.

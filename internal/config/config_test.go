@@ -1,7 +1,6 @@
 package config
 
 import (
-	"io/ioutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,12 +30,6 @@ func TestExpandPath(t *testing.T) {
 }
 
 // Helper function to check if string contains substring
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(substr) == 0 ||
-		(len(s) > len(substr) && (s[:len(substr)] == substr || s[len(s)-len(substr):] == substr ||
-			containsSubstring(s, substr))))
-}
-
 func containsSubstring(s, substr string) bool {
 	for i := 0; i <= len(s)-len(substr); i++ {
 		if s[i:i+len(substr)] == substr {
@@ -72,7 +65,7 @@ configs:
 `
 
 	// Create temporary file
-	tmpfile, err := ioutil.TempFile("", "jamcapture_test_*.yaml")
+	tmpfile, err := os.CreateTemp("", "jamcapture_test_*.yaml")
 	if err != nil {
 		t.Fatalf("Failed to create temporary config file: %v", err)
 	}
@@ -128,7 +121,7 @@ configs:
 `
 
 	// Create temporary file
-	tmpfile, err := ioutil.TempFile("", "jamcapture_test_*.yaml")
+	tmpfile, err := os.CreateTemp("", "jamcapture_test_*.yaml")
 	if err != nil {
 		t.Fatalf("Failed to create temporary config file: %v", err)
 	}
