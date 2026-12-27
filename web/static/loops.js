@@ -50,18 +50,19 @@ window.JCLoops = (function () {
     }
 
     // settings: of the track. current: the name of the loop being changed, if any.
+    // last: also list the last passage that was not saved, not only the one played.
     // Returns { value, options: [{ value, label }] }; the values are "whole",
     // "loop:<name>" and "passage".
-    function list(track, settings, current) {
+    function list(track, settings, current, last) {
         const saved = settings.loops || [];
         const loop = playedLoop(settings, current);
         const options = [{ value: 'whole', label: 'Whole song' }]
             .concat(saved.map(l => ({ value: 'loop:' + l.name, label: `${l.name} · ${describe(l)}` })));
         const now = isPassage(settings.loop) ? settings.loop : null;
-        const passage = now || recall(track);
+        const passage = now || (last ? recall(track) : null);
         if (passage && !saved.some(l => samePlace(l, passage))) {
             const changed = now && saved.find(l => l.name === current);
-            options.push({ value: 'passage', label: `${changed ? changed.name + ', changed' : 'Not saved'} · ${describe(passage)}` });
+            options.push({ value: 'passage', label: `${changed ? changed.name + ', changed' : 'A–B, not saved'} · ${describe(passage)}` });
         }
         return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : 'passage', options };
     }
@@ -87,8 +88,11 @@ window.JCLoops = (function () {
         return p ? { loop: { enabled: true, start: p.start, end: p.end }, speed: p.speed } : null;
     }
 
-    // Keeps the passage on the screen, unless it is saved under a name.
-    function keep(track, settings) {
+    // Keeps the passage on the screen, unless it is a saved loop, moved or not.
+    function keep(track, settings, current) {
+        if ((settings.loops || []).some(l => l.name === current)) {
+            return;
+        }
         const { value } = list(track, settings);
         if (value === 'passage') {
             remember(track, { start: settings.loop.start, end: settings.loop.end, speed: settings.speed });

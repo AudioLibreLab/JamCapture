@@ -364,10 +364,10 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('at first', choices().map(o => o.label).join(), 'Whole song');
         if (shown('loop-row')) fail('the whole song can be renamed');
         type('a-time', '20'); type('b-time', '30');
-        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30');
+        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,A–B, not saved · 0:20 – 0:30');
         choose('whole');
         expect('whole song, repeated', loop(), 'on 0 0');
-        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song,Not saved · 0:20 – 0:30');
+        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song,A–B, not saved · 0:20 – 0:30');
         choose('passage');
         expect('passage again', loop(), 'on 20 30');
         key('l');

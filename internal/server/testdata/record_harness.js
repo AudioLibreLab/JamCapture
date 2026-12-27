@@ -314,7 +314,7 @@ async function pressRec() {
         if (player.volume !== 1) fail('volume not restored: ' + player.volume);
     } else if (scenario === 'backing-passage') {
         // What the Practice page set: shown, played by REC from A, not by takes.
-        if (plays() !== 'Not saved · 0:33 – 1:17' || el('backing-pitch').textContent !== 'original key here') fail(plays() + ' ' + el('backing-pitch').textContent);
+        if (plays() !== 'A–B, not saved · 0:33 – 1:17' || el('backing-pitch').textContent !== 'original key here') fail(plays() + ' ' + el('backing-pitch').textContent);
         if (!el('takes-group').classList.contains('hidden')) fail('auto takes shown with a loop');
         await pressRec();
         const ready = new URLSearchParams(sent('/ready')[0].split('?')[1]);
@@ -351,7 +351,7 @@ async function pressRec() {
         backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: false, start: 5, end: 9 }, speed: 80, transpose: 2, tune: 0, loops } })];
         document.on_visibilitychange();
         await advance(100);
-        if (plays() !== 'Not saved · 0:05 – 0:09') fail('shown: ' + plays());
+        if (plays() !== 'A–B, not saved · 0:05 – 0:09') fail('shown: ' + plays());
         await choose('loop:Solo');
         if (now() !== '[{"enabled":true,"start":58.6,"end":93},70]' || plays() !== 'Solo · 0:58 – 1:33') fail('Solo: ' + now() + plays());
         if (backing[0].settings.transpose !== 2 || backing[0].settings.loops.length !== 2) fail('the rest is lost: ' + JSON.stringify(backing[0].settings));
@@ -367,13 +367,14 @@ async function pressRec() {
         if (now() !== '[{"enabled":true,"start":58.6,"end":93},70]') fail('chosen again, its speed is not back: ' + now());
         await choose('whole');
         if (now() !== '[{"enabled":true,"start":0,"end":0},70]') fail('whole song: ' + now());
-        await choose('passage');
-        if (now() !== '[{"enabled":true,"start":5,"end":9},80]') fail('the passage is lost: ' + now());
+        if (el('backing-plays').innerHTML.includes('not saved')) fail('listed though it is not played: ' + el('backing-plays').innerHTML);
+        backing[0].settings.loop = { enabled: true, start: 5, end: 9 };
+        backing[0].settings.speed = 80;
         // Deleted meanwhile on another device: told, and the list follows.
         backing = [Object.assign({}, backing[0], { settings: Object.assign({}, backing[0].settings, { loops: [] }) })];
         await choose('loop:Solo');
         if (now() !== '[{"enabled":true,"start":5,"end":9},80]' || !el('detail').textContent.includes('no longer there')) fail('gone: ' + now() + el('detail').textContent);
-        if (plays() !== 'Not saved · 0:05 – 0:09') fail('the list lies: ' + plays());
+        if (plays() !== 'A–B, not saved · 0:05 – 0:09') fail('the list lies: ' + plays());
     } else if (scenario === 'loop-switch') {
         const press = async () => { clickId('backing-loop'); for (let i = 0; i < 5; i++) await advance(20); };
         const on = () => el('backing-loop').classList.contains('on');
@@ -387,7 +388,7 @@ async function pressRec() {
         backing = [Object.assign({}, backing[0], { settings: set(true) })];
         await press();
         if (on() || saved() !== JSON.stringify(set(false))) fail('switched off: ' + saved());
-        if (text() !== 'Not saved · 0:33 – 1:17') fail('Loop changes what is played: ' + text());
+        if (text() !== 'A–B, not saved · 0:33 – 1:17') fail('Loop changes what is played: ' + text());
         document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url: '/bt/Blues.mp3' } } : null) }, preventDefault() {} });
         player.currentTime = 80;
         await advance(20);
@@ -395,14 +396,14 @@ async function pressRec() {
         await press(); // heard at once
         await advance(20);
         if (player.currentTime !== 33.505) fail('not looped live: ' + player.currentTime);
-        if (text() !== 'Not saved · 0:33 – 1:17') fail('passage lost: ' + text());
+        if (text() !== 'A–B, not saved · 0:33 – 1:17') fail('passage lost: ' + text());
         settingsFail = true;
         await press();
         if (!on() || !/disk full/.test(el('detail').textContent)) fail('refused, but shown off, or not told: ' + el('detail').textContent);
         settingsFail = false;
         backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: true, start: 5.1, end: 5.6 }, speed: 100 } })];
         pageOn.pageshow({ persisted: true }); await flush();
-        if (text() !== 'Not saved · 0:05.100 – 0:05.600') fail('short passage: ' + text());
+        if (text() !== 'A–B, not saved · 0:05.100 – 0:05.600') fail('short passage: ' + text());
         await pressRec();
         const before = posts.length;
         await press();
