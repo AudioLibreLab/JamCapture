@@ -674,9 +674,11 @@ async function pressRec() {
         await advance(6000);
         if (!latest().includes('Kept')) fail('what was kept is not listed: ' + latest());
         if (el('detail').textContent !== text) fail('the warning went away by itself');
-        await pressRec(); // the status still says ERROR for a moment
+        await pressRec();
+        await advance(600); // the status still says ERROR for a moment
         state = { status: 'RECORDING', session: { song_name: 'Next' } };
         await advance(2000);
+        await pressRec(); // STOP
         state = { status: 'STANDBY', session: null };
         await advance(1200);
         if (el('detail').textContent) fail('the old warning is back after a good take: ' + el('detail').textContent);
