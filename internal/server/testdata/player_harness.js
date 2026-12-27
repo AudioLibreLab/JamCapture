@@ -264,6 +264,60 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         player.load('/a', set(false, 0, 0));
         await player.play();
         if (!player.exact || audio.src || !last().active) fail('the engine is not used for the next track');
+    } else if (scenario === 'hear-a') {
+        // The loop is off, and only A is set: the 2 s after A repeat.
+        player.load('/a', set(false, 0, 0, 50));
+        player.hear({ start: 10, end: 12, from: 10, until: 12 });
+        await player.play();
+        if (last().input !== 10 || last().loopStart !== 10 || last().loopEnd !== 12) fail(JSON.stringify(last()));
+        await advance(5000); // 2.5 s of the track
+        if (!near(player.currentTime, 10.5)) fail('after a repeat: ' + player.currentTime);
+        player.hear({ start: 11, end: 13, from: 11, until: 13 }); // A moved: at once
+        if (last().input !== 11 || last().loopStart !== 11) fail('A moved: ' + JSON.stringify(last()));
+        await advance(1000);
+        player.hear(null);
+        if (last().loopEnd !== 0 || 'input' in last() || player.paused) fail('back to the track: ' + JSON.stringify(last()));
+        await advance(10000);
+        if (!near(player.currentTime, 16.5)) fail('goes on: ' + player.currentTime);
+    } else if (scenario === 'hear-join') {
+        player.load('/a', set(true, 10, 20));
+        player.hear({ start: 10, end: 20, from: 18, until: 12 });
+        await player.play();
+        if (last().input !== 18 || last().loopStart !== 10 || last().loopEnd !== 20) fail(JSON.stringify(last()));
+        const started = calls.length;
+        await advance(3000);
+        if (!near(player.currentTime, 11) || calls.length !== started) fail('the join is not the jump of the engine: ' + player.currentTime);
+        await advance(1500);
+        if (!(player.currentTime > 18.4 && player.currentTime < 18.51) || last().input !== 18) fail('no second pass: ' + player.currentTime);
+        const at = player.currentTime;
+        player.setSettings(set(true, 10, 20, 70));
+        if ('input' in last() || !near(player.currentTime, at)) fail('a change of speed starts again');
+        player.hear(null);
+        await advance(4000);
+        if (!near(player.currentTime, at + 2.8 - 10) && !near(player.currentTime, at + 2.8)) fail('normal loop: ' + player.currentTime);
+        player.hear({ start: 10, end: 13, from: 11, until: 12 }); // the parts overlap: all of it
+        const whole = calls.length;
+        await advance(20000);
+        if (calls.length !== whole) fail('a short passage is cut');
+        player.load('/b', set(false, 0, 0));
+        await player.play();
+        if (last().loopEnd !== 0) fail('goes on with another track');
+    } else if (scenario === 'hear-on-audio') {
+        context.isSecureContext = false;
+        player.load('/a', set(true, 0, 0));
+        player.hear({ start: 10, end: 20, from: 18, until: 12 });
+        if (audio.loop) fail('the whole track loops');
+        await player.play();
+        if (audio.currentTime !== 18) fail('starts at ' + audio.currentTime);
+        audio.currentTime = 20.01; await advance(10);
+        if (audio.currentTime !== 10) fail('no join: ' + audio.currentTime);
+        audio.currentTime = 12.01; await advance(10);
+        if (audio.currentTime !== 18) fail('no second pass: ' + audio.currentTime);
+        player.hear({ start: 59, end: 60, from: 59, until: 60 });
+        audio.currentTime = 59.97; await advance(10); // before <audio> stops by itself
+        if (audio.currentTime !== 59) fail('stops at the end of the track: ' + audio.currentTime);
+        player.hear(null);
+        if (!audio.loop || audio.paused) fail('no way back');
     } else {
         fail('unknown scenario ' + scenario);
     }

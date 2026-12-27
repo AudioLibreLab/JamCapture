@@ -29,11 +29,14 @@ const $ = document.getElementById;
 const player = { paused: true, currentTime: 0, duration: 60, exact: true, outline: {}, url: null, set: null, seeks: [], on: {},
     load(url, set) { this.url = url; this.set = set; }, unload() { this.url = null; },
     setSettings(set) { this.set = set; }, prepare: () => Promise.resolve(),
+    part: null, hears: 0, hear(part) { this.part = part; this.hears++; },
     startPoint() { return this.set.loop.enabled ? this.set.loop.start : 0; },
     play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; },
     addEventListener() {} };
 let hooks = null;
-const wave = { set() {}, zoom() {}, dragging: false };
+const wave = { set() {}, zoom() {}, dragging: false, near: null, focus(t, s) { this.near = `${t} ${s}`; }, unfocus() { this.near = null; } };
+const store = {};
+let storeBroken = false;
 
 let track = { name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true,
     settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100 } };
@@ -42,7 +45,10 @@ let refuse = false;
 let hold = null;
 const saved = [];
 let poll = null;
-const context = { document, Math, Number, Object, String, JSON, Promise, Error, console,
+const localStorage = {
+    getItem: k => { if (storeBroken) throw new Error('blocked'); return k in store ? store[k] : null; },
+    setItem: (k, v) => { if (storeBroken) throw new Error('blocked'); store[k] = v; } };
+const context = { document, localStorage, Math, Number, Object, String, JSON, Promise, Error, console,
     setTimeout: (f, ms) => { if (ms === 1000) poll = f; return 1; }, clearTimeout() {}, requestAnimationFrame() {},
     JCPlayer: () => player, JCWaveform: (c, h) => { hooks = h; return wave; },
     fetch: async (url, options) => {
@@ -61,6 +67,8 @@ context.window = context;
 if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70, transpose: -3, tune: 8 };
 if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transpose = 2; }
 if (scenario === 'no-track') track = null;
+if (scenario === 'hear-seconds') store['jamcapture-hear-seconds'] = '5';
+if (scenario === 'hear-edges') storeBroken = true;
 const fakePlayer = context.JCPlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
 context.JCPlayer = fakePlayer;
@@ -70,6 +78,9 @@ vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });
 const type = (id, text) => { $(id).value = text; $(id).fire('change'); };
 const loop = () => { const l = player.set.loop; return `${l.enabled ? 'on' : 'off'} ${l.start} ${l.end}`; };
+const part = () => { const p = player.part; return p ? `${p.from}-${p.end} ${p.start}-${p.until}` : 'none'; };
+const shown = id => !$(id).classList.contains('hidden');
+const lit = id => $(id).classList.contains('on');
 const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, want ${want}`); };
 
 (async () => {
@@ -224,6 +235,73 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         player.paused = true;
         document.on.visibilitychange(); await flush();
         expect('at rest', loop(), 'on 1 2');
+    } else if (scenario === 'hear') {
+        if (shown('hear-row')) fail('shown before A is set');
+        type('a-time', '10');
+        if (!shown('hear-row') || shown('hear-join')) fail('A alone: only Hear A');
+        await flush();
+        const before = saved.length;
+        $('hear-a').fire('click');
+        expect('at A', part(), '10-12 10-12');
+        if (player.paused || !lit('hear-a')) fail('does not play, or not lit');
+        expect('picture', wave.near, '10 2');
+        await flush();
+        expect('saved', saved.length, before);
+        type('b-time', '30');
+        expect('B set, A still heard', part(), '10-12 10-12');
+        $('hear-join').fire('click');
+        expect('join', part(), '28-30 10-12');
+        expect('picture on B', wave.near, '30 2');
+        if (lit('hear-a') || !lit('hear-join')) fail('the wrong button is lit');
+        $('b-minus').fire('click', {});
+        expect('B moved', part(), '27.99-29.99 10-12');
+        const hears = player.hears;
+        $('speed').value = '70'; $('speed').fire('change');
+        expect('speed starts it again', player.hears, hears);
+        $('hear-join').fire('click');
+        if (part() !== 'none' || player.paused || lit('hear-join') || wave.near) fail('no way back to the loop');
+        expect('the loop is as before', loop(), 'on 10 29.99');
+    } else if (scenario === 'hear-edges') {
+        type('a-time', '10'); type('b-time', '13');
+        $('hear-join').fire('click');
+        expect('short passage', part(), '11-13 10-12');
+        type('b-time', '11');
+        expect('shorter than 2 s', part(), '10-11 10-12');
+        type('a-time', '40'); // B goes
+        if (part() !== 'none' || shown('hear-join') || lit('hear-join')) fail('the join goes on without B');
+        type('a-time', '60');
+        $('hear-a').fire('click');
+        expect('A at the very end', part(), '59.95-60 59.95-60');
+        $('play').fire('click');
+        if (!player.paused || part() !== 'none' || lit('hear-a')) fail('pause does not end it');
+        type('a-time', '10'); type('b-time', '30');
+        $('hear-join').fire('click');
+        hooks.select(20, 25); hooks.done(true);
+        if (part() !== 'none' || player.paused) fail('goes on with another passage');
+        $('hear-a').fire('click');
+        hooks.seek(50);
+        if (part() !== 'none' || player.currentTime !== 50) fail('a click on the picture does not play from there');
+        $('hear-a').fire('click');
+        $('clear').fire('click');
+        if (part() !== 'none' || shown('hear-row')) fail('goes on without A');
+        type('a-time', '10');
+        player.pause();
+        player.play = () => Promise.reject(new Error('refused'));
+        $('hear-a').fire('click');
+        await flush();
+        if (part() !== 'none' || lit('hear-a')) fail('lit without a sound');
+        status = 'READY'; poll(); await flush();
+        if (!$('hear-a').disabled) fail('offered during a recording');
+    } else if (scenario === 'hear-seconds') {
+        expect('remembered', $('hear-seconds').value, '5');
+        type('a-time', '10'); type('b-time', '30');
+        $('hear-join').fire('click');
+        expect('5 s', part(), '25-30 10-15');
+        type('hear-seconds', '1');
+        expect('changed while it plays', part(), '29-30 10-11');
+        expect('kept', store['jamcapture-hear-seconds'], '1');
+        await flush();
+        if (saved.some(s => JSON.stringify(s).includes('hear'))) fail('sent to the server');
     } else {
         fail('unknown scenario ' + scenario);
     }

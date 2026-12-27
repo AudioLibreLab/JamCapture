@@ -33,7 +33,7 @@ The tracks are often live recordings whose tempo drifts, so the ear decides: the
 
 - Hear A needs A; Hear B → A needs both. Without them, the button is not shown. Clearing a marker it needs ends the mode.
 - They work with the Loop switch off, and do not change it.
-- A passage no longer than the time chosen: Hear B → A repeats the whole passage.
+- A passage shorter than the two parts to hear (4 seconds, with 2): Hear B → A repeats the whole passage.
 - Hear A plays on past B if B is closer than the time chosen; it stops at the end of the track, and repeats.
 - Never saved with the track, and never used by REC or the Record page. Not available while a recording runs.
 

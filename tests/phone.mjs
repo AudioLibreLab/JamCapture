@@ -80,6 +80,9 @@ try {
     await send('Page.navigate', { url: base + page }, sessionId);
     await loaded;
     await new Promise(r => setTimeout(r, 1500)); // lists are fetched after the load
+    if (page === '/practice') { // no track here: show its controls all the same
+      await send('Runtime.evaluate', { expression: `['practice', 'hear-row', 'hear-join'].forEach(id => document.getElementById(id).classList.remove('hidden'))` }, sessionId);
+    }
     const { result } = await send('Runtime.evaluate', { expression: tooWide, returnByValue: true }, sessionId);
     const r = result.value;
     if (r.scroll > r.width) {
