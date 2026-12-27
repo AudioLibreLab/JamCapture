@@ -87,8 +87,8 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   not taken for music between songs): a take starts 2 s
   before the music (the count-in is kept) and ends 5 s after it. A pause under 5 s doesn't
   split a song; a sound under 10 s is ignored.
-- The full recording is deleted once the takes are written, unless **Keep full recording**
-  is on. If the split fails, or finds fewer than two songs, the full recording is kept.
+- The full recording goes to the trash once the takes are written, for 30 days, unless **Keep full
+  recording** is on: what you played between the songs can still be found there. If the split fails, or finds fewer than two songs, the full recording is kept.
 - The switches are remembered by the server: a session started or stopped from the tray
   icon uses them too. Each session keeps the setting it was started with.
 - From the command line: `jamcapture record --auto-takes [--keep-full] my-session`.
