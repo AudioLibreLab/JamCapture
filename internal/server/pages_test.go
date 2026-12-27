@@ -768,6 +768,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"other-device", // followed at rest only
 		"hear",         // A, then the join, while the markers move
 		"hear-edges",   // short passage, end of the track, no B, no sound
+		"hear-while-loading",
 		"hear-seconds", // the time around the markers, remembered here only
 	} {
 		out, err := exec.Command(node, "testdata/practice_harness.js", "../../web/static/practice.js", scenario).CombinedOutput()

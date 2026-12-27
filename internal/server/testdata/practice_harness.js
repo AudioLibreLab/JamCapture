@@ -65,6 +65,7 @@ const context = { document, localStorage, Math, Number, Object, String, JSON, Pr
     } };
 context.window = context;
 if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70, transpose: -3, tune: 8 };
+if (scenario === 'hear-while-loading') { track.settings.loop = { enabled: true, start: 10, end: 90 }; player.duration = NaN; }
 if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transpose = 2; }
 if (scenario === 'no-track') track = null;
 if (scenario === 'hear-seconds') store['jamcapture-hear-seconds'] = '5';
@@ -292,6 +293,12 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (part() !== 'none' || lit('hear-a')) fail('lit without a sound');
         status = 'READY'; poll(); await flush();
         if (!$('hear-a').disabled) fail('offered during a recording');
+    } else if (scenario === 'hear-while-loading') {
+        $('hear-a').fire('click');
+        expect('length unknown', part(), '10-12 10-12');
+        player.duration = 60; // the file got shorter than B
+        $('hear-join').fire('click');
+        expect('B past the end', part(), '58-60 10-12');
     } else if (scenario === 'hear-seconds') {
         expect('remembered', $('hear-seconds').value, '5');
         type('a-time', '10'); type('b-time', '30');
