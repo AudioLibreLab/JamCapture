@@ -16,11 +16,11 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^speed$|^tune$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' || id === 'tune' ? 'range' : 'text',
+    return { id, tagName: /-time$|^speed$|^tune$|^loop-name$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' || id === 'tune' ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
-        setAttribute() {}, blur() { document.activeElement = null; },
+        innerHTML: '', setAttribute() {}, focus() { document.activeElement = this; }, select() {}, blur() { document.activeElement = null; },
         addEventListener: (n, f) => { on[n] = f; },
         fire(n, e) { on[n](Object.assign({ target: this }, e)); } };
 }
@@ -68,6 +68,9 @@ if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, star
 if (scenario === 'hear-while-loading') { track.settings.loop = { enabled: true, start: 10, end: 90 }; player.duration = NaN; }
 if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transpose = 2; }
 if (scenario === 'no-track') track = null;
+if (scenario === 'saved-loops-there') track.settings = { loop: { enabled: true, start: 5, end: 9 }, speed: 60,
+    loops: [{ name: 'Intro', start: 0, end: 4, speed: 100 }, { name: '<Solo> "1"', start: 5, end: 9, speed: 60 }] };
+if (scenario === 'saved-loops-full') track.settings.loops = Array.from({ length: 50 }, (_, i) => ({ name: 'L' + i, start: i, end: i + 1, speed: 100 }));
 if (scenario === 'hear-seconds') store['jamcapture-hear-seconds'] = '5';
 if (scenario === 'hear-edges') storeBroken = true;
 const fakePlayer = context.JCPlayer;
@@ -79,6 +82,9 @@ vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });
 const type = (id, text) => { $(id).value = text; $(id).fire('change'); };
 const loop = () => { const l = player.set.loop; return `${l.enabled ? 'on' : 'off'} ${l.start} ${l.end}`; };
+const names = () => [...$('loops').innerHTML.matchAll(/<button[^>]*data-loop="([^"]*)"[^>]*class="([^"]*)"/g)].map(m => m[1] + (/\bon\b/.test(m[2]) ? '*' : '')).join();
+const press = (kind, value) => $('loops').fire('click', { target: { closest: sel => (sel === '[data-' + kind + ']' ? { dataset: { loop: value } } : null) } });
+const keep = name => { $('loop-save').fire('click'); if (name) $('loop-name').value = name; $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} }); };
 const part = () => { const p = player.part; return p ? `${p.from}-${p.end} ${p.start}-${p.until}` : 'none'; };
 const shown = id => !$(id).classList.contains('hidden');
 const lit = id => $(id).classList.contains('on');
@@ -263,6 +269,90 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         player.paused = true;
         document.on.visibilitychange(); await flush();
         expect('at rest', loop(), 'on 1 2');
+    } else if (scenario === 'saved-loops') {
+        if (shown('loops-row')) fail('shown with nothing to save');
+        type('a-time', '20'); type('b-time', '30');
+        if (!shown('loops-row') || !shown('loop-save')) fail('no way to save');
+        $('speed').value = '60'; $('speed').fire('change');
+        $('loop-save').fire('click');
+        if (shown('loop-save') || $('loop-save').textContent !== '+ save this loop') fail('while naming: ' + $('loop-save').textContent);
+        if (!shown('loop-edit') || $('loop-name').value !== 'Loop 1') fail('proposed: ' + $('loop-name').value);
+        $('loop-name').value = ' Solo ';
+        $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} });
+        if (shown('loop-edit') || names() !== 'Solo*') fail('saved: ' + names());
+        await flush();
+        expect('sent', JSON.stringify(saved[saved.length - 1].loops), '[{"name":"Solo","start":20,"end":30,"speed":60}]');
+        type('a-time', '2'); type('b-time', '6');
+        $('speed').value = '100'; $('speed').fire('change');
+        await flush();
+        if ('loops' in saved[saved.length - 1]) fail('sent again though unchanged');
+        if (!shown('loop-update') || $('loop-update').textContent !== 'update Solo') fail('update not offered: ' + $('loop-update').textContent);
+        keep('Intro');
+        expect('in the order of the song', names(), 'Intro*,Solo');
+        if (shown('loop-update')) fail('update offered for the loop just saved');
+        player.paused = false;
+        press('loop', 'Solo');
+        expect('loaded', loop() + ' ' + player.set.speed, 'on 20 30 60');
+        expect('lit', names(), 'Intro,Solo*');
+        expect('plays from A', player.currentTime, 20);
+        $('undo').fire('click');
+        expect('load undone', loop() + ' ' + player.set.speed + ' ' + names(), 'on 2 6 100 Intro*,Solo');
+        // Refused: a name taken, an empty one.
+        keep('Solo');
+        if (!shown('loop-edit') || names() !== 'Intro*,Solo') fail('two of the same name');
+        $('loop-name').value = '  ';
+        $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} });
+        if (!shown('loop-edit')) fail('saved without a name');
+        $('loop-name').fire('keydown', { key: 'Escape', preventDefault() {} });
+        if (shown('loop-edit') || names() !== 'Intro*,Solo') fail('not cancelled');
+    } else if (scenario === 'saved-loops-there') {
+        // Drawn again between the press and the release, a button loses its click.
+        let drawn = 0;
+        let html = $('loops').innerHTML;
+        Object.defineProperty($('loops'), 'innerHTML', { get: () => html, set: v => { html = v; drawn++; } });
+        poll(); await flush();
+        expect('drawn again without a change', drawn, 0);
+        expect('shown, the one on the screen lit', names(), 'Intro,&lt;Solo&gt; &quot;1&quot;*');
+        $('b-plus').fire('click', { shiftKey: true });
+        $('loop-update').fire('click');
+        await flush();
+        expect('updated', saved[saved.length - 1].loops[1].end, 9.1);
+        if (shown('loop-update')) fail('still offered');
+        press('rename');
+        expect('name to change', $('loop-name').value, '<Solo> "1"');
+        $('loop-name').value = 'Solo';
+        $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} });
+        expect('renamed', names(), 'Intro,Solo*');
+        press('delete');
+        await flush();
+        expect('deleted', names() + ' ' + saved[saved.length - 1].loops.length, 'Intro 1');
+        $('undo').fire('click');
+        expect('delete undone', names(), 'Intro,Solo*');
+        if (shown('note')) fail('still says: ' + $('note').textContent);
+        $('undo').fire('click');
+        $('undo').fire('click');
+        expect('rename and update undone', names() + ' ' + loop(), 'Intro,&lt;Solo&gt; &quot;1&quot;* on 5 9.1');
+        await flush();
+        expect('the undo is saved', saved[saved.length - 1].loops[1].end, 9);
+        // Refused by the server: sent again with the next change.
+        refuse = true;
+        press('delete');
+        await flush();
+        refuse = false;
+        key('l');
+        await flush();
+        expect('sent again', saved[saved.length - 1].loops.length, 1);
+        press('loop', 'Intro');
+        press('delete');
+        await flush();
+        expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
+    } else if (scenario === 'saved-loops-full') {
+        type('a-time', '20'); type('b-time', '30');
+        if (shown('loop-save')) fail('a 51st loop is offered: every save would be refused');
+        press('loop', 'L7');
+        press('delete');
+        type('b-time', '31');
+        if (!shown('loop-save')) fail('no way to save after a delete');
     } else if (scenario === 'hear') {
         if (shown('hear-row')) fail('shown before A is set');
         type('a-time', '10');

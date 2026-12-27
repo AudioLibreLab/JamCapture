@@ -792,8 +792,11 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"saved-passage",
 		"no-track",
 		"other-device", // followed at rest only
-		"hear",         // A, then the join, while the markers move
-		"hear-edges",   // short passage, end of the track, no B, no sound
+		"saved-loops",  // save, load, undo, refused names
+		"saved-loops-there",
+		"saved-loops-full", // 50, as the server
+		"hear",             // A, then the join, while the markers move
+		"hear-edges",       // short passage, end of the track, no B, no sound
 		"hear-while-loading",
 		"hear-seconds", // the time around the markers, remembered here only
 	} {
