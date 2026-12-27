@@ -359,7 +359,8 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"rename-latest",        // click a latest take's name to rename its song
 		"rename-during-stop",   // the refresh after the mix keeps the field
 		"song-suggestions",     // names of the existing songs, for the song field
-		"rec-dates-the-name",   // REC asks for a date, the track's name is not kept
+		"rec-track-with-accents",
+		"rec-dates-the-name", // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()
 		if err != nil {

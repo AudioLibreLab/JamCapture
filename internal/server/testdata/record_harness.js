@@ -644,6 +644,13 @@ async function pressRec() {
         await pressRec();
         await advance(1200);
         if (document.getElementById('song').value !== 'My Song') fail('name after STOP: ' + document.getElementById('song').value);
+    } else if (scenario === 'rec-track-with-accents') {
+        backing.find(t => t.is_selected).name = "L'été (live).mp3";
+        document.on_visibilitychange && document.on_visibilitychange();
+        await advance(1200);
+        await pressRec();
+        const ready = decodeURIComponent((posts.find(p => p.startsWith('/ready')) || '').replace(/\+/g, ' '));
+        if (!ready.includes("song=L'été _live_&")) fail('REC posted ' + ready);
     } else if (scenario === 'latest-actions') {
         for (const want of ['/api/files/download/Jam.flac', 'href="/recordings?remix=Jam.mkv"', 'data-backing-on="Jam.flac"', 'data-delete="Jam"']) {
             if (!latest().includes(want)) fail('no ' + want + ' in ' + latest());
