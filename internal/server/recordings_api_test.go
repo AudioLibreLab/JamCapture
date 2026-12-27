@@ -193,6 +193,10 @@ func TestBackingtrackSettingsEndpoint(t *testing.T) {
 	if code := set(`{"name":"Loop.mp3","loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70,"transpose":-2,"tune":8}`); code != http.StatusOK {
 		t.Fatalf("settings = %d", code)
 	}
+	if _, got := postJSON(t, srv.handleBackingtrackSettings, "/api/backingtracks/settings", `{"name":"Loop.mp3","speed":70}`); got["loops_kept"] != true {
+		t.Errorf("the page cannot know that saved loops are kept: %v", got)
+	}
+	set(`{"name":"Loop.mp3","loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70,"transpose":-2,"tune":8}`)
 	want := `"settings":{"loop":{"enabled":true,"start":1.5,"end":3.25},"speed":70,"transpose":-2,"tune":8}`
 	if got := listed(); !strings.Contains(got, want) {
 		t.Errorf("list lacks %s:\n%s", want, got)

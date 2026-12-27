@@ -429,7 +429,10 @@
             const withLoops = loopsChanged;
             loopsChanged = false;
             try {
-                await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings(), withLoops ? { loops } : {}));
+                const answer = await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings(), withLoops ? { loops } : {}));
+                if (withLoops && !answer.loops_kept) {
+                    throw new Error('the loops are not kept by this old version. Close JamCapture, start the new one, reload the page');
+                }
             } catch (e) {
                 loopsChanged = loopsChanged || withLoops;
                 say('Not saved: ' + e.message);

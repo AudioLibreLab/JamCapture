@@ -41,6 +41,7 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `golangci-lint run ./...` | Lint, few rules (`.golangci.yml`); the CI also looks for unused functions, known vulnerabilities and shell mistakes |
 | `go test -race -count=1 ./...` | Unit tests with the race detector (run in CI) |
 | `./jamcapture serve --port 8080` | Start the web server |
+| `JAMCAPTURE_WEB_DIR=web go run . serve` | Same, reading the pages from the folder at each request, to edit them; without it, a program shows its own pages |
 | `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |
 | `./tests/phone.sh` | Every web page fits a phone screen (headless Chrome, Node 22+); run in CI |
 
