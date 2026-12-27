@@ -474,9 +474,9 @@
                     fire('pause');
                 }
             },
-            // Where "from the start" is: the start of the passage that loops.
+            // Where "from the start" is: the start of the passage, repeated or not.
             startPoint() {
-                const loop = settings && settings.loop.enabled && passage();
+                const loop = passage();
                 return loop ? loop.start : 0;
             },
             addEventListener(name, f) {

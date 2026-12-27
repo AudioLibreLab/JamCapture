@@ -166,6 +166,8 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         await player.play();
         if (last().loopStart !== 0 || last().loopEnd !== 20) fail(JSON.stringify(last()));
         if (player.startPoint() !== 0) fail('starts at ' + player.startPoint());
+        player.setSettings(set(false, 5, 9));
+        if (player.startPoint() !== 5) fail('Loop off, the passage is still what is played: ' + player.startPoint());
         player.setSettings(set(true, 19.999, 20.049)); // nothing of it is left
         if (last().loopStart !== 0 || !(player.currentTime >= 0)) fail('empty passage: ' + JSON.stringify(last()));
     } else if (scenario === 'last-chosen-wins') {

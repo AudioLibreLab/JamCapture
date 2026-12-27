@@ -9,8 +9,6 @@
     const NOTE_MS = 6000;
     const MAX_LOOPS = 50; // saved for a song, as the server
     const HEAR_KEY = 'jamcapture-hear-seconds';
-    const PENCIL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
-    const BIN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
 
     const $ = id => document.getElementById(id);
     const player = window.JCPlayer($('player'));
@@ -42,7 +40,6 @@
     let loops = [];         // the saved ones, in the order of the song; never changed in place
     let current = null;     // the name of the one that was loaded or saved last
     let loopsChanged = false; // to send with the next save
-    let loopsDrawn = '';
     let naming = null;      // the name field is open: 'new' or 'rename'
     let past = [];          // A, B, the loop and the saved loops before each change, for undo
     let lastStep = null;    // the marker being moved step by step: undone in one go
@@ -57,6 +54,7 @@
     // ===== small helpers =====
 
     const formatTime = window.JCFormatMs;
+    const loopList = window.JCLoops;
 
     // "1:02.5", "62.5" or "62,5"; null if it is not a time.
     function parseTime(text) {
@@ -153,7 +151,6 @@
     // ===== the saved loops =====
 
     const found = () => loops.find(l => l.name === current);
-    const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
     function setLoops(changed) {
         loops = changed.sort((x, y) => x.start - y.start || x.end - y.end);
@@ -179,6 +176,30 @@
         if (!hearing) {
             player.currentTime = a;
         }
+    }
+
+    // The whole song, a saved loop, or the passage that is not saved.
+    function chooseLoop(value) {
+        $('loop-choice').blur(); // the keys act again
+        if (value.startsWith('loop:')) {
+            loadLoop(value.slice(5));
+        } else {
+            const chosen = loopList.settingsOf(track.name, played(), value);
+            if (chosen) {
+                remember(null, true);
+                const passage = chosen.loop.end > chosen.loop.start;
+                setMarkers(passage ? chosen.loop.start : null, passage ? chosen.loop.end : null);
+                loop = chosen.loop.enabled;
+                $('speed').value = chosen.speed;
+                current = null;
+                naming = null;
+                apply();
+                if (passage && !hearing) {
+                    player.currentTime = a;
+                }
+            }
+        }
+        render(); // also when nothing was chosen: the list shows what is played
     }
 
     function updateLoop() {
@@ -241,23 +262,22 @@
 
     function renderLoops() {
         const lit = found();
-        $('loops-row').classList.toggle('hidden', !loops.length && !both());
-        const html = loops.map(l => `<button type="button" data-loop="${escapeHtml(l.name)}" class="step${l === lit ? ' on' : ''}"` +
-            ` title="${escapeHtml(l.name)}: ${formatTime(l.start)} – ${formatTime(l.end)}, ${l.speed} %">${escapeHtml(l.name)}</button>` +
-            (l === lit ? `<button type="button" class="icon" data-rename title="Rename" aria-label="Rename">${PENCIL}</button>` +
-                `<button type="button" class="icon" data-delete title="Delete" aria-label="Delete">${BIN}</button>` : '')).join('');
-        if (html !== loopsDrawn) { // a button drawn again under the mouse would lose its click
-            loopsDrawn = html;
-            $('loops').innerHTML = html;
+        if (track) {
+            loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
         }
+        ['loop-rename', 'loop-delete'].forEach(id => $(id).classList.toggle('hidden', !lit || !both()));
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
         $('loop-update').textContent = lit ? 'update ' + lit.name : '';
         $('loop-update').classList.toggle('hidden', !moved);
         $('loop-save').textContent = loops.length ? '+ save' : '+ save this loop';
         $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
+        $('loops-row').classList.toggle('hidden', ['loop-update', 'loop-save'].every(id => $(id).classList.contains('hidden')));
         $('loop-edit').classList.toggle('hidden', !naming);
         $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }
+
+    // The settings, with the saved loops.
+    const played = () => Object.assign(settings(), { loops });
 
     // Sets A or B. The loop starts once both are there.
     function setMarker(which, t, step) {
@@ -315,6 +335,8 @@
         remember();
         setMarkers(null, null);
         loop = false;
+        current = null;
+        loopList.forget(track.name);
         apply();
     }
 
@@ -410,6 +432,7 @@
     // Heard now, saved for the next time.
     function apply() {
         trimPast();
+        loopList.keep(track.name, played()); // choosing something else will not lose it
         player.setSettings(settings());
         updateHearing();
         render();
@@ -582,7 +605,7 @@
     // Changed from another device: this page follows, at rest only.
     async function refresh() {
         if (document.hidden || !player.paused || saving || wave.dragging ||
-            [$('a-time'), $('b-time'), $('loop-name')].includes(document.activeElement)) {
+            [$('a-time'), $('b-time'), $('loop-name'), $('loop-choice')].includes(document.activeElement)) {
             return;
         }
         try {
@@ -614,16 +637,9 @@
             });
         });
         $('hear-a').addEventListener('click', () => hear('a'));
-        $('loops').addEventListener('click', e => {
-            const name = e.target.closest('[data-loop]');
-            if (name) {
-                loadLoop(name.dataset.loop);
-            } else if (e.target.closest('[data-rename]')) {
-                openNaming('rename');
-            } else if (e.target.closest('[data-delete]')) {
-                deleteLoop();
-            }
-        });
+        $('loop-choice').addEventListener('change', () => chooseLoop($('loop-choice').value));
+        $('loop-rename').addEventListener('click', () => openNaming('rename'));
+        $('loop-delete').addEventListener('click', deleteLoop);
         const links = { 'loop-save': () => openNaming('new'), 'loop-update': updateLoop, 'loop-cancel': closeNaming };
         Object.keys(links).forEach(id => {
             $(id).addEventListener('click', links[id]);

@@ -28,6 +28,10 @@
                 <span class="acts"><button type="button" class="primary" id="play">▶ Play</button><span class="pos" id="pos">0:00.000</span></span>
                 <span class="acts">Loop <button type="button" class="switch" id="loop" role="switch" aria-checked="false" aria-label="Loop"></button></span>
             </div>
+            <div class="row">
+                <span class="plays"><label for="loop-choice">Plays</label> <select id="loop-choice"><option value="whole">Whole song</option></select></span>
+                <span class="acts tools"><button type="button" class="icon hidden" id="loop-rename" title="Rename this loop" aria-label="Rename this loop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></button><button type="button" class="icon hidden" id="loop-delete" title="Delete this loop" aria-label="Delete this loop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></span>
+            </div>
             <div class="row marker">
                 <button type="button" class="here a" id="a-here">A here</button>
                 <span class="acts"><button type="button" class="step" id="a-minus" aria-label="A earlier">‹</button><input class="field" id="a-time" placeholder="–" inputmode="decimal" autocomplete="off" aria-label="Start of the passage"><button type="button" class="step" id="a-plus" aria-label="A later">›</button></span>
@@ -43,7 +47,7 @@
                 </select>
             </div>
             <div class="row loops hidden" id="loops-row">
-                <span class="acts" id="loops"></span>
+                <span></span>
                 <span class="acts"><a id="loop-update" class="hidden" role="button" tabindex="0"></a><a id="loop-save" role="button" tabindex="0" title="Keep A, B and the speed under a name">+ save this loop</a></span>
             </div>
             <div class="row hidden" id="loop-edit">
@@ -68,7 +72,7 @@
         <div class="note">
             Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. On the picture, click to play from there, sweep to zoom, drag the A or B label to move it.
             <b>Hear B → A</b> plays the end, then the beginning: move B until the beat carries on.
-            <b>+ save this loop</b> keeps it under a name, to come back to it.
+            <b>+ save this loop</b> keeps it under a name; <b>Plays</b> brings it back, or the whole song.
             Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.
         </div>
         <div class="note"><kbd>space</kbd> play <kbd>A</kbd> <kbd>B</kbd> set <kbd>L</kbd> loop</div>
@@ -80,6 +84,7 @@
 <script src="/static/names.js"></script>
 <script src="/static/stretch.js"></script>
 <script src="/static/player.js"></script>
+<script src="/static/loops.js"></script>
 <script src="/static/waveform.js"></script>
 <script src="/static/practice.js"></script>
 <script src="/static/nav.js"></script>
