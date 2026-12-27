@@ -7,6 +7,7 @@
     const MAX_TRANSPOSE = 12; // semitones
     const MIN_LOOP = 0.05; // seconds, as the server
     const NOTE_MS = 6000;
+    const MAX_LOOPS = 50; // saved for a song, as the server
     const HEAR_KEY = 'jamcapture-hear-seconds';
     const PENCIL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
     const BIN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -41,6 +42,7 @@
     let loops = [];         // the saved ones, in the order of the song; never changed in place
     let current = null;     // the name of the one that was loaded or saved last
     let loopsChanged = false; // to send with the next save
+    let loopsDrawn = '';
     let naming = null;      // the name field is open: 'new' or 'rename'
     let past = [];          // A, B, the loop and the saved loops before each change, for undo
     let lastStep = null;    // the marker being moved step by step: undone in one go
@@ -240,15 +242,19 @@
     function renderLoops() {
         const lit = found();
         $('loops-row').classList.toggle('hidden', !loops.length && !both());
-        $('loops').innerHTML = loops.map(l => `<button type="button" data-loop="${escapeHtml(l.name)}" class="step${l === lit ? ' on' : ''}"` +
+        const html = loops.map(l => `<button type="button" data-loop="${escapeHtml(l.name)}" class="step${l === lit ? ' on' : ''}"` +
             ` title="${escapeHtml(l.name)}: ${formatTime(l.start)} – ${formatTime(l.end)}, ${l.speed} %">${escapeHtml(l.name)}</button>` +
             (l === lit ? `<button type="button" class="icon" data-rename title="Rename" aria-label="Rename">${PENCIL}</button>` +
                 `<button type="button" class="icon" data-delete title="Delete" aria-label="Delete">${BIN}</button>` : '')).join('');
+        if (html !== loopsDrawn) { // a button drawn again under the mouse would lose its click
+            loopsDrawn = html;
+            $('loops').innerHTML = html;
+        }
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
         $('loop-update').textContent = lit ? 'update ' + lit.name : '';
         $('loop-update').classList.toggle('hidden', !moved);
         $('loop-save').textContent = loops.length ? '+ save' : '+ save this loop';
-        $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved));
+        $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
         $('loop-edit').classList.toggle('hidden', !naming);
         $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }

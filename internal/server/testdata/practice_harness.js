@@ -70,6 +70,7 @@ if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transp
 if (scenario === 'no-track') track = null;
 if (scenario === 'saved-loops-there') track.settings = { loop: { enabled: true, start: 5, end: 9 }, speed: 60,
     loops: [{ name: 'Intro', start: 0, end: 4, speed: 100 }, { name: '<Solo> "1"', start: 5, end: 9, speed: 60 }] };
+if (scenario === 'saved-loops-full') track.settings.loops = Array.from({ length: 50 }, (_, i) => ({ name: 'L' + i, start: i, end: i + 1, speed: 100 }));
 if (scenario === 'hear-seconds') store['jamcapture-hear-seconds'] = '5';
 if (scenario === 'hear-edges') storeBroken = true;
 const fakePlayer = context.JCPlayer;
@@ -305,6 +306,12 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         $('loop-name').fire('keydown', { key: 'Escape', preventDefault() {} });
         if (shown('loop-edit') || names() !== 'Intro*,Solo') fail('not cancelled');
     } else if (scenario === 'saved-loops-there') {
+        // Drawn again between the press and the release, a button loses its click.
+        let drawn = 0;
+        let html = $('loops').innerHTML;
+        Object.defineProperty($('loops'), 'innerHTML', { get: () => html, set: v => { html = v; drawn++; } });
+        poll(); await flush();
+        expect('drawn again without a change', drawn, 0);
         expect('shown, the one on the screen lit', names(), 'Intro,&lt;Solo&gt; &quot;1&quot;*');
         $('b-plus').fire('click', { shiftKey: true });
         $('loop-update').fire('click');
@@ -339,6 +346,13 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         press('delete');
         await flush();
         expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
+    } else if (scenario === 'saved-loops-full') {
+        type('a-time', '20'); type('b-time', '30');
+        if (shown('loop-save')) fail('a 51st loop is offered: every save would be refused');
+        press('loop', 'L7');
+        press('delete');
+        type('b-time', '31');
+        if (!shown('loop-save')) fail('no way to save after a delete');
     } else if (scenario === 'hear') {
         if (shown('hear-row')) fail('shown before A is set');
         type('a-time', '10');
