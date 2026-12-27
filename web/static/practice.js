@@ -264,6 +264,7 @@
         const lit = found();
         if (track) {
             loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
+            loopList.fill($('speed'), loopList.speeds(played(), current));
         }
         ['loop-rename', 'loop-delete'].forEach(id => $(id).classList.toggle('hidden', !lit || !both()));
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
@@ -271,7 +272,7 @@
         $('loop-update').classList.toggle('hidden', !moved);
         $('loop-save').textContent = loops.length ? '+ save' : '+ save this loop';
         $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
-        $('loops-row').classList.toggle('hidden', ['loop-update', 'loop-save'].every(id => $(id).classList.contains('hidden')));
+        $('loops-row').classList.toggle('hidden', ['loop-rename', 'loop-update', 'loop-save'].every(id => $(id).classList.contains('hidden')));
         $('loop-edit').classList.toggle('hidden', !naming);
         $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }
@@ -433,6 +434,11 @@
     function apply() {
         trimPast();
         loopList.keep(track.name, played()); // choosing something else will not lose it
+        // The pencil, the bin and "update" are about the loop the list shows.
+        const shown = loopList.playedLoop(played(), current);
+        if (shown) {
+            current = shown.name;
+        }
         player.setSettings(settings());
         updateHearing();
         render();
@@ -522,7 +528,6 @@
         $('loop').setAttribute('aria-checked', loop ? 'true' : 'false');
         setText($('a-time'), a);
         setText($('b-time'), b);
-        $('speed-value').textContent = $('speed').value + ' %';
         $('transpose-value').textContent = window.JCFormatSigned(transpose);
         $('tune-value').textContent = window.JCFormatSigned(Number($('tune').value));
         ['transpose-minus', 'transpose-value', 'transpose-plus', 'tune', 'tune-value'].forEach(id => { $(id).disabled = !player.exact; });
@@ -577,7 +582,8 @@
             naming = null;
             loops = kept;
             loopsChanged = false;
-            const onScreen = loops.find(l => l.start === a && l.end === b && l.speed === set.speed);
+            const onScreen = loops.find(l => l.start === a && l.end === b && l.speed === set.speed) ||
+                loops.find(l => l.start === a && l.end === b);
             current = onScreen ? onScreen.name : null;
         }
         $('speed').value = set.speed;
@@ -605,7 +611,7 @@
     // Changed from another device: this page follows, at rest only.
     async function refresh() {
         if (document.hidden || !player.paused || saving || wave.dragging ||
-            [$('a-time'), $('b-time'), $('loop-name'), $('loop-choice')].includes(document.activeElement)) {
+            [$('a-time'), $('b-time'), $('loop-name'), $('loop-choice'), $('speed')].includes(document.activeElement)) {
             return;
         }
         try {
@@ -661,16 +667,18 @@
         });
         $('hear-join').addEventListener('click', () => hear('join'));
         $('hear-seconds').addEventListener('change', setHearSeconds);
-        [['speed', 100], ['tune', 0]].forEach(([id, normal]) => {
-            $(id).addEventListener('input', () => {
-                player.setSettings(settings());
-                render();
-            });
-            $(id).addEventListener('change', apply);
-            $(id + '-value').addEventListener('click', () => {
-                $(id).value = normal;
-                apply();
-            });
+        $('speed').addEventListener('change', () => {
+            $('speed').blur(); // the keys act again
+            apply();
+        });
+        $('tune').addEventListener('input', () => {
+            player.setSettings(settings());
+            render();
+        });
+        $('tune').addEventListener('change', apply);
+        $('tune-value').addEventListener('click', () => {
+            $('tune').value = 0;
+            apply();
         });
         $('transpose-minus').addEventListener('click', () => setTranspose(transpose - 1));
         $('transpose-plus').addEventListener('click', () => setTranspose(transpose + 1));
@@ -684,7 +692,7 @@
             b: () => setMarker('b', player.currentTime),
             l: toggleLoop,
         };
-        const typing = el => el && el.tagName === 'INPUT' && el.type !== 'range';
+        const typing = el => el && ((el.tagName === 'INPUT' && el.type !== 'range') || el.tagName === 'SELECT');
         document.addEventListener('keydown', e => {
             if (track && !typing(e.target) && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
                 e.preventDefault();

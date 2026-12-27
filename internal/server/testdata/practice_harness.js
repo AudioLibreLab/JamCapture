@@ -16,7 +16,7 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^speed$|^tune$|^loop-name$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' || id === 'tune' ? 'range' : 'text',
+    return { id, tagName: /-time$|^tune$|^loop-name$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: id === 'tune' ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
@@ -192,16 +192,19 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('all undone', $('a-time').value, '');
         if (shown('undo') || shown('clear-row')) fail('still offered');
     } else if (scenario === 'speed') {
-        $('speed').value = '85'; $('speed').fire('input');
-        $('speed').value = '70'; $('speed').fire('input');
-        expect('live', player.set.speed, 70);
+        const list = () => $('speed').value + ' ' + ($('speed').innerHTML.match(/>([^<]*saved)</) || ['', 'none'])[1];
+        expect('at first', list(), '100 none');
+        $('speed').value = '70'; $('speed').fire('change');
         await flush();
-        expect('requests while sliding', saved.length, 0);
-        $('speed').fire('change');
-        await flush();
-        expect('saved', saved.map(s => s.speed).join(), '70');
-        $('speed-value').fire('click');
-        expect('back', player.set.speed, 100);
+        expect('heard and saved', player.set.speed + ' ' + saved.map(s => s.speed).join(), '70 70');
+        type('a-time', '20'); type('b-time', '30');
+        keep('Solo');
+        $('speed').value = '55'; $('speed').fire('change');
+        expect('the speed of the loop is marked', list(), '55 70 % · saved');
+        expect('still the same loop', names(), 'Solo*');
+        if (!shown('loop-update')) fail('no way to give it this speed');
+        $('loop-update').fire('click');
+        expect('its new speed', list(), '55 none');
     } else if (scenario === 'pitch') {
         for (let i = 0; i < 14; i++) $('transpose-plus').fire('click');
         expect('at most an octave', player.set.transpose, 12);
@@ -256,6 +259,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         key(' ', $('a-time')); key('a', $('a-time'));
         if (!player.paused || player.set.loop.enabled || $('a-time').value) fail('keys act while typing a time');
         key('l', $('speed'));
+        expect('letters pick in an open list', loop(), 'off 0 0');
+        key('l', $('tune'));
         expect('keys on the slider', loop(), 'on 0 0');
     } else if (scenario === 'saved-passage') {
         expect('loaded', loop() + ' ' + player.set.speed, 'on 12.5 20.25 70');
@@ -338,7 +343,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         $('undo').fire('click');
         $('undo').fire('click');
         expect('rename and update undone', names() + ' ' + loop(), 'Intro,&lt;Solo&gt; &quot;1&quot; on 5 9.1');
-        expect('told in the list', choices().pop().label, '&lt;Solo&gt; &quot;1&quot;, changed · 0:05 – 0:09 · 60 %');
+        expect('told in the list', choices().pop().label, '&lt;Solo&gt; &quot;1&quot;, changed · 0:05 – 0:09');
         await flush();
         expect('the undo is saved', saved[saved.length - 1].loops[1].end, 9);
         // Refused by the server: sent again with the next change.
@@ -354,13 +359,13 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
     } else if (scenario === 'whole-song') {
-        expect('at first', choices().map(o => o.label).join(), 'Whole song · 100 %');
+        expect('at first', choices().map(o => o.label).join(), 'Whole song');
         if (shown('loop-rename') || shown('loop-delete')) fail('the whole song can be renamed');
         type('a-time', '20'); type('b-time', '30');
-        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30 · 100 %');
+        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30');
         choose('whole');
         expect('whole song, repeated', loop(), 'on 0 0');
-        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song · 100 %,Not saved · 0:20 – 0:30 · 100 %');
+        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song,Not saved · 0:20 – 0:30');
         choose('passage');
         expect('passage again', loop(), 'on 20 30');
         key('l');
@@ -373,6 +378,28 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('cleared: gone from the list too', choices().length, 1);
         await flush();
         if (saved.some(b => 'loops' in b)) fail('the loops are sent though unchanged');
+    } else if (scenario === 'same-place') {
+        // The buttons are always about the loop the list shows.
+        type('a-time', '20'); type('b-time', '30');
+        $('speed').value = '70'; $('speed').fire('change');
+        keep('Solo');
+        $('speed').value = '50'; $('speed').fire('change');
+        keep('Solo slow');
+        press('loop', 'Solo');
+        $('speed').value = '50'; $('speed').fire('change');
+        expect('slower, still Solo', names(), 'Solo*,Solo slow');
+        expect('update is for it', $('loop-update').textContent, 'update Solo');
+        press('delete');
+        expect('it is the one deleted', names(), 'Solo slow*');
+        $('undo').fire('click');
+        type('b-time', '40');
+        $('speed').value = '100'; $('speed').fire('change');
+        keep('Long');
+        press('loop', 'Solo');
+        type('b-time', '40'); // now at the place of another loop
+        expect('shown', names(), 'Solo,Solo slow,Long*');
+        press('delete');
+        expect('the one shown is deleted', names(), 'Solo,Solo slow');
     } else if (scenario === 'saved-loops-old-server') {
         oldServer = true;
         type('a-time', '20'); type('b-time', '30');

@@ -627,6 +627,7 @@
         if (selectedTrack) {
             setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
+            loopList.fill($('backing-speed'), loopList.speeds(selectedTrack.settings));
             $('backing-pitch').textContent = pitchText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
@@ -1305,6 +1306,11 @@
             const value = $('backing-plays').value;
             $('backing-plays').blur(); // the keys act again
             change(() => chooseLoop(value));
+        });
+        $('backing-speed').addEventListener('change', () => {
+            const speed = Number($('backing-speed').value);
+            $('backing-speed').blur();
+            change(() => changePlayed(() => ({ speed }))); // the saved loops keep theirs
         });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 

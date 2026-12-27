@@ -15,10 +15,10 @@ window.JCLoops = (function () {
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
 
-    // "0:58 – 1:33 · 70 %", to the millisecond when the two would read the same.
+    // "0:58 – 1:33", to the millisecond when the two would read the same.
     function describe(p) {
         const format = clock(p.start) === clock(p.end) ? window.JCFormatMs : clock;
-        return `${format(p.start)} – ${format(p.end)} · ${p.speed} %`;
+        return `${format(p.start)} – ${format(p.end)}`;
     }
 
     function recall(track) {
@@ -42,26 +42,39 @@ window.JCLoops = (function () {
         }
     }
 
+    // The saved loop that is played, whatever the speed: a loop is a place in the
+    // song. Of two at the same place, the one being changed, or of this speed.
+    function playedLoop(settings, current) {
+        const there = (settings.loops || []).filter(l => isPassage(l) && samePlace(l, settings.loop));
+        return there.find(l => l.name === current) || there.find(l => l.speed === settings.speed) || there[0] || null;
+    }
+
     // settings: of the track. current: the name of the loop being changed, if any.
     // Returns { value, options: [{ value, label }] }; the values are "whole",
     // "loop:<name>" and "passage".
     function list(track, settings, current) {
         const saved = settings.loops || [];
-        const now = { start: settings.loop.start, end: settings.loop.end, speed: settings.speed };
-        const kept = l => saved.some(s => samePlace(s, l) && s.speed === l.speed);
-        const options = [{ value: 'whole', label: isPassage(now) ? 'Whole song' : `Whole song · ${settings.speed} %` }]
+        const loop = playedLoop(settings, current);
+        const options = [{ value: 'whole', label: 'Whole song' }]
             .concat(saved.map(l => ({ value: 'loop:' + l.name, label: `${l.name} · ${describe(l)}` })));
-        const passage = isPassage(now) ? (kept(now) ? null : now) : recall(track);
-        if (passage && !kept(passage)) {
-            const changed = passage === now && (saved.find(l => l.name === current) || saved.find(l => samePlace(l, now)));
+        const now = isPassage(settings.loop) ? settings.loop : null;
+        const passage = now || recall(track);
+        if (passage && !saved.some(l => samePlace(l, passage))) {
+            const changed = now && saved.find(l => l.name === current);
             options.push({ value: 'passage', label: `${changed ? changed.name + ', changed' : 'Not saved'} · ${describe(passage)}` });
         }
-        let value = 'whole';
-        if (isPassage(now)) {
-            const exact = saved.filter(l => samePlace(l, now) && l.speed === now.speed);
-            value = !exact.length ? 'passage' : 'loop:' + (exact.find(l => l.name === current) || exact[0]).name;
+        return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : 'passage', options };
+    }
+
+    // The speeds, the one of now chosen. The speed saved with the loop is marked
+    // once another one is played: the way back.
+    function speeds(settings, current) {
+        const loop = playedLoop(settings, current);
+        const options = [];
+        for (let p = 100; p >= 50; p -= 5) {
+            options.push({ value: String(p), label: `${p} %${loop && loop.speed === p && p !== settings.speed ? ' · saved' : ''}` });
         }
-        return { value, options };
+        return { value: String(settings.speed), options };
     }
 
     // The loop and the speed of a choice, or null if it is no longer there. A
@@ -94,5 +107,5 @@ window.JCLoops = (function () {
         }
     }
 
-    return { list, settingsOf, keep, fill, forget: track => remember(track, null) };
+    return { list, speeds, playedLoop, settingsOf, keep, fill, forget: track => remember(track, null) };
 })();

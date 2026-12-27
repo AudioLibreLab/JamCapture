@@ -39,7 +39,7 @@
             <span><b>Backing track</b> <button type="button" class="help" data-help="help-backing" aria-label="Help">ⓘ</button></span>
             <button type="button" class="switch" id="backing-switch" role="switch" aria-label="Backing track"></button>
         </div>
-        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Plays chooses the whole song or one of your loops; Loop repeats it until STOP. The list icon chooses another track. The sliders icon opens the Practice page, to make loops, and set the speed and the key. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
+        <div class="popover hidden" id="help-backing">Plays the selected track from JamCapture and starts it with REC. Plays chooses the whole song or one of your loops, at its speed; the speed beside it is for now, your loops do not change. Loop repeats until STOP. The list icon chooses another track. The sliders icon opens the Practice page, to make loops, and set the speed and the key. Off: play it in YouTube or JJazzLab, it is recorded anyway.</div>
         <div class="row sub" id="backing-chooser">
             <span><button type="button" class="play" id="backing-play" aria-label="Play">▶</button> <span id="backing-name">Choose a track, or play music in another app</span></span>
             <button type="button" class="icon" id="backing-change" title="Choose another track" aria-label="Choose another track"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 11h9M4 16h6M17.5 17.5V10l3 1.5"/><circle cx="15.5" cy="17.5" r="2"/></svg></button>
@@ -49,7 +49,7 @@
             <button type="button" class="switch" id="backing-loop" role="switch" aria-label="Loop"></button>
         </div>
         <div class="row sub hidden" id="backing-options">
-            <span class="plays"><label for="backing-plays">Plays</label> <select id="backing-plays"><option value="whole">Whole song</option></select> <small id="backing-pitch"></small></span>
+            <span class="plays"><label for="backing-plays">Plays</label> <select id="backing-plays"><option value="whole">Whole song</option></select> <select id="backing-speed" title="Speed, for now" aria-label="Speed, for now"><option value="100">100 %</option></select> <small id="backing-pitch"></small></span>
             <a href="/practice" class="icon" id="backing-adjust" title="Set the loop, speed and key" aria-label="Set the loop, speed and key"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="17" r="2"/></svg></a>
         </div>
         <div class="row sub hidden" id="backing-link">
