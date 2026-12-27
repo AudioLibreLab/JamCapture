@@ -139,19 +139,46 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         $('clear').fire('click');
         expect('A cleared', $('a-time').value, '');
     } else if (scenario === 'drag') {
-        hooks.select(20, 25); hooks.select(20, 30);
+        type('a-time', '20'); type('b-time', '30');
         await flush();
-        expect('requests while dragging', saved.length, 0);
-        hooks.done(true);
+        const before = saved.length;
+        hooks.move('a', 22); hooks.move('a', 25);
         await flush();
-        expect('dragged', loop(), 'on 20 30');
-        expect('plays from A', player.currentTime, 20);
-        hooks.move('a', 40); hooks.done(false);
+        expect('requests while dragging', saved.length, before);
+        hooks.done();
         await flush();
+        expect('dragged', loop(), 'on 25 30');
+        expect('requests', saved.length, before + 1);
+        hooks.move('a', 40); hooks.done();
         expect('A stops before B', loop(), 'on 29.95 30');
-        expect('requests', saved.length, 2);
-        hooks.select(60, 60); hooks.done(true);
-        expect('at the very end', loop(), 'on 59.95 60');
+    } else if (scenario === 'undo') {
+        if (shown('undo')) fail('offered with nothing to undo');
+        const z = target => document.on.keydown({ key: 'z', ctrlKey: true, target: target || $('body'), preventDefault() {} });
+        type('a-time', '10'); type('b-time', '20');
+        for (let i = 0; i < 5; i++) $('b-plus').fire('click', {});
+        hooks.move('a', 11); hooks.move('a', 15); hooks.done();
+        $('clear').fire('click');
+        expect('cleared', loop(), 'off 0 0');
+        if (!shown('undo') || shown('clear') || !shown('clear-row')) fail('no undo after clear');
+        $('undo').fire('click');
+        expect('clear undone', loop(), 'on 15 20.05');
+        z();
+        expect('drag undone in one go', loop(), 'on 10 20.05');
+        z($('a-time'));
+        expect('while typing, the field undoes itself', loop(), 'on 10 20.05');
+        z();
+        expect('the steps undone in one go', loop(), 'on 10 20');
+        type('a-time', '30'); // B goes
+        z();
+        expect('B is back', loop(), 'on 10 20');
+        await flush();
+        expect('saved', JSON.stringify(saved[saved.length - 1].loop), '{"enabled":true,"start":10,"end":20}');
+        type('b-time', '20'); // no change
+        z();
+        expect('a change of nothing is not undone', $('b-time').value, '');
+        z(); z();
+        expect('all undone', $('a-time').value, '');
+        if (shown('undo') || shown('clear-row')) fail('still offered');
     } else if (scenario === 'speed') {
         $('speed').value = '85'; $('speed').fire('input');
         $('speed').value = '70'; $('speed').fire('input');
@@ -277,9 +304,6 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (!player.paused || part() !== 'none' || lit('hear-a')) fail('pause does not end it');
         type('a-time', '10'); type('b-time', '30');
         $('hear-join').fire('click');
-        hooks.select(20, 25); hooks.done(true);
-        if (part() !== 'none' || player.paused) fail('goes on with another passage');
-        $('hear-a').fire('click');
         hooks.seek(50);
         if (part() !== 'none' || player.currentTime !== 50) fail('a click on the picture does not play from there');
         $('hear-a').fire('click');

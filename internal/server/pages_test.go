@@ -724,6 +724,30 @@ func TestPlayer(t *testing.T) {
 	}
 }
 
+// The picture of the Practice page (testdata/waveform_harness.js).
+func TestWaveform(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	for _, scenario := range []string{
+		"sweep-zooms", // and never moves A or B
+		"line-is-not-a-handle",
+		"label-moves",
+		"click-plays",
+		"cancelled",
+		"own-zoom-kept", // after hearing A or the join
+	} {
+		out, err := exec.Command(node, "testdata/waveform_harness.js", "../../web/static/waveform.js", scenario).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: node: %v\n%s", scenario, err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != "ok" {
+			t.Errorf("%s: %s", scenario, got)
+		}
+	}
+}
+
 func TestPracticePageServed(t *testing.T) {
 	s := newTestServer(t)
 	w := httptest.NewRecorder()
@@ -756,6 +780,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"steps", // 10 ms, 100 and 1 with a key; never crossed
 		"whole-track",
 		"drag", // saved once, at the end
+		"undo", // every change of A and B, clear included
 		"speed",
 		"pitch",
 		"pitch-not-here", // no engine: said, not offered

@@ -1,13 +1,13 @@
 // The picture of a track on the Practice page: outline, A and B, playback
-// line. Drag across it to choose a passage, drag A or B to move it, click to
-// play from there, wheel to zoom.
+// line. Sweep across it to zoom there, drag the label of A or B to move it,
+// click to play from there, wheel to zoom.
 (function () {
     'use strict';
 
     const FLAG = 24;      // the A and B labels, in pixels
     const MIN_VIEW = 0.5; // seconds
 
-    // on: { select(a, b), move('a' or 'b', t), done(), seek(t) }
+    // on: { move('a' or 'b', t), done(), seek(t) }
     window.JCWaveform = function (canvas, on) {
         const g = canvas.getContext('2d');
         let state = { outline: null, duration: 0, a: null, b: null, loop: false, position: 0 };
@@ -83,24 +83,30 @@
                 g.textAlign = 'center';
                 g.fillText(name, left + FLAG / 2, 16);
             });
+            if (drag && drag.moved && !drag.marker) { // what the sweep will show
+                g.globalAlpha = 0.15;
+                g.fillStyle = color('--text');
+                g.fillRect(Math.min(drag.px, drag.now), 0, Math.abs(drag.now - drag.px), h);
+                g.globalAlpha = 1;
+            }
             g.fillStyle = color('--text');
             g.fillRect(x(state.position) - 0.75, 0, 1.5, h);
         }
 
-        // The marker under a pointer; wider for a finger.
+        // The marker whose label is under a pointer, wider for a finger. Not the
+        // line: a sweep that starts on it must not move A or B.
         function under(e) {
-            const px = e.offsetX;
-            const reach = e.pointerType === 'touch' ? 22 : 8;
+            const reach = e.pointerType === 'touch' ? 14 : 2;
             const far = (t, dir) => {
-                if (t === null) {
+                if (t === null || e.offsetY > FLAG + reach) {
                     return Infinity;
                 }
-                const d = (px - x(t)) * dir; // positive on the side of the label
-                return d >= 0 && d <= FLAG && e.offsetY <= FLAG ? 0 : Math.abs(d);
+                const d = (e.offsetX - x(t)) * dir; // positive on the side of the label
+                return d >= -reach && d <= FLAG + reach ? Math.abs(d) : Infinity;
             };
             const a = far(state.a, 1);
             const b = far(state.b, -1);
-            return Math.min(a, b) > reach ? null : a <= b ? 'a' : 'b';
+            return a === Infinity && b === Infinity ? null : a <= b ? 'a' : 'b';
         }
 
         canvas.addEventListener('pointerdown', e => {
@@ -108,44 +114,55 @@
                 return;
             }
             canvas.setPointerCapture(e.pointerId);
-            drag = { marker: under(e), px: e.offsetX, moved: false };
+            const marker = under(e);
+            // Held where it was taken: it does not jump under the pointer.
+            drag = { marker, px: e.offsetX, now: e.offsetX, held: marker ? x(state[marker]) - e.offsetX : 0, moved: false };
         });
         canvas.addEventListener('pointermove', e => {
             if (!drag) {
-                canvas.style.cursor = under(e) ? 'ew-resize' : 'crosshair';
+                canvas.style.cursor = under(e) ? 'ew-resize' : 'zoom-in';
                 return;
             }
             if (!drag.moved && Math.abs(e.offsetX - drag.px) < 5) {
                 return;
             }
             drag.moved = true;
-            const t = time(e.offsetX);
+            drag.now = e.offsetX;
             if (drag.marker) {
-                on.move(drag.marker, t);
+                on.move(drag.marker, time(e.offsetX + drag.held));
             } else {
-                const start = time(drag.px);
-                on.select(Math.min(start, t), Math.max(start, t));
+                draw();
             }
         });
         canvas.addEventListener('pointerup', () => {
             const was = drag;
             drag = null;
-            if (was && was.moved) {
-                on.done(!was.marker);
-            } else if (was) {
+            if (!was) {
+                return;
+            }
+            if (!was.moved) {
                 on.seek(time(was.px));
+            } else if (was.marker) {
+                on.done();
+            } else {
+                const start = time(Math.min(was.px, was.now));
+                before = null; // chosen by hand: it stays
+                show(start, time(Math.max(was.px, was.now)) - start);
+                draw();
             }
         });
         canvas.addEventListener('pointercancel', () => {
             const was = drag;
             drag = null;
-            if (was && was.moved) {
-                on.done(false);
+            if (was && was.moved && was.marker) {
+                on.done();
             }
+            draw();
         });
         canvas.addEventListener('wheel', e => {
             if (state.outline) {
                 e.preventDefault();
+                before = null;
                 zoomAt(e.deltaY > 0 ? 1.25 : 0.8, time(e.offsetX));
             }
         }, { passive: false });
@@ -164,6 +181,7 @@
                 if (!state.outline) {
                     return;
                 }
+                before = null;
                 const middle = state.position >= from && state.position <= to ? state.position : (from + to) / 2;
                 if (what === 'in' || what === 'out') {
                     zoomAt(what === 'in' ? 0.5 : 2, middle);

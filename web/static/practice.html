@@ -21,7 +21,7 @@
 
     <div id="practice" class="hidden">
         <div class="note hidden" id="blocked" role="status">Recording: the track plays from the Record page.</div>
-        <canvas class="wave" id="wave" role="img" aria-label="The track: drag to choose a passage"></canvas>
+        <canvas class="wave" id="wave" role="img" aria-label="The track: click to play from there, sweep to zoom"></canvas>
         <div class="zoom"><span>Zoom</span> <button type="button" class="step" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" class="step" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" class="step" id="zoom-loop" title="Show the passage from A to B" aria-label="Zoom on A to B">A–B</button><button type="button" class="step" id="zoom-all" title="Show the whole track" aria-label="Show the whole track">all</button></div>
         <div class="group">
             <div class="row">
@@ -42,7 +42,7 @@
                     <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option>
                 </select>
             </div>
-            <div class="row clear"><a id="clear" role="button" tabindex="0">clear A and B</a></div>
+            <div class="row clear hidden" id="clear-row"><a id="undo" class="hidden" role="button" tabindex="0" title="Undo the last change of A or B (Ctrl+Z)">↶ undo</a><a id="clear" role="button" tabindex="0">clear A and B</a></div>
         </div>
         <div class="group" id="sound">
             <div class="row">
@@ -58,7 +58,7 @@
         </div>
         <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.</div>
         <div class="note">
-            Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. Or drag across the picture, then drag A or B.
+            Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. On the picture, click to play from there, sweep to zoom, drag the A or B label to move it.
             <b>Hear B → A</b> plays the end, then the beginning: move B until the beat carries on.
             Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.
         </div>
