@@ -529,6 +529,11 @@ async function pressRec() {
         song.dispatch('change');
         await advance(600);
         if (song.value !== 'Jam') fail('emptied song is "' + song.value + '", want Jam');
+        song.value = "L'été indien";
+        song.dispatch('input');
+        song.dispatch('change');
+        await flush();
+        if (!posts.includes("/api/song-name?name=L'été indien") && !posts.some(p => decodeURIComponent(p.replace(/\+/g, ' ')).endsWith("name=L'été indien"))) fail('accents refused: ' + $('detail').textContent);
         // Invalid: not sent.
         const before = posts.length;
         song.value = 'a/b';

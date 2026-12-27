@@ -1387,6 +1387,11 @@ func (s *Server) handleFileStream(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, filename, info.ModTime(), file)
 }
 
+// attachment is the header that saves a file under its name, in any alphabet.
+func attachment(name string) string {
+	return mime.FormatMediaType("attachment", map[string]string{"filename": name})
+}
+
 // handleFileDownload serves a file for download
 func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -1444,7 +1449,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
+	w.Header().Set("Content-Disposition", attachment(filename))
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", info.Size()))
 
 	// Open and serve the file
@@ -2669,7 +2674,7 @@ func (s *Server) handleBackingtrackDownload(w http.ResponseWriter, r *http.Reque
 	}
 
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", fileName))
+	w.Header().Set("Content-Disposition", attachment(fileName))
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", info.Size()))
 
 	// Open and serve the file

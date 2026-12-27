@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -712,13 +713,13 @@ func validateFileName(name string) string {
 	}
 
 	for _, r := range name {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' || r == '-' || r == '_') {
-			return fmt.Sprintf("Song name contains invalid character '%c'. Only letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.", r)
+		if !util.InFileName(r) {
+			return fmt.Sprintf("Song name contains invalid character '%c'. Only letters, numbers, spaces, hyphens (-), underscores (_) and apostrophes (') are allowed.", r)
 		}
 	}
 
-	if len(name) > 100 {
-		return "Song name must be 100 characters or less"
+	if utf8.RuneCountInString(name) > maxSongName || len(name) > maxSongBytes {
+		return "Song name is too long"
 	}
 
 	return ""

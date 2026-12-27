@@ -33,7 +33,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    **name your song** (`Jam` by default). The file gets the date and time after the name
    (`Jam_20261209_195837`), so takes never overwrite each other. The name you type is saved
    (`song_name` in the configuration file) and suggested again next time; empty the field to
-   go back to `Jam`. Names may hold letters, digits, spaces, `-` and `_`, and the files are
+   go back to `Jam`. Names may hold letters (accents too), digits, spaces, `-`, `_` and `'`, and the files are
    named exactly so. The names of your existing songs are suggested while you type. A take started with a backing track is named after the track
    (`cours251_20261210_112200`), unless you have just typed a name.
 2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing

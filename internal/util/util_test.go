@@ -15,6 +15,9 @@ func TestCleanFileName(t *testing.T) {
 		{"keeps hyphens and underscores", "My-Song_Name", "My-Song_Name"},
 		{"path traversal stripped", "../../etc/passwd", "etcpasswd"},
 		{"empty string", "", ""},
+		{"keeps accents and apostrophes", "Été à l'océan", "Été à l'océan"},
+		{"keeps other alphabets", "Калинка 上を向いて", "Калинка 上を向いて"},
+		{"strips what is not text", "a\u202e\u0000\ufffdb", "ab"},
 	}
 
 	for _, tt := range tests {
