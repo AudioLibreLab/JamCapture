@@ -10,13 +10,16 @@ The tracks are often live recordings whose tempo drifts, so the ear decides: the
 
 ## Practice page
 
-    [A here]  ‹ 1:02.500 ›   [Hear A]
-    [B here]  ‹ 1:14.310 ›   [Hear B → A]  from [2 s ▾] before B
+    [A here]            ‹ 1:02.500 ›
+    [B here]            ‹ 1:14.310 ›
+    [Hear A] [Hear B → A]     [2 s ▾]
 
-- **Hear A** repeats the first second after A.
-- **Hear B → A** repeats the end of the passage, then 2 seconds from A: the join, as the loop will play it.
-- **The time before B is a setting**: 1, 2, 3, 5 or 10 seconds, 2 at first. It can change while it plays, and this browser
-  remembers it.
+- **Hear A** repeats the 2 seconds after A.
+- **Hear B → A** repeats the 2 seconds before B, then the 2 seconds after A: the join, as the loop will play it.
+- **One setting for these times**: 1, 2, 3, 5 or 10 seconds, 2 at first, the same after A, before B and after the join. It
+  can change while it plays, and this browser remembers it. One, not three: what matters is how much to hear
+  around the marker, and the page stays simple.
+- They have their own row: the A and B rows are already full on a phone.
 - Pressing one starts the sound if needed. Pressing it again goes back to the normal loop, still playing. Pressing the
   other one switches to it. Pause, or choosing another passage by dragging across the picture, ends it.
 - While it repeats, ‹ ›, dragging a marker and typing a time work as usual: the change is heard at the next pass, which starts at once.
@@ -27,8 +30,8 @@ The tracks are often live recordings whose tempo drifts, so the ear decides: the
 
 - Hear A needs A; Hear B → A needs both. Without them, the button is disabled.
 - They work with the Loop switch off, and do not change it.
-- A passage shorter than the time before B: it starts from A. Shorter than 2 seconds: the whole passage repeats.
-- Hear A stops at the end of the track if it is less than a second away, and repeats.
+- A passage no longer than the time chosen: Hear B → A repeats the whole passage.
+- Hear A plays on past B if B is closer than the time chosen; it stops at the end of the track, and repeats.
 - Never saved with the track, and never used by REC or the Record page. Not available while a recording runs.
 
 ## How
@@ -49,7 +52,7 @@ Finding the tempo and drawing the beats was set aside: often wrong when the temp
 
 ## Non-goals
 
-Tempo, beats, snapping, changing the audio, saving several loops, a setting for the second after A or the 2 seconds of the join.
+Tempo, beats, snapping, changing the audio, saving several loops, a separate time before B and after A.
 
 ## Tests
 
