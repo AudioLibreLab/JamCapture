@@ -213,7 +213,7 @@
     function deleteLoop() {
         remember();
         setLoops(loops.filter(l => l.name !== current));
-        say(current + ' deleted; undo brings it back');
+        say(current + ' deleted; Undo brings it back');
         current = null;
         naming = null;
         apply();
@@ -226,6 +226,8 @@
         }
         naming = what;
         $('loop-name').value = what === 'rename' ? current : 'Loop ' + n;
+        // The name is asked where the button is.
+        $(what === 'rename' ? 'loop-row' : 'new-row').after($('loop-edit'));
         render();
         $('loop-name').focus();
         $('loop-name').select();
@@ -266,13 +268,12 @@
             loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
             loopList.fill($('speed'), loopList.speeds(played(), current));
         }
-        ['loop-rename', 'loop-delete'].forEach(id => $(id).classList.toggle('hidden', !lit || !both()));
+        $('loop-row').classList.toggle('hidden', !lit || !both());
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
-        $('loop-update').textContent = lit ? 'update ' + lit.name : '';
         $('loop-update').classList.toggle('hidden', !moved);
-        $('loop-save').textContent = loops.length ? '+ save' : '+ save this loop';
+        $('loop-save').textContent = loops.length ? 'Save as new loop' : 'Save this loop';
         $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
-        $('loops-row').classList.toggle('hidden', ['loop-rename', 'loop-update', 'loop-save'].every(id => $(id).classList.contains('hidden')));
+        $('new-row').classList.toggle('hidden', $('loop-save').classList.contains('hidden'));
         $('loop-edit').classList.toggle('hidden', !naming);
         $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }
@@ -647,15 +648,7 @@
         $('loop-rename').addEventListener('click', () => openNaming('rename'));
         $('loop-delete').addEventListener('click', deleteLoop);
         const links = { 'loop-save': () => openNaming('new'), 'loop-update': updateLoop, 'loop-cancel': closeNaming };
-        Object.keys(links).forEach(id => {
-            $(id).addEventListener('click', links[id]);
-            $(id).addEventListener('keydown', e => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    links[id]();
-                }
-            });
-        });
+        Object.keys(links).forEach(id => $(id).addEventListener('click', links[id]));
         $('loop-ok').addEventListener('click', confirmName);
         $('loop-name').addEventListener('keydown', e => {
             if (e.key === 'Enter') {
@@ -708,10 +701,6 @@
                 if (!e.repeat) {
                     act();
                 }
-            } else if (e.key === 'Enter' && e.target === $('clear')) {
-                clear();
-            } else if (e.key === 'Enter' && e.target === $('undo')) {
-                undo();
             }
         });
         // Space on a button that has the focus would press it as well.
