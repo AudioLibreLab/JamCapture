@@ -36,6 +36,12 @@
                 <button type="button" class="here b" id="b-here">B here</button>
                 <span class="acts"><button type="button" class="step" id="b-minus" aria-label="B earlier">‹</button><input class="field" id="b-time" placeholder="–" inputmode="decimal" autocomplete="off" aria-label="End of the passage"><button type="button" class="step" id="b-plus" aria-label="B later">›</button></span>
             </div>
+            <div class="row hear hidden" id="hear-row">
+                <span class="acts"><button type="button" class="step" id="hear-a" aria-pressed="false" title="Repeat what follows A">Hear A</button><button type="button" class="step" id="hear-join" aria-pressed="false" title="Repeat the end, then the beginning">Hear B → A</button></span>
+                <select id="hear-seconds" title="How much to hear" aria-label="How much to hear">
+                    <option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option>
+                </select>
+            </div>
             <div class="row clear"><a id="clear" role="button" tabindex="0">clear A and B</a></div>
         </div>
         <div class="group" id="sound">
@@ -53,6 +59,7 @@
         <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.</div>
         <div class="note">
             Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. Or drag across the picture, then drag A or B.
+            <b>Hear B → A</b> plays the end, then the beginning: move B until the beat carries on.
             Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.
         </div>
         <div class="note"><kbd>space</kbd> play <kbd>A</kbd> <kbd>B</kbd> set <kbd>L</kbd> loop</div>

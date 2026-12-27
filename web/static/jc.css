@@ -320,8 +320,9 @@ button.icon { cursor: pointer; }
              min-width: 40px; min-height: 40px; padding: 0 8px; cursor: pointer; }
 .row.marker .acts { gap: 8px; }
 .zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
+.row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
 .row.clear { justify-content: flex-end; }
-.row:has(+ .row.clear > .hidden) { border-bottom: none; }
+.row:has(+ .row.clear > .hidden), .row:has(+ .row.hear.hidden + .row.clear > .hidden) { border-bottom: none; }
 .row.clear:has(.hidden) { display: none; }
 .row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }
 .row.marker .value { font: inherit; color: var(--blue); background: none; border: none; width: 48px; min-height: 40px; padding: 0;

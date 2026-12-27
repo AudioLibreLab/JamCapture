@@ -14,6 +14,7 @@
         let from = 0;     // what is shown, in seconds
         let to = 1;
         let drag = null;
+        let before = null; // what was shown before focus()
 
         const x = t => (t - from) / (to - from) * canvas.clientWidth;
         const time = px => Math.max(0, Math.min(state.duration, from + px / canvas.clientWidth * (to - from)));
@@ -175,6 +176,19 @@
                     show(0, state.duration);
                 }
                 draw();
+            },
+            // Shows these seconds on each side of a marker, until unfocus().
+            focus(t, seconds) {
+                before = before || { from, to };
+                show(t - 1.2 * seconds, 2.4 * seconds);
+                draw();
+            },
+            unfocus() {
+                if (before) {
+                    show(before.from, before.to - before.from);
+                    before = null;
+                    draw();
+                }
             },
             get dragging() { return !!drag; },
         };

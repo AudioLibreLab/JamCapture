@@ -7,6 +7,7 @@
     const MAX_TRANSPOSE = 12; // semitones
     const MIN_LOOP = 0.05; // seconds, as the server
     const NOTE_MS = 6000;
+    const HEAR_KEY = 'jamcapture-hear-seconds';
 
     const $ = id => document.getElementById(id);
     const player = window.JCPlayer($('player'));
@@ -26,12 +27,15 @@
             render();
         },
         done: chosen => {
+            if (chosen) {
+                hearing = null; // another passage: all of it first
+            }
             apply();
             if (chosen) {
                 player.currentTime = a;
             }
         },
-        seek: t => { player.currentTime = t; render(); },
+        seek: t => { stopHearing(); player.currentTime = t; render(); },
     });
 
     let track = null;
@@ -39,6 +43,8 @@
     let b = null;
     let loop = false;
     let transpose = 0;      // semitones
+    let hearing = null;     // what repeats while a marker is set: 'a', 'join' or null
+    let heard = '';         // the same with its times, as the player has it
     let blocked = false;    // a recording is under way
     let saving = false;
     let unsaved = false;
@@ -158,9 +164,94 @@
         apply();
     }
 
+    // ===== hearing A, or the join from B to A =====
+
+    // The part to repeat, or null. The one of the join is played as the loop
+    // will: up to B, then from A.
+    function hearPart() {
+        const seconds = Number($('hear-seconds').value) || 2;
+        const length = player.duration > 0 ? player.duration : Infinity; // still loading
+        if (hearing === 'a' && a !== null) {
+            const start = Math.max(0, Math.min(a, length - MIN_LOOP));
+            const end = Math.min(start + seconds, length);
+            return { start, end, from: start, until: end };
+        }
+        if (hearing === 'join' && both() && length - a >= MIN_LOOP) {
+            const end = Math.min(b, length); // the file may be shorter than it was
+            return { start: a, end, from: Math.max(a, toMs(end - seconds)), until: a + seconds };
+        }
+        return null;
+    }
+
+    // Tells the player, only when the part changes: it starts it again.
+    function updateHearing() {
+        const part = hearPart();
+        const now = part ? JSON.stringify(part) : '';
+        if (!part) {
+            hearing = null;
+            wave.unfocus();
+        }
+        if (now !== heard) {
+            heard = now;
+            player.hear(part);
+        }
+    }
+
+    function focusHeard() {
+        if (hearing) {
+            wave.focus(hearing === 'a' ? a : b, Number($('hear-seconds').value) || 2);
+        }
+    }
+
+    function stopHearing() {
+        hearing = null;
+        updateHearing();
+        render();
+    }
+
+    function hear(which) {
+        if (hearing === which) {
+            stopHearing();
+            return;
+        }
+        if (blocked) {
+            return;
+        }
+        hearing = which;
+        updateHearing();
+        focusHeard();
+        if (player.paused) {
+            play();
+        }
+        render();
+    }
+
+    // The time to hear is a habit, not a setting of the track.
+    function loadHearSeconds() {
+        let saved = null;
+        try {
+            saved = localStorage.getItem(HEAR_KEY);
+        } catch (e) {
+            // Private window: the default.
+        }
+        $('hear-seconds').value = ['1', '2', '3', '5', '10'].includes(saved) ? saved : '2';
+    }
+
+    function setHearSeconds() {
+        try {
+            localStorage.setItem(HEAR_KEY, $('hear-seconds').value);
+        } catch (e) {
+            // Kept until the page is closed.
+        }
+        updateHearing();
+        focusHeard();
+        $('hear-seconds').blur(); // the keys act again
+    }
+
     // Heard now, saved for the next time.
     function apply() {
         player.setSettings(settings());
+        updateHearing();
         render();
         save();
     }
@@ -188,6 +279,7 @@
     function togglePlay() {
         if (!player.paused) {
             player.pause();
+            stopHearing();
         } else if (blocked) {
             say('A recording is under way');
         } else {
@@ -196,8 +288,15 @@
             if (set.enabled && set.end > 0 && (t < set.start || t >= set.end)) {
                 player.currentTime = set.start;
             }
-            player.play().catch(e => say('Could not play: ' + e.message));
+            play();
         }
+    }
+
+    function play() {
+        player.play().catch(e => {
+            stopHearing(); // no button lit without a sound
+            say('Could not play: ' + e.message);
+        });
     }
 
     async function pollStatus() {
@@ -209,6 +308,7 @@
         }
         if (blocked && !player.paused) {
             player.pause(); // it would be recorded
+            stopHearing();
         }
         render();
         setTimeout(pollStatus, STATUS_POLL_MS);
@@ -236,6 +336,13 @@
         $('transpose-value').textContent = window.JCFormatSigned(transpose);
         $('tune-value').textContent = window.JCFormatSigned(Number($('tune').value));
         ['transpose-minus', 'transpose-value', 'transpose-plus', 'tune', 'tune-value'].forEach(id => { $(id).disabled = !player.exact; });
+        $('hear-row').classList.toggle('hidden', a === null);
+        $('hear-join').classList.toggle('hidden', !both());
+        ['a', 'join'].forEach(which => {
+            $('hear-' + which).classList.toggle('on', hearing === which);
+            $('hear-' + which).setAttribute('aria-pressed', hearing === which ? 'true' : 'false');
+            $('hear-' + which).disabled = blocked;
+        });
         $('clear').classList.toggle('hidden', a === null && b === null);
         renderPosition();
     }
@@ -274,6 +381,9 @@
         $('track-name').textContent = window.JCNames.song(current.name.replace(/\.[^.]+$/, ''));
         $('practice').classList.remove('hidden');
         const other = player.url !== current.stream_url;
+        if (other) {
+            stopHearing();
+        }
         player.load(current.stream_url, settings());
         if (other) {
             player.currentTime = player.startPoint();
@@ -320,6 +430,9 @@
                 }
             });
         });
+        $('hear-a').addEventListener('click', () => hear('a'));
+        $('hear-join').addEventListener('click', () => hear('join'));
+        $('hear-seconds').addEventListener('change', setHearSeconds);
         [['speed', 100], ['tune', 0]].forEach(([id, normal]) => {
             $(id).addEventListener('input', () => {
                 player.setSettings(settings());
@@ -368,6 +481,7 @@
     }
 
     async function init() {
+        loadHearSeconds();
         bind();
         pollStatus();
         requestAnimationFrame(animate);

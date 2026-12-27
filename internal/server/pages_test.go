@@ -710,6 +710,9 @@ func TestPlayer(t *testing.T) {
 		"no-worklet",           // http:// from a phone
 		"engine-fails",
 		"cannot-decode",
+		"hear-a",    // a short part repeats, loop off
+		"hear-join", // the end then the start, through the jump of the engine
+		"hear-on-audio",
 	} {
 		out, err := exec.Command(node, "testdata/player_harness.js", "../../web/static/player.js", scenario).CombinedOutput()
 		if err != nil {
@@ -763,6 +766,10 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"saved-passage",
 		"no-track",
 		"other-device", // followed at rest only
+		"hear",         // A, then the join, while the markers move
+		"hear-edges",   // short passage, end of the track, no B, no sound
+		"hear-while-loading",
+		"hear-seconds", // the time around the markers, remembered here only
 	} {
 		out, err := exec.Command(node, "testdata/practice_harness.js", "../../web/static/practice.js", scenario).CombinedOutput()
 		if err != nil {

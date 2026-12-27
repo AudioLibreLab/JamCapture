@@ -15,8 +15,8 @@ trap cleanup EXIT
 
 (cd "$ROOT" && go build -o "$WORK/jamcapture" .)
 mkdir -p "$WORK/Recordings" "$WORK/BackingTracks"
-# A 440 Hz tone, with a click at 2 s.
-ffmpeg -v error -f lavfi -i "aevalsrc='0.1*sin(2*PI*440*t)+if(between(t,2,2.005),0.8,0)':s=48000:d=20" -ac 2 "$WORK/BackingTracks/click.wav"
+# A 440 Hz tone, with a click at 2 s, and one at 9 s for the join.
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*sin(2*PI*440*t)+if(between(t,2,2.005)+between(t,9,9.005),0.8,0)':s=48000:d=20" -ac 2 "$WORK/BackingTracks/click.wav"
 cat > "$WORK/config.yaml" <<YAML
 version: 2
 active_config: loop

@@ -37,6 +37,7 @@
         const listeners = {};
         let url = null;
         let settings = null;     // null: a take
+        let part = null;         // a short part heard over and over: { start, end, from, until }
         let volume = 1;
         let ctx = null;
         let gain = null;
@@ -85,6 +86,11 @@
 
         // What repeats now, or null.
         function region() {
+            if (part) {
+                // <audio> would stop at the very end.
+                const last = onEngine() ? trackLength() : trackLength() - 0.05;
+                return { start: part.start, end: last > 0 ? Math.min(part.end, last) : part.end };
+            }
             if (!settings || !settings.loop.enabled) {
                 return null;
             }
@@ -230,7 +236,15 @@
             }, more));
         }
 
+        // Past what is to be heard after the jump from the end to the start?
+        function partDone(t) {
+            return !!part && t >= part.until && t < part.from;
+        }
+
         function engineTick() {
+            if (partDone(position())) {
+                self.currentTime = part.from;
+            }
             if (!region() && position() >= held.duration) {
                 stopEngine();
                 pos = held.duration;
@@ -254,6 +268,11 @@
             if (ctx) {
                 ctx.suspend();
             }
+        }
+
+        function tickEngine() {
+            clearInterval(ticks);
+            ticks = setInterval(engineTick, part ? 20 : 100);
         }
 
         async function playEngine() {
@@ -298,7 +317,7 @@
             running = true;
             mark(pos);
             schedule({ active: true, input: pos });
-            ticks = setInterval(engineTick, 100);
+            tickEngine();
         }
 
         // ----- the <audio> element -----
@@ -319,7 +338,7 @@
 
         function applyAudio() {
             const loop = settings && settings.loop.enabled;
-            audio.loop = !!loop && !passage();
+            audio.loop = !!loop && !part && !passage();
             audio.preservesPitch = true;
             audio.defaultPlaybackRate = speed(); // a new source starts at this one
             audio.playbackRate = speed();
@@ -327,9 +346,11 @@
 
         // <audio> tells its time 4 times a second only: too late for a loop.
         function audioTick() {
-            const loop = settings && settings.loop.enabled && passage();
+            const loop = part ? region() : settings && settings.loop.enabled && passage();
             if (loop && !audio.paused && audio.currentTime >= loop.end) {
                 audio.currentTime = loop.start;
+            } else if (!audio.paused && partDone(audio.currentTime)) {
+                audio.currentTime = part.from;
             }
         }
 
@@ -367,6 +388,7 @@
                 run++;
                 url = newUrl;
                 settings = newSettings || null;
+                part = null;
                 pos = 0;
                 if (onEngine()) {
                     releaseAudio();
@@ -380,6 +402,7 @@
                 run++;
                 url = null;
                 settings = null;
+                part = null;
                 pos = 0;
                 releaseAudio();
                 fire('emptied');
@@ -402,6 +425,24 @@
                     schedule();
                 } else {
                     pos = t;
+                }
+            },
+            // Repeats a short part, whatever the loop of the settings: from
+            // "from" to "end", then from "start" to "until". The jump from the
+            // end to the start is the one of the loop, as exact. null: as before.
+            hear(newPart) {
+                const t = position();
+                part = newPart;
+                if (!onEngine()) {
+                    applyAudio();
+                } else if (running) {
+                    tickEngine();
+                }
+                if (part) {
+                    self.currentTime = part.from;
+                } else if (onEngine()) {
+                    mark(t);
+                    self.setSettings(settings);
                 }
             },
             play() {

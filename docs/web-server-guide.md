@@ -49,7 +49,10 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage, or drag across the picture of the track; ‹ › move a marker by
-   10 ms (100 with Shift, 1 with Alt). **Transpose** changes the key by up to 12 semitones,
+   10 ms (100 with Shift, 1 with Alt). To place them by ear, **Hear A** repeats the 2 seconds after A,
+   and **Hear B → A** the end of the passage, then its beginning: move B until the beat carries on. The list
+   beside them sets how much to hear, 1 to 10 seconds; press the button again to go back to the whole
+   passage. **Transpose** changes the key by up to 12 semitones,
    **Tuning** by up to 50 cents, for a recording that is not at 440 Hz (+8 cents turns 440 into
    442 Hz); click a value to go back. All of it is saved for each track; the file is not
    modified. REC then starts at A and repeats the passage until STOP, in a single recording.
