@@ -44,14 +44,14 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    shows it ("Backing: Chrome playing").
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
-   The **Loop** switch repeats the passage chosen on the Practice page, or the whole track, until
-   STOP; off, the track plays once.
+   **Plays** chooses what: the whole song, one of the loops you saved, or the passage set on the
+   Practice page. The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
    The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the
    picture of the track, click to play from there, sweep to zoom, and drag the A or B label to move it.
    **undo** (or Ctrl+Z) brings A and B back, change by change. **+ save** keeps the
-   loop and its speed under a name (Intro, Solo): press the name to come back to it. To change a saved loop, move A
+   loop and its speed under a name (Intro, Solo): choose it in the **Plays** list, here or on the Record page, to come back to it. To change a saved loop, move A
    or B, then press **update**. To place them by ear, **Hear A** repeats the 2 seconds after A,
    and **Hear B → A** the end of the passage, then its beginning: move B until the beat carries on. The list
    beside them sets how much to hear, 1 to 10 seconds; press the button again to go back to the whole

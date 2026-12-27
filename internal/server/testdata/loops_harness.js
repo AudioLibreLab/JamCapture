@@ -1,0 +1,50 @@
+// Runs web/static/loops.js in node: node loops_harness.js <loops.js>
+// Prints "ok" or the reason it failed.
+'use strict';
+const fs = require('fs');
+const vm = require('vm');
+function fail(msg) { console.log(msg); process.exit(0); }
+const store = {};
+let broken = false;
+const context = { JSON, Math, String, JCFormatMs: s => s.toFixed(3),
+    localStorage: { getItem: k => { if (broken) throw new Error('blocked'); return k in store ? store[k] : null; },
+        setItem: (k, v) => { if (broken) throw new Error('blocked'); store[k] = v; }, removeItem: k => { delete store[k]; } } };
+context.window = context;
+vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), context);
+const L = context.JCLoops;
+const set = (start, end, speed, loops, enabled) => ({ loop: { enabled: !!enabled, start, end }, speed, loops });
+const solo = { name: 'Solo', start: 58.6, end: 93, speed: 70 };
+const intro = { name: 'Intro', start: 0, end: 12, speed: 100 };
+const show = (settings, current) => { const l = L.list('A', settings, current); return l.options.map(o => (o.value === l.value ? '>' : '') + o.label).join(' | '); };
+const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, want ${want}`); };
+
+expect('nothing set', show(set(0, 0, 100)), '>Whole song · 100 %');
+expect('loops', show(set(58.6, 93, 70, [intro, solo])), 'Whole song | Intro · 0:00 – 0:12 · 100 % | >Solo · 0:58 – 1:33 · 70 %');
+expect('not saved', show(set(5, 9, 80, [intro])), 'Whole song | Intro · 0:00 – 0:12 · 100 % | >Not saved · 0:05 – 0:09 · 80 %');
+expect('another speed', show(set(58.6, 93, 60, [solo])), 'Whole song | Solo · 0:58 – 1:33 · 70 % | >Solo, changed · 0:58 – 1:33 · 60 %');
+expect('moved', show(set(58.6, 94, 70, [solo]), 'Solo'), 'Whole song | Solo · 0:58 – 1:33 · 70 % | >Solo, changed · 0:58 – 1:34 · 70 %');
+expect('a short one', show(set(5.1, 5.4, 100)), 'Whole song | >Not saved · 5.100 – 5.400 · 100 %');
+// Choosing the whole song does not lose the passage.
+L.keep('A', set(5, 9, 80, [solo]));
+expect('kept', show(set(0, 0, 80, [solo])), '>Whole song · 80 % | Solo · 0:58 – 1:33 · 70 % | Not saved · 0:05 – 0:09 · 80 %');
+expect('of this track only', L.list('B', set(0, 0, 80)).options.length, 1);
+expect('chosen again', JSON.stringify(L.settingsOf('A', set(0, 0, 80), 'passage')), '{"loop":{"enabled":true,"start":5,"end":9},"speed":80}');
+expect('a loop', JSON.stringify(L.settingsOf('A', set(0, 0, 80, [solo]), 'loop:Solo')), '{"loop":{"enabled":true,"start":58.6,"end":93},"speed":70}');
+expect('whole, repeated', JSON.stringify(L.settingsOf('A', set(5, 9, 80, [], true), 'whole')), '{"loop":{"enabled":true,"start":0,"end":0},"speed":80}');
+expect('whole, once', L.settingsOf('A', set(5, 9, 80, [], false), 'whole').loop.enabled, false);
+expect('a loop that is gone', L.settingsOf('A', set(0, 0, 80, []), 'loop:Solo'), null);
+expect('saved since', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }])), '>Whole song · 80 % | X · 0:05 – 0:09 · 80 %');
+L.keep('A', set(58.6, 93, 70, [solo])); // a saved one needs no other copy
+expect('still the first', L.settingsOf('A', set(0, 0, 80), 'passage').loop.start, 5);
+L.forget('A');
+expect('forgotten', L.list('A', set(0, 0, 80)).options.length, 1);
+// The list is not touched while it is the same: it may be open.
+let drawn = 0, html = '';
+const select = { dataset: {}, value: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; drawn++; } };
+const choices = L.list('A', set(0, 0, 80, [{ name: '<b>"', start: 1, end: 2, speed: 100 }]));
+L.fill(select, choices); L.fill(select, choices);
+if (drawn !== 1 || select.value !== 'whole' || !html.includes('value="loop:&lt;b&gt;&quot;"')) fail(`drawn ${drawn} times, ${select.value}: ${html}`);
+broken = true;
+L.keep('A', set(5, 9, 80));
+expect('private window', L.list('A', set(0, 0, 80)).options.length, 1);
+console.log('ok');

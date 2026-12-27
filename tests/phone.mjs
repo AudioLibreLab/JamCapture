@@ -81,7 +81,7 @@ try {
     await loaded;
     await new Promise(r => setTimeout(r, 1500)); // lists are fetched after the load
     if (page === '/practice') { // no track here: show its controls all the same
-      await send('Runtime.evaluate', { expression: `['practice', 'hear-row', 'hear-join', 'loops-row', 'loop-edit', 'clear-row', 'undo'].forEach(id => document.getElementById(id).classList.remove('hidden'))` }, sessionId);
+      await send('Runtime.evaluate', { expression: `['practice', 'hear-row', 'hear-join', 'loops-row', 'loop-rename', 'loop-delete', 'loop-edit', 'clear-row', 'undo'].forEach(id => document.getElementById(id).classList.remove('hidden'))` }, sessionId);
     }
     const { result } = await send('Runtime.evaluate', { expression: tooWide, returnByValue: true }, sessionId);
     const r = result.value;

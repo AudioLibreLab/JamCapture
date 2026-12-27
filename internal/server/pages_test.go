@@ -140,6 +140,28 @@ func TestPageAssetsServed(t *testing.T) {
 	}
 }
 
+// What a backing track plays, on both pages (web/static/loops.js).
+func TestLoopsList(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	out, err := exec.Command(node, "testdata/loops_harness.js", "../../web/static/loops.js").CombinedOutput()
+	if got := strings.TrimSpace(string(out)); err != nil || got != "ok" {
+		t.Errorf("%v: %s", err, got)
+	}
+	s := newTestServer(t)
+	for path, want := range map[string]string{"/": `src="/static/loops.js"`, "/practice": `src="/static/loops.js"`, "/static/loops.js": "JCLoops"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "localhost"
+		rr := httptest.NewRecorder()
+		s.handler().ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), want) {
+			t.Errorf("GET %s = %d, without %s", path, rr.Code, want)
+		}
+	}
+}
+
 // The names shown on the pages (web/static/names.js).
 func TestNames(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -343,6 +365,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-locked",              // no backing change mid-take
 		"backing-passage",             // loop and speed of the Practice page, also with REC
 		"loop-switch",                 // same setting as on the Practice page
+		"choose-loop",                 // whole song, saved loop or passage
 		"link-added",                  // a backing track from a link
 		"link-added-while-recording",
 		"link-error",
@@ -798,6 +821,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"saved-loops",  // save, load, undo, refused names
 		"saved-loops-there",
 		"saved-loops-old-server", // tells that they are not kept
+		"whole-song",             // chosen from the list, without losing the passage
 		"saved-loops-full",       // 50, as the server
 		"hear",                   // A, then the join, while the markers move
 		"hear-edges",             // short passage, end of the track, no B, no sound

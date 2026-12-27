@@ -139,6 +139,7 @@
     }
 
     const names = window.JCNames;
+    const loopList = window.JCLoops;
 
     // The server dates every take (Jam -> Jam_20261209_195837) to keep
     // files apart; the song field shows it without the date.
@@ -536,13 +537,10 @@
         return isOn($('backing-switch')) && !!selectedTrack;
     }
 
-    // What REC plays: "0:33 – 1:31 · 70 % · +2 semitones".
-    function playedText(settings) {
-        const { enabled, start, end } = settings.loop;
-        const format = formatTime(start) === formatTime(end) ? window.JCFormatMs : formatTime;
-        const what = enabled && end > start ? `${format(start)} – ${format(end)}` : 'Whole track';
+    // The key REC plays in, when it is not the one of the file.
+    function pitchText(settings) {
         const pitch = window.JCFormatPitch(settings);
-        return `${what} · ${settings.speed} %` + (!pitch ? '' : ` · ${player.exact ? pitch : 'original key here'}`);
+        return !pitch ? '' : player.exact ? pitch : 'original key here';
     }
 
     function togglePlay(url) {
@@ -628,7 +626,8 @@
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
         if (selectedTrack) {
             setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
-            $('backing-played').textContent = playedText(selectedTrack.settings);
+            loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
+            $('backing-pitch').textContent = pitchText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
             }
@@ -640,18 +639,43 @@
         renderPlayButtons();
     }
 
-    // The loop of the Practice page, on or off. Starts from what is saved: the
-    // passage may have changed on another device.
-    async function toggleLoop() {
-        const enabled = !isOn($('backing-loop'));
+    // Changes the loop or the speed of the current track. Starts from what is
+    // saved: it may have changed on another device.
+    async function changePlayed(change) {
         const name = selectedTrack.name;
         const track = (await fetchBackingTracks()).find(bt => bt.name === name);
         if (!track) {
             throw new Error(withoutExt(name) + ' is no longer there');
         }
-        const loop = Object.assign({}, track.settings.loop, { enabled });
-        await postJSON('/api/backingtracks/settings', Object.assign({ name }, track.settings, { loop }));
+        await postJSON('/api/backingtracks/settings', Object.assign({ name }, track.settings, change(track.settings)));
         await loadBackingTracks();
+    }
+
+    // Loop says whether it repeats, not what is played.
+    const toggleLoop = () => {
+        const enabled = !isOn($('backing-loop'));
+        return changePlayed(settings => ({ loop: Object.assign({}, settings.loop, { enabled }) }));
+    };
+
+    // The whole song, a saved loop, or the passage set on the Practice page.
+    async function chooseLoop(value) {
+        const name = selectedTrack.name;
+        try {
+            await changePlayed(settings => {
+                loopList.keep(name, settings); // not lost by the choice
+                const chosen = loopList.settingsOf(name, settings, value);
+                if (!chosen) {
+                    throw new Error('This loop is no longer there');
+                }
+                return chosen;
+            });
+            if (player.url === selectedTrack.stream_url && !player.paused) {
+                player.currentTime = player.startPoint();
+            }
+        } catch (e) {
+            await loadBackingTracks(); // the list shows what is really played
+            throw e;
+        }
     }
 
     // ----- the list opened by "change" -----
@@ -1277,6 +1301,11 @@
         });
         $('backing-search').addEventListener('input', renderBackingList);
         $('link-url').addEventListener('input', () => showLinkError(''));
+        $('backing-plays').addEventListener('change', () => {
+            const value = $('backing-plays').value;
+            $('backing-plays').blur(); // the keys act again
+            change(() => chooseLoop(value));
+        });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();

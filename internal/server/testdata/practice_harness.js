@@ -20,7 +20,7 @@ function makeEl(id) {
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
-        innerHTML: '', setAttribute() {}, focus() { document.activeElement = this; }, select() {}, blur() { document.activeElement = null; },
+        innerHTML: '', dataset: {}, setAttribute() {}, focus() { document.activeElement = this; }, select() {}, blur() { document.activeElement = null; },
         addEventListener: (n, f) => { on[n] = f; },
         fire(n, e) { on[n](Object.assign({ target: this }, e)); } };
 }
@@ -30,7 +30,7 @@ const player = { paused: true, currentTime: 0, duration: 60, exact: true, outlin
     load(url, set) { this.url = url; this.set = set; }, unload() { this.url = null; },
     setSettings(set) { this.set = set; }, prepare: () => Promise.resolve(),
     part: null, hears: 0, hear(part) { this.part = part; this.hears++; },
-    startPoint() { return this.set.loop.enabled ? this.set.loop.start : 0; },
+    startPoint() { return this.set.loop.start; },
     play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; },
     addEventListener() {} };
 let hooks = null;
@@ -48,7 +48,7 @@ const saved = [];
 let poll = null;
 const localStorage = {
     getItem: k => { if (storeBroken) throw new Error('blocked'); return k in store ? store[k] : null; },
-    setItem: (k, v) => { if (storeBroken) throw new Error('blocked'); store[k] = v; } };
+    setItem: (k, v) => { if (storeBroken) throw new Error('blocked'); store[k] = v; }, removeItem: k => { delete store[k]; } };
 const context = { document, localStorage, Math, Number, Object, String, JSON, Promise, Error, console,
     setTimeout: (f, ms) => { if (ms === 1000) poll = f; return 1; }, clearTimeout() {}, requestAnimationFrame() {},
     JCPlayer: () => player, JCWaveform: (c, h) => { hooks = h; return wave; },
@@ -78,13 +78,18 @@ const fakePlayer = context.JCPlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
 context.JCPlayer = fakePlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
+vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'loops.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 
 const key = (k, target) => document.on.keydown({ key: k, target: target || $('body'), preventDefault() {} });
 const type = (id, text) => { $(id).value = text; $(id).fire('change'); };
 const loop = () => { const l = player.set.loop; return `${l.enabled ? 'on' : 'off'} ${l.start} ${l.end}`; };
-const names = () => [...$('loops').innerHTML.matchAll(/<button[^>]*data-loop="([^"]*)"[^>]*class="([^"]*)"/g)].map(m => m[1] + (/\bon\b/.test(m[2]) ? '*' : '')).join();
-const press = (kind, value) => $('loops').fire('click', { target: { closest: sel => (sel === '[data-' + kind + ']' ? { dataset: { loop: value } } : null) } });
+const choices = () => [...$('loop-choice').innerHTML.matchAll(/<option value="([^"]*)">([^<]*)</g)].map(m => ({ value: m[1], label: m[2] }));
+const unescape = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+// The saved loops of the list, the chosen one with a star.
+const names = () => choices().filter(o => o.value.startsWith('loop:')).map(o => o.value.slice(5) + (unescape(o.value) === $('loop-choice').value ? '*' : '')).join();
+const choose = value => { $('loop-choice').value = value; $('loop-choice').fire('change'); };
+const press = (kind, value) => (kind === 'loop' ? choose('loop:' + value) : $('loop-' + kind).fire('click'));
 const keep = name => { $('loop-save').fire('click'); if (name) $('loop-name').value = name; $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} }); };
 const part = () => { const p = player.part; return p ? `${p.from}-${p.end} ${p.start}-${p.until}` : 'none'; };
 const shown = id => !$(id).classList.contains('hidden');
@@ -309,8 +314,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
     } else if (scenario === 'saved-loops-there') {
         // Drawn again between the press and the release, a button loses its click.
         let drawn = 0;
-        let html = $('loops').innerHTML;
-        Object.defineProperty($('loops'), 'innerHTML', { get: () => html, set: v => { html = v; drawn++; } });
+        let html = $('loop-choice').innerHTML;
+        Object.defineProperty($('loop-choice'), 'innerHTML', { get: () => html, set: v => { html = v; drawn++; } });
         poll(); await flush();
         expect('drawn again without a change', drawn, 0);
         expect('shown, the one on the screen lit', names(), 'Intro,&lt;Solo&gt; &quot;1&quot;*');
@@ -332,7 +337,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (shown('note')) fail('still says: ' + $('note').textContent);
         $('undo').fire('click');
         $('undo').fire('click');
-        expect('rename and update undone', names() + ' ' + loop(), 'Intro,&lt;Solo&gt; &quot;1&quot;* on 5 9.1');
+        expect('rename and update undone', names() + ' ' + loop(), 'Intro,&lt;Solo&gt; &quot;1&quot; on 5 9.1');
+        expect('told in the list', choices().pop().label, '&lt;Solo&gt; &quot;1&quot;, changed · 0:05 – 0:09 · 60 %');
         await flush();
         expect('the undo is saved', saved[saved.length - 1].loops[1].end, 9);
         // Refused by the server: sent again with the next change.
@@ -347,6 +353,26 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         press('delete');
         await flush();
         expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
+    } else if (scenario === 'whole-song') {
+        expect('at first', choices().map(o => o.label).join(), 'Whole song · 100 %');
+        if (shown('loop-rename') || shown('loop-delete')) fail('the whole song can be renamed');
+        type('a-time', '20'); type('b-time', '30');
+        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30 · 100 %');
+        choose('whole');
+        expect('whole song, repeated', loop(), 'on 0 0');
+        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song · 100 %,Not saved · 0:20 – 0:30 · 100 %');
+        choose('passage');
+        expect('passage again', loop(), 'on 20 30');
+        key('l');
+        expect('Loop off keeps the choice', loop() + ' ' + $('loop-choice').value, 'off 20 30 passage');
+        choose('whole');
+        expect('Loop stays off', loop(), 'off 0 0');
+        $('undo').fire('click');
+        expect('undone', loop(), 'off 20 30');
+        $('clear').fire('click');
+        expect('cleared: gone from the list too', choices().length, 1);
+        await flush();
+        if (saved.some(b => 'loops' in b)) fail('the loops are sent though unchanged');
     } else if (scenario === 'saved-loops-old-server') {
         oldServer = true;
         type('a-time', '20'); type('b-time', '30');
