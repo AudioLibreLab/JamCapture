@@ -525,9 +525,15 @@ func (s *JamCaptureService) splitTakes(songName string, keepFull bool) ([]string
 		return nil, fmt.Errorf("no backing track in this recording")
 	}
 
-	files, err := takes.Split(inputFile, backing, keepFull)
+	files, err := takes.Split(inputFile, backing, true)
 	if err != nil {
 		return nil, err
+	}
+	// The takes leave out what was played between the songs: never deleted for good.
+	if len(files) > 0 && !keepFull {
+		if _, err := moveToTrash(cfg.Output.Directory, cleanName+".mkv"); err != nil {
+			slog.Warn("Auto takes: the full recording stays next to the takes", "file", inputFile, "error", err)
+		}
 	}
 	names := make([]string, len(files))
 	for i, f := range files {
