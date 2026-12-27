@@ -8,6 +8,8 @@
     const MIN_LOOP = 0.05; // seconds, as the server
     const NOTE_MS = 6000;
     const HEAR_KEY = 'jamcapture-hear-seconds';
+    const PENCIL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
+    const BIN = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
 
     const $ = id => document.getElementById(id);
     const player = window.JCPlayer($('player'));
@@ -36,7 +38,11 @@
     let b = null;
     let loop = false;
     let transpose = 0;      // semitones
-    let past = [];          // A, B and the loop before each change, for undo
+    let loops = [];         // the saved ones, in the order of the song; never changed in place
+    let current = null;     // the name of the one that was loaded or saved last
+    let loopsChanged = false; // to send with the next save
+    let naming = null;      // the name field is open: 'new' or 'rename'
+    let past = [];          // A, B, the loop and the saved loops before each change, for undo
     let lastStep = null;    // the marker being moved step by step: undone in one go
     let dragged = false;
     let hearing = null;     // what repeats while a marker is set: 'a', 'join' or null
@@ -89,20 +95,23 @@
         b = toMs(newB);
     }
 
-    const same = (x, y) => x.a === y.a && x.b === y.b && x.loop === y.loop;
+    const speed = () => Number($('speed').value) || 100;
+    const now = () => ({ a, b, loop, loops, current, speed: speed() });
+    // The speed counts only where it was changed with the rest, by a saved loop.
+    const same = (x, y) => ['a', 'b', 'loop', 'loops', 'current'].every(k => x[k] === y[k]) && (!x.withSpeed || x.speed === y.speed);
 
     // Keeps A, B and the loop, before they change.
-    function remember(step) {
+    function remember(step, withSpeed) {
         if (step && step === lastStep) {
             return;
         }
         lastStep = step || null;
-        past.push({ a, b, loop });
+        past.push(Object.assign(now(), { withSpeed }));
     }
 
     // What the last change did not change is not worth an undo.
     function trimPast() {
-        while (past.length && same(past[past.length - 1], { a, b, loop })) {
+        while (past.length && same(past[past.length - 1], now())) {
             past.pop();
             lastStep = null;
         }
@@ -111,9 +120,19 @@
     function undo() {
         if (past.length) {
             const was = past.pop();
+            $('note').classList.add('hidden'); // what it said is undone
             lastStep = null;
             setMarkers(was.a, was.b);
             loop = was.loop;
+            if (was.withSpeed) {
+                $('speed').value = was.speed;
+            }
+            if (was.loops !== loops) {
+                loops = was.loops;
+                loopsChanged = true;
+            }
+            current = was.current;
+            naming = null;
             apply();
         }
     }
@@ -127,6 +146,111 @@
             transpose,
             tune: Number($('tune').value) || 0, // cents
         };
+    }
+
+    // ===== the saved loops =====
+
+    const found = () => loops.find(l => l.name === current);
+    const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    function setLoops(changed) {
+        loops = changed.sort((x, y) => x.start - y.start || x.end - y.end);
+        loopsChanged = true;
+    }
+
+    function loadLoop(name) {
+        const saved = loops.find(l => l.name === name);
+        if (!saved) {
+            return;
+        }
+        if (saved.end > player.duration + 0.05) {
+            say(name + ' is past the end of the track');
+            return;
+        }
+        remember(null, true);
+        setMarkers(saved.start, saved.end);
+        loop = true;
+        $('speed').value = saved.speed;
+        current = name;
+        naming = null;
+        apply();
+        if (!hearing) {
+            player.currentTime = a;
+        }
+    }
+
+    function updateLoop() {
+        if (found() && both()) {
+            remember();
+            setLoops(loops.map(l => (l.name === current ? { name: l.name, start: a, end: b, speed: speed() } : l)));
+            apply();
+        }
+    }
+
+    function deleteLoop() {
+        remember();
+        setLoops(loops.filter(l => l.name !== current));
+        say(current + ' deleted; undo brings it back');
+        current = null;
+        naming = null;
+        apply();
+    }
+
+    function openNaming(what) {
+        let n = 1;
+        while (loops.some(l => l.name === 'Loop ' + n)) {
+            n++;
+        }
+        naming = what;
+        $('loop-name').value = what === 'rename' ? current : 'Loop ' + n;
+        render();
+        $('loop-name').focus();
+        $('loop-name').select();
+    }
+
+    function closeNaming() {
+        naming = null;
+        $('loop-name').blur();
+        render();
+    }
+
+    function confirmName() {
+        const name = $('loop-name').value.trim();
+        const renamed = naming === 'rename';
+        if (!name) {
+            say('Give the loop a name');
+            return;
+        }
+        if (loops.some(l => l.name === name && !(renamed && name === current))) {
+            say('There is already a loop named ' + name);
+            return;
+        }
+        if (!renamed && !both()) {
+            closeNaming(); // cleared meanwhile
+            return;
+        }
+        remember();
+        setLoops(renamed ? loops.map(l => (l.name === current ? Object.assign({}, l, { name }) : l))
+            : loops.concat({ name, start: a, end: b, speed: speed() }));
+        current = name;
+        closeNaming();
+        apply();
+    }
+
+    function renderLoops() {
+        const lit = found();
+        $('loops-row').classList.toggle('hidden', !loops.length && !both());
+        $('loops').innerHTML = loops.map(l => `<button type="button" data-loop="${escapeHtml(l.name)}" class="step${l === lit ? ' on' : ''}"` +
+            ` title="${escapeHtml(l.name)}: ${formatTime(l.start)} – ${formatTime(l.end)}, ${l.speed} %">${escapeHtml(l.name)}</button>` +
+            (l === lit ? `<button type="button" class="icon" data-rename title="Rename" aria-label="Rename">${PENCIL}</button>` +
+                `<button type="button" class="icon" data-delete title="Delete" aria-label="Delete">${BIN}</button>` : '')).join('');
+        const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
+        $('loop-update').textContent = lit ? 'update ' + lit.name : '';
+        $('loop-update').classList.toggle('hidden', !moved);
+        $('loop-save').textContent = loops.length ? '+ save' : '+ save this loop';
+        $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved));
+        $('loop-edit').classList.toggle('hidden', !naming);
+        $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }
 
     // Sets A or B. The loop starts once both are there.
@@ -295,9 +419,13 @@
         saving = true;
         while (unsaved) {
             unsaved = false;
+            // The saved loops only when they change: another device may have added one.
+            const withLoops = loopsChanged;
+            loopsChanged = false;
             try {
-                await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings()));
+                await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings(), withLoops ? { loops } : {}));
             } catch (e) {
+                loopsChanged = loopsChanged || withLoops;
                 say('Not saved: ' + e.message);
             }
         }
@@ -373,6 +501,7 @@
             $('hear-' + which).setAttribute('aria-pressed', hearing === which ? 'true' : 'false');
             $('hear-' + which).disabled = blocked;
         });
+        renderLoops();
         $('clear').classList.toggle('hidden', a === null && b === null);
         $('undo').classList.toggle('hidden', !past.length);
         $('clear-row').classList.toggle('hidden', a === null && b === null && !past.length);
@@ -394,34 +523,41 @@
 
     async function loadTrack() {
         const list = (await ask('/api/backingtracks')).backingtracks || [];
-        const current = list.find(t => t.is_selected);
-        if (!current) {
+        const chosen = list.find(t => t.is_selected);
+        if (!chosen) {
             player.unload();
             track = null;
             $('practice').classList.add('hidden');
             $('track-name').textContent = 'No track selected: choose one on the Record page';
             return;
         }
-        track = current;
-        const set = current.settings;
+        track = chosen;
+        const set = chosen.settings;
         const passage = set.loop.end > set.loop.start;
         const shown = { a, b, loop };
+        const kept = set.loops || [];
+        const newLoops = JSON.stringify(kept) !== JSON.stringify(loops);
         setMarkers(passage ? set.loop.start : null, passage ? set.loop.end : null);
         loop = set.loop.enabled;
-        if (player.url !== current.stream_url || !same(shown, { a, b, loop })) {
+        if (player.url !== chosen.stream_url || newLoops || ['a', 'b', 'loop'].some(k => shown[k] !== { a, b, loop }[k])) {
             past = []; // another track, or changed from another device
             lastStep = null;
+            naming = null;
+            loops = kept;
+            loopsChanged = false;
+            const onScreen = loops.find(l => l.start === a && l.end === b && l.speed === set.speed);
+            current = onScreen ? onScreen.name : null;
         }
         $('speed').value = set.speed;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
-        $('track-name').textContent = window.JCNames.song(current.name.replace(/\.[^.]+$/, ''));
+        $('track-name').textContent = window.JCNames.song(chosen.name.replace(/\.[^.]+$/, ''));
         $('practice').classList.remove('hidden');
-        const other = player.url !== current.stream_url;
+        const other = player.url !== chosen.stream_url;
         if (other) {
             stopHearing();
         }
-        player.load(current.stream_url, settings());
+        player.load(chosen.stream_url, settings());
         if (other) {
             player.currentTime = player.startPoint();
         }
@@ -437,7 +573,7 @@
     // Changed from another device: this page follows, at rest only.
     async function refresh() {
         if (document.hidden || !player.paused || saving || wave.dragging ||
-            document.activeElement === $('a-time') || document.activeElement === $('b-time')) {
+            [$('a-time'), $('b-time'), $('loop-name')].includes(document.activeElement)) {
             return;
         }
         try {
@@ -469,6 +605,35 @@
             });
         });
         $('hear-a').addEventListener('click', () => hear('a'));
+        $('loops').addEventListener('click', e => {
+            const name = e.target.closest('[data-loop]');
+            if (name) {
+                loadLoop(name.dataset.loop);
+            } else if (e.target.closest('[data-rename]')) {
+                openNaming('rename');
+            } else if (e.target.closest('[data-delete]')) {
+                deleteLoop();
+            }
+        });
+        const links = { 'loop-save': () => openNaming('new'), 'loop-update': updateLoop, 'loop-cancel': closeNaming };
+        Object.keys(links).forEach(id => {
+            $(id).addEventListener('click', links[id]);
+            $(id).addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    links[id]();
+                }
+            });
+        });
+        $('loop-ok').addEventListener('click', confirmName);
+        $('loop-name').addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                confirmName();
+            } else if (e.key === 'Escape') {
+                closeNaming();
+            }
+        });
         $('hear-join').addEventListener('click', () => hear('join'));
         $('hear-seconds').addEventListener('change', setHearSeconds);
         [['speed', 100], ['tune', 0]].forEach(([id, normal]) => {

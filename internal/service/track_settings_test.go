@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -38,7 +39,7 @@ func TestTrackSettingsSavedAndKept(t *testing.T) {
 	cfg := newTestConfig(t)
 	s := New(cfg, "", nil).(*JamCaptureService)
 	backingDir(t, cfg, "A.mp3", "B.mp3")
-	if got := settingsOf(t, s, "A.mp3"); got != (TrackSettings{Speed: 100}) {
+	if got := settingsOf(t, s, "A.mp3"); !reflect.DeepEqual(got, (TrackSettings{Speed: 100})) {
 		t.Errorf("default settings = %+v, want no loop at 100 %%", got)
 	}
 	mustSet(t, s, "A.mp3", passage)
@@ -47,10 +48,10 @@ func TestTrackSettingsSavedAndKept(t *testing.T) {
 	}
 	// Read again by another process.
 	again := New(cfg, "", nil).(*JamCaptureService)
-	if got := settingsOf(t, again, "A.mp3"); got != passage {
+	if got := settingsOf(t, again, "A.mp3"); !reflect.DeepEqual(got, passage) {
 		t.Errorf("after choosing another track: %+v, want %+v", got, passage)
 	}
-	if got := settingsOf(t, again, "B.mp3"); got != (TrackSettings{Speed: 100}) {
+	if got := settingsOf(t, again, "B.mp3"); !reflect.DeepEqual(got, (TrackSettings{Speed: 100})) {
 		t.Errorf("other track = %+v, want the default", got)
 	}
 	if got := currentBacking(t, again); got != "B.mp3" {
@@ -70,7 +71,7 @@ func TestTrackSettingsOldFile(t *testing.T) {
 	if got := currentBacking(t, s); got != "A.mp3" {
 		t.Errorf("current = %q, want A.mp3", got)
 	}
-	if got := settingsOf(t, s, "A.mp3"); got != (TrackSettings{Speed: 100}) {
+	if got := settingsOf(t, s, "A.mp3"); !reflect.DeepEqual(got, (TrackSettings{Speed: 100})) {
 		t.Errorf("settings = %+v, want the default", got)
 	}
 }
@@ -87,7 +88,7 @@ func TestTrackSettingsFollowTheFile(t *testing.T) {
 	if err := s.RenameRecording("Jam", "Blues"); err != nil {
 		t.Fatal(err)
 	}
-	if got := settingsOf(t, s, "Blues-take01.flac"); got != passage {
+	if got := settingsOf(t, s, "Blues-take01.flac"); !reflect.DeepEqual(got, passage) {
 		t.Errorf("after a rename: %+v, want %+v", got, passage)
 	}
 	// Mixed again, in another format.
@@ -103,7 +104,7 @@ func TestTrackSettingsFollowTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, dir, "Blues-take01.flac")
-	if got := settingsOf(t, s, "Blues-take01.flac"); got != (TrackSettings{Speed: 100}) {
+	if got := settingsOf(t, s, "Blues-take01.flac"); !reflect.DeepEqual(got, (TrackSettings{Speed: 100})) {
 		t.Errorf("after the trash: %+v, want the default", got)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "conf.yaml"))
@@ -118,7 +119,7 @@ func TestTrackPitchRemembered(t *testing.T) {
 	dir := backingDir(t, cfg, "A.mp3", "Old.mp3")
 	want := TrackSettings{Speed: 80, Transpose: -12, Tune: 50}
 	mustSet(t, s, "A.mp3", want)
-	if got := settingsOf(t, New(cfg, "", nil).(*JamCaptureService), "A.mp3"); got != want {
+	if got := settingsOf(t, New(cfg, "", nil).(*JamCaptureService), "A.mp3"); !reflect.DeepEqual(got, want) {
 		t.Errorf("after a restart: %+v, want %+v", got, want)
 	}
 	// Written before the pitch existed: the original key.
@@ -126,7 +127,7 @@ func TestTrackPitchRemembered(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "conf.yaml"), []byte(old), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if got := settingsOf(t, s, "Old.mp3"); got != (TrackSettings{Speed: 70, Loop: TrackLoop{Enabled: true, Start: 1, End: 2}}) {
+	if got := settingsOf(t, s, "Old.mp3"); !reflect.DeepEqual(got, (TrackSettings{Speed: 70, Loop: TrackLoop{Enabled: true, Start: 1, End: 2}})) {
 		t.Errorf("settings of an older version: %+v", got)
 	}
 }
@@ -154,7 +155,7 @@ func TestTrackSettingsRefused(t *testing.T) {
 			t.Errorf("file %q accepted", name)
 		}
 	}
-	if got := settingsOf(t, s, "A.mp3"); got != passage {
+	if got := settingsOf(t, s, "A.mp3"); !reflect.DeepEqual(got, passage) {
 		t.Errorf("settings changed by a refused one: %+v", got)
 	}
 	if err := s.SetTrackSettings("A.mp3", loop(5, 5.05)); err != nil {

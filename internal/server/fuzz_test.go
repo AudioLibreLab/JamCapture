@@ -235,7 +235,7 @@ func FuzzSavedFiles(f *testing.F) {
 		f.Add(byte(configFile), text)
 	}
 	for _, text := range []string{"", "a", "tracks:", "tracks: {track.flac: }",
-		"selected_backingtrack: track.flac\ntracks:\n  track.flac:\n    loop: {enabled: true, start: 1, end: 2}\n    speed: 80\n",
+		"selected_backingtrack: track.flac\ntracks:\n  track.flac:\n    loop: {enabled: true, start: 1, end: 2}\n    speed: 80\n    loops: [{name: Solo, start: 1, end: 2, speed: 60}]\n",
 		"tracks: {track.flac: {speed: 80, loop: {start: .nan, end: .inf}}}", "selected_backingtrack: ../secret.flac"} {
 		f.Add(byte(tracks), text)
 	}

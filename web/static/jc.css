@@ -324,9 +324,15 @@ button.icon { cursor: pointer; }
              min-width: 40px; min-height: 40px; padding: 0 8px; cursor: pointer; }
 .row.marker .acts { gap: 8px; }
 .zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
-.row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
+.row.hear .step.on, .row.loops .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
 .row.clear { justify-content: flex-end; gap: 24px; }
-.row:has(+ .row.clear.hidden), .row:has(+ .row.hear.hidden + .row.clear.hidden) { border-bottom: none; }
+.row.loops { flex-wrap: wrap; gap: 8px 18px; }
+.row.loops .acts { flex-wrap: wrap; }
+.row.loops .acts:last-child { margin-left: auto; }
+.row.loops #loops { gap: 8px; }
+.row.loops #loops .step { padding: 0 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#loop-edit .field { flex: 1; max-width: none; min-width: 0; padding: 9px 8px; }
+.group:has(> .row.clear) > .row:not(:has(~ .row:not(.hidden))) { border-bottom: none; } /* the last one shown */
 .row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }
 .row.marker .value { font: inherit; color: var(--blue); background: none; border: none; width: 48px; min-height: 40px; padding: 0;
                      cursor: pointer; font-variant-numeric: tabular-nums; }

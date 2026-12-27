@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -31,13 +34,29 @@ type TrackSettings struct {
 	Speed     int       `yaml:"speed" json:"speed"`         // percent
 	Transpose int       `yaml:"transpose" json:"transpose"` // semitones, 0: original key
 	Tune      int       `yaml:"tune" json:"tune"`           // cents, on top of Transpose
+	// The passages kept under a name. In a request, nil leaves them as they are.
+	Loops []SavedLoop `yaml:"loops,omitempty" json:"loops,omitempty"`
 }
+
+// SavedLoop is a passage of a backing track the musician comes back to, with
+// the speed it is practised at.
+type SavedLoop struct {
+	Name  string  `yaml:"name" json:"name"`
+	Start float64 `yaml:"start" json:"start"`
+	End   float64 `yaml:"end" json:"end"`
+	Speed int     `yaml:"speed" json:"speed"`
+}
+
+const (
+	maxSavedLoops = 50
+	maxLoopName   = 40 // characters
+)
 
 var defaultTrackSettings = TrackSettings{Speed: 100}
 
 func (t TrackSettings) validate() error {
-	if t.Speed < 50 || t.Speed > 100 || t.Speed%5 != 0 {
-		return fmt.Errorf("invalid speed: %d %%, want 50 to 100 in steps of 5", t.Speed)
+	if err := validateSpeed(t.Speed); err != nil {
+		return err
 	}
 	if t.Transpose < -12 || t.Transpose > 12 {
 		return fmt.Errorf("invalid key: %d semitones, want -12 to 12", t.Transpose)
@@ -45,12 +64,48 @@ func (t TrackSettings) validate() error {
 	if t.Tune < -50 || t.Tune > 50 {
 		return fmt.Errorf("invalid tuning: %d cents, want -50 to 50", t.Tune)
 	}
-	if t.Loop.Start == 0 && t.Loop.End == 0 {
-		return nil
+	if t.Loop.Start != 0 || t.Loop.End != 0 {
+		if err := validatePassage(t.Loop.Start, t.Loop.End); err != nil {
+			return err
+		}
 	}
+	return validateSavedLoops(t.Loops)
+}
+
+func validateSpeed(percent int) error {
+	if percent < 50 || percent > 100 || percent%5 != 0 {
+		return fmt.Errorf("invalid speed: %d %%, want 50 to 100 in steps of 5", percent)
+	}
+	return nil
+}
+
+func validatePassage(start, end float64) error {
 	// Written so that NaN is refused; a hair of tolerance for 5.05 - 5.
-	if !(t.Loop.Start >= 0 && t.Loop.End-t.Loop.Start >= minLoop-1e-9 && t.Loop.End < maxEnd) {
-		return fmt.Errorf("invalid loop: %g to %g s", t.Loop.Start, t.Loop.End)
+	if !(start >= 0 && end-start >= minLoop-1e-9 && end < maxEnd) {
+		return fmt.Errorf("invalid loop: %g to %g s", start, end)
+	}
+	return nil
+}
+
+func validateSavedLoops(loops []SavedLoop) error {
+	if len(loops) > maxSavedLoops {
+		return fmt.Errorf("too many loops: %d, %d at most", len(loops), maxSavedLoops)
+	}
+	names := map[string]bool{}
+	for _, l := range loops {
+		if strings.TrimSpace(l.Name) == "" || utf8.RuneCountInString(l.Name) > maxLoopName || strings.ContainsFunc(l.Name, unicode.IsControl) {
+			return fmt.Errorf("invalid name of a loop: %q", l.Name)
+		}
+		if names[l.Name] {
+			return fmt.Errorf("two loops are named %q", l.Name)
+		}
+		names[l.Name] = true
+		if err := validatePassage(l.Start, l.End); err != nil {
+			return err
+		}
+		if err := validateSpeed(l.Speed); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -69,7 +124,12 @@ func (s *JamCaptureService) SetTrackSettings(name string, set TrackSettings) err
 	if err != nil || info.IsDir() || !backingtrackExts[lowerExt(name)] {
 		return fmt.Errorf("no backing track named %q", name)
 	}
-	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) { c.Tracks[name] = set })
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
+		if kept := c.Tracks[name].Loops; set.Loops == nil && validateSavedLoops(kept) == nil {
+			set.Loops = kept
+		}
+		c.Tracks[name] = set
+	})
 }
 
 // ForgetTrackSettings drops the settings of a backing track that is gone, so
