@@ -358,18 +358,26 @@ EOF
     web_session "random$seed" "$pattern" false
 done
 
-# JamCapture is closed during a take (log out): the take is ended and mixed
-curl -s --max-time 30 -X POST -d "song=closed" "localhost:$PORT/ready" > /dev/null
-wait_status RECORDING 15 && sleep 4
-kill "$SERVER_PID" 2>/dev/null || true
-wait "$SERVER_PID" 2>/dev/null || true
-SERVER_PID=""
-if [ -s "$OUT/closed.flac" ] && ! pgrep -f "$OUT/closed.mkv" > /dev/null; then
-    echo "✅ closed during a take: mixed, nothing left recording"
-else
-    fail "closed during a take: $(ls "$OUT" | grep closed | paste -sd,), still recording: $(pgrep -f "$OUT/closed.mkv" | paste -sd,)"
-    pkill -KILL -f "$OUT/closed.mkv" || true
-fi
+# JamCapture is closed during a take, by a log out (TERM) or a closed terminal
+# (HUP): the take is ended and mixed, nothing is left recording
+for sig in TERM HUP; do
+    if [ -z "$SERVER_PID" ]; then
+        "$BIN" serve --config "$WORK/config.yaml" --port "$PORT" >> "$WORK/serve.log" 2>&1 &
+        SERVER_PID=$!
+        for _ in $(seq 1 40); do curl -s --max-time 5 -o /dev/null "localhost:$PORT/status" && break; sleep 0.25; done
+    fi
+    curl -s --max-time 30 -X POST -d "song=closed_$sig" "localhost:$PORT/ready" > /dev/null
+    wait_status RECORDING 15 && sleep 4
+    kill "-$sig" "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    if [ -s "$OUT/closed_$sig.flac" ] && ! pgrep -f "$OUT/closed_$sig.mkv" > /dev/null; then
+        echo "✅ closed during a take ($sig): mixed, nothing left recording"
+    else
+        fail "closed during a take ($sig): $(find "$OUT" -maxdepth 1 -name "closed_$sig*" | paste -sd,), still recording: $(pgrep -f "$OUT/closed_$sig.mkv" | paste -sd,)"
+        pkill -KILL -f "$OUT/closed_$sig.mkv" || true
+    fi
+done
 
 # --- CLI ---------------------------------------------------------------------
 pattern="s6 m12 s7 m11 s6"
