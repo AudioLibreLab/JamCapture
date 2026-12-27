@@ -674,8 +674,10 @@ async function pressRec() {
         await advance(6000);
         if (!latest().includes('Kept')) fail('what was kept is not listed: ' + latest());
         if (el('detail').textContent !== text) fail('the warning went away by itself');
+        // REC again: the page asks for the status once more before the session is ready.
+        routes['/ready'] = () => ({ success: true, song: 'Next' });
         await pressRec();
-        await advance(600); // the status still says ERROR for a moment
+        await advance(600);
         state = { status: 'RECORDING', session: { song_name: 'Next' } };
         await advance(2000);
         await pressRec(); // STOP
