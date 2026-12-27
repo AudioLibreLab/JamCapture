@@ -170,13 +170,15 @@
     // will: up to B, then from A.
     function hearPart() {
         const seconds = Number($('hear-seconds').value) || 2;
+        const length = player.duration > 0 ? player.duration : Infinity; // still loading
         if (hearing === 'a' && a !== null) {
-            const start = Math.max(0, Math.min(a, player.duration - MIN_LOOP));
-            const end = Math.min(start + seconds, player.duration);
+            const start = Math.max(0, Math.min(a, length - MIN_LOOP));
+            const end = Math.min(start + seconds, length);
             return { start, end, from: start, until: end };
         }
-        if (hearing === 'join' && both()) {
-            return { start: a, end: b, from: Math.max(a, toMs(b - seconds)), until: a + seconds };
+        if (hearing === 'join' && both() && length - a >= MIN_LOOP) {
+            const end = Math.min(b, length); // the file may be shorter than it was
+            return { start: a, end, from: Math.max(a, toMs(end - seconds)), until: a + seconds };
         }
         return null;
     }
