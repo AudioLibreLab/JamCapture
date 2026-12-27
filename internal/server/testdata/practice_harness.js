@@ -16,7 +16,7 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^speed$|^tune$|^loop-name$/.test(id) ? 'INPUT' : 'DIV', type: id === 'speed' || id === 'tune' ? 'range' : 'text',
+    return { id, tagName: /-time$|^tune$|^loop-name$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: id === 'tune' ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
@@ -192,16 +192,19 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('all undone', $('a-time').value, '');
         if (shown('undo') || shown('clear-row')) fail('still offered');
     } else if (scenario === 'speed') {
-        $('speed').value = '85'; $('speed').fire('input');
-        $('speed').value = '70'; $('speed').fire('input');
-        expect('live', player.set.speed, 70);
+        const list = () => $('speed').value + ' ' + ($('speed').innerHTML.match(/>([^<]*saved)</) || ['', 'none'])[1];
+        expect('at first', list(), '100 none');
+        $('speed').value = '70'; $('speed').fire('change');
         await flush();
-        expect('requests while sliding', saved.length, 0);
-        $('speed').fire('change');
-        await flush();
-        expect('saved', saved.map(s => s.speed).join(), '70');
-        $('speed-value').fire('click');
-        expect('back', player.set.speed, 100);
+        expect('heard and saved', player.set.speed + ' ' + saved.map(s => s.speed).join(), '70 70');
+        type('a-time', '20'); type('b-time', '30');
+        keep('Solo');
+        $('speed').value = '55'; $('speed').fire('change');
+        expect('the speed of the loop is marked', list(), '55 70 % · saved');
+        expect('still the same loop', names(), 'Solo*');
+        if (!shown('loop-update')) fail('no way to give it this speed');
+        $('loop-update').fire('click');
+        expect('its new speed', list(), '55 none');
     } else if (scenario === 'pitch') {
         for (let i = 0; i < 14; i++) $('transpose-plus').fire('click');
         expect('at most an octave', player.set.transpose, 12);
@@ -256,6 +259,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         key(' ', $('a-time')); key('a', $('a-time'));
         if (!player.paused || player.set.loop.enabled || $('a-time').value) fail('keys act while typing a time');
         key('l', $('speed'));
+        expect('letters pick in an open list', loop(), 'off 0 0');
+        key('l', $('tune'));
         expect('keys on the slider', loop(), 'on 0 0');
     } else if (scenario === 'saved-passage') {
         expect('loaded', loop() + ' ' + player.set.speed, 'on 12.5 20.25 70');

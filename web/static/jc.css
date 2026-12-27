@@ -326,13 +326,15 @@ button.icon { cursor: pointer; }
 .zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
 .row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
 .row.clear { justify-content: flex-end; gap: 24px; }
-#loops-row .acts { margin-left: auto; }
+#loops-row { flex-wrap: nowrap; }
+#loops-row .acts:last-child { margin-left: auto; }
+#loops-row .tools { margin-left: -8px; }
 .plays { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .plays label { flex: none; }
 .row .plays select { max-width: none; min-width: 0; flex: 0 1 auto; min-height: 40px; padding: 0 8px; text-align: left; text-overflow: ellipsis;
                      color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .plays small { flex: none; }
-.row .plays #backing-speed { flex: none; width: 84px; } /* its list may be wider, not the box */
+.row .plays #backing-speed, .row .plays #speed { flex: none; width: 84px; } /* its list may be wider, not the box */
 .tools { flex: none; }
 #loop-edit .field { flex: 1; max-width: none; min-width: 0; padding: 9px 8px; }
 .group:has(> .row.clear) > .row:not(:has(~ .row:not(.hidden))) { border-bottom: none; } /* the last one shown */

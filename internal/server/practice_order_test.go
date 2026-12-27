@@ -16,7 +16,7 @@ func TestPracticePageOrder(t *testing.T) {
 	page := string(content)
 	last := -1
 	for _, part := range []string{`id="wave"`, `id="zoom-out"`, `id="zoom-all"`, `<div class="group">`, `id="play"`, `id="loop"`,
-		`id="a-time"`, `id="b-time"`, `id="clear"`, `<div class="group" id="sound">`, `id="speed"`, `id="transpose-value"`, `id="tune"`} {
+		`id="loop-choice"`, `id="speed"`, `id="a-time"`, `id="b-time"`, `id="loop-rename"`, `id="loop-save"`, `id="clear"`, `<div class="group" id="sound">`, `id="transpose-value"`, `id="tune"`} {
 		at := strings.Index(page, part)
 		if at < 0 {
 			t.Fatalf("no %s", part)
