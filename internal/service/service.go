@@ -135,8 +135,9 @@ type RecordingSession struct {
 	OutputFile   string    `json:"output_file"`
 	ChannelCount int       `json:"channel_count"`
 	ChannelNames []string  `json:"channel_names"`
-	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
-	WaitingFor   []string  `json:"waiting_for"`  // instruments not ready yet (READY)
+	BackingApps  []string  `json:"backing_apps"`  // ids of the backing apps linked now
+	WaitingFor   []string  `json:"waiting_for"`   // instruments not ready yet (READY)
+	NotConnected []string  `json:"not_connected"` // instruments not recorded now (RECORDING)
 	// Signal tells, per channel name, whether sound came in during the last
 	// second (RECORDING only; absent when the signal lights are off)
 	Signal map[string]bool `json:"signal,omitempty"`
@@ -617,6 +618,7 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 			ChannelNames: session.ChannelNames,
 			BackingApps:  session.BackingApps,
 			WaitingFor:   session.WaitingFor,
+			NotConnected: session.NotConnected,
 			Signal:       session.Signal,
 		}
 	}

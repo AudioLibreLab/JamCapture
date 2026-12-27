@@ -31,7 +31,10 @@ type PipeWireRecorder struct {
 	listNodes func() ([]OutputNode, error) // playing output nodes (tests inject)
 	links     linker                       // pw-link (tests inject)
 	// connectInstruments links the instruments (linkInstruments; tests inject)
-	connectInstruments func([]portLink)
+	connectInstruments func([]portLink, <-chan struct{})
+	monitorInterval    time.Duration // how often their links are checked
+	portTimeout        time.Duration // for the inputs of FFmpeg to appear
+	breakReason        string        // why this recorder ended the take itself
 	// levelsDir holds the per-channel level files of the signal lights ("" when
 	// off) and meter reads them (nil when off); both guarded by mutex
 	levelsDir string
@@ -95,6 +98,8 @@ func NewPipeWireRecorder(cfg *config.Config, logWriter io.Writer) *PipeWireRecor
 		lookPath:  exec.LookPath,
 	}
 	r.connectInstruments = r.linkInstruments
+	r.monitorInterval = 3 * time.Second
+	r.portTimeout = 10 * time.Second
 	return r
 }
 
@@ -107,6 +112,7 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 		return fmt.Errorf("can only start ready from standby or error state, current: %s", r.status)
 	}
 	r.failure = ""
+	r.breakReason = ""
 	if err := r.missingProgram(); err != nil {
 		return err
 	}
@@ -223,8 +229,9 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 
 	// Wait for the single JACK client to register its first port
 	firstPort := "jamcapture_rec:input_1"
-	if err := r.waitForSpecificPort(firstPort, 10*time.Second); err != nil {
+	if err := r.waitForSpecificPort(firstPort, r.portTimeout); err != nil {
 		slog.Error("FFmpeg JACK client did not appear", "port", firstPort, "error", err)
+		r.giveUp("it could not reach the sound card", stop)
 		return
 	}
 
@@ -232,6 +239,26 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 
 	// Wait for recording to be stopped
 	<-stop
+}
+
+// giveUp ends a take that records nothing: watchFFmpeg then sees it broken.
+func (r *PipeWireRecorder) giveUp(reason string, stop <-chan struct{}) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if closed(stop) || r.ffmpeg == nil {
+		return
+	}
+	r.breakReason = reason
+	r.ffmpeg.cmd.Process.Kill()
+}
+
+func closed(stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
 }
 
 // linkAndMeter reads the signal lights' levels until stop is closed, then
@@ -260,20 +287,45 @@ func (r *PipeWireRecorder) linkSession(enabledChannels []config.Channel, stop <-
 		}
 	}
 
-	r.connectInstruments(r.buildConnectionMap(enabledChannels))
+	r.connectInstruments(r.buildConnectionMap(enabledChannels), stop)
 }
 
+// missesBeforeTelling is how many checks in a row must fail before the
+// musician is told: a single one may only be a busy computer.
+const missesBeforeTelling = 2
+
 // linkInstruments links the instruments' fixed ports once, with retries,
-// then watches them with connectionMonitor.
-func (r *PipeWireRecorder) linkInstruments(connections []portLink) {
-	for _, c := range connections {
+// then watches them with connectionMonitor until stop.
+func (r *PipeWireRecorder) linkInstruments(connections []portLink, stop <-chan struct{}) {
+	misses := make([]int, len(connections))
+	for i, c := range connections {
+		if closed(stop) {
+			return
+		}
 		if err := r.pipewire.ConnectPortsWithRetry(c.source, c.dest); err != nil {
 			slog.Error("Failed to connect source", "source", c.source, "dest", c.dest, "error", err)
+			misses[i] = missesBeforeTelling // it was tried several times
+			r.tellNotConnected(connections, misses, stop)
 		} else {
 			slog.Info("Connected source", "source", c.source, "dest", c.dest)
 		}
 	}
-	go r.connectionMonitor(connections)
+	go r.connectionMonitor(connections, misses, stop)
+}
+
+// tellNotConnected gives the session the instruments that are not recorded.
+func (r *PipeWireRecorder) tellNotConnected(connections []portLink, misses []int, stop <-chan struct{}) {
+	var names []string
+	for i, c := range connections {
+		if misses[i] >= missesBeforeTelling && !slices.Contains(names, c.channel) {
+			names = append(names, c.channel)
+		}
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.session != nil && !closed(stop) {
+		r.session.NotConnected = names
+	}
 }
 
 // Stop ends the current recording session
@@ -353,6 +405,7 @@ func (r *PipeWireRecorder) GetStatus() (Status, *SessionInfo) {
 			ChannelNames: append([]string(nil), r.session.ChannelNames...),
 			BackingApps:  append([]string(nil), r.session.BackingApps...),
 			WaitingFor:   append([]string(nil), r.session.WaitingFor...),
+			NotConnected: append([]string(nil), r.session.NotConnected...),
 		}
 		if r.status == StatusRecording && r.meter != nil {
 			sessionCopy.Signal = r.meter.signal(time.Now())
@@ -788,7 +841,7 @@ func (r *PipeWireRecorder) watchFFmpeg(p *ffmpegProcess, started time.Time) {
 	r.outputMu.Lock()
 	output := r.stderrBuf.String()
 	r.outputMu.Unlock()
-	r.failure = breakText(lasted, output, broken.Kept)
+	r.failure = breakText(lasted, r.breakReason, output, broken.Kept)
 	r.status = StatusError
 	r.session = nil
 	tell := r.onBroken
@@ -801,9 +854,12 @@ func (r *PipeWireRecorder) watchFFmpeg(p *ffmpegProcess, started time.Time) {
 }
 
 // breakText says what happened to a recording, for a musician.
-func breakText(lasted time.Duration, output string, kept bool) string {
+func breakText(lasted time.Duration, reason, output string, kept bool) string {
 	seconds := int(lasted.Seconds())
 	text := fmt.Sprintf("it stopped by itself after %d:%02d", seconds/60, seconds%60)
+	if reason != "" {
+		text = reason
+	}
 	if strings.Contains(output, "No space left on device") {
 		text += ", the disk is full"
 	}
@@ -1047,7 +1103,7 @@ func (r *PipeWireRecorder) hasDuplicateSources() bool {
 }
 
 // portLink is one link from a source port to a jamcapture_rec input.
-type portLink struct{ source, dest string }
+type portLink struct{ channel, source, dest string }
 
 // buildConnectionMap returns the links of the instruments, in input order:
 // each channel takes channelInputs inputs of jamcapture_rec, and a stereo
@@ -1062,7 +1118,7 @@ func (r *PipeWireRecorder) buildConnectionMap(channels []config.Channel) []portL
 			for i := 0; i < n && len(channel.Sources) > 0; i++ {
 				src := channel.Sources[min(i, len(channel.Sources)-1)]
 				if src != "" && src != "disabled" {
-					links = append(links, portLink{src, inputPort(input + i)})
+					links = append(links, portLink{channel.Name, src, inputPort(input + i)})
 				}
 			}
 		}
@@ -1071,41 +1127,50 @@ func (r *PipeWireRecorder) buildConnectionMap(channels []config.Channel) []portL
 	return links
 }
 
-// connectionMonitor periodically reconnects active ephemeral sources and disconnects idle ones.
-func (r *PipeWireRecorder) connectionMonitor(connections []portLink) {
-	ticker := time.NewTicker(3 * time.Second)
+// connectionMonitor links again what came back, unlinks the apps at rest, and
+// tells which instruments are not connected, until stop.
+func (r *PipeWireRecorder) connectionMonitor(connections []portLink, misses []int, stop <-chan struct{}) {
+	ticker := time.NewTicker(r.monitorInterval)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-r.stopChan:
+		case <-stop:
 			return
 		case <-ticker.C:
-			for _, c := range connections {
-				source, dest := c.source, c.dest
-				if !r.pipewire.isEphemeralPort(source) {
-					// Hardware ports: always reconnect if the link dropped
-					if r.pipewire.portExists(source) {
-						if err := r.pipewire.ensureConnected(source, dest); err != nil {
-							slog.Debug("Connection monitor: reconnect failed", "source", source, "dest", dest, "error", err)
-						}
-					}
-					continue
+			for i, c := range connections {
+				if closed(stop) {
+					return
 				}
-				// Software/ephemeral port: connect when active, disconnect when idle
-				if r.pipewire.isPortNodeRunning(source) {
-					if err := r.pipewire.ensureConnected(source, dest); err != nil {
-						slog.Debug("Connection monitor: reconnect failed", "source", source, "dest", dest, "error", err)
-					}
+				if r.keepLinked(c) {
+					misses[i] = 0
 				} else {
-					if err := r.pipewire.DisconnectPorts(source, dest); err != nil {
-						slog.Debug("Connection monitor: disconnect idle source", "source", source, "dest", dest, "error", err)
-					} else {
-						slog.Info("Connection monitor: disconnected idle software source", "source", source)
-					}
+					misses[i]++
 				}
 			}
+			r.tellNotConnected(connections, misses, stop)
 		}
 	}
+}
+
+// keepLinked checks one link and reports whether all is well with it. An app at
+// rest is: it is unlinked, and linked again when it plays.
+func (r *PipeWireRecorder) keepLinked(c portLink) bool {
+	if r.pipewire.isEphemeralPort(c.source) && !r.pipewire.isPortNodeRunning(c.source) {
+		if err := r.pipewire.DisconnectPorts(c.source, c.dest); err != nil {
+			slog.Debug("Connection monitor: disconnect idle source", "source", c.source, "dest", c.dest, "error", err)
+		} else {
+			slog.Info("Connection monitor: disconnected idle software source", "source", c.source)
+		}
+		return true
+	}
+	if !r.pipewire.portExists(c.source) {
+		return false
+	}
+	if err := r.pipewire.ensureConnected(c.source, c.dest); err != nil {
+		slog.Debug("Connection monitor: reconnect failed", "source", c.source, "dest", c.dest, "error", err)
+		return false
+	}
+	return true
 }
 
 // waitForSpecificPort waits for a specific JACK port to appear
