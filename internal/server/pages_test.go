@@ -820,6 +820,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"other-device", // followed at rest only
 		"saved-loops",  // save, load, undo, refused names
 		"saved-loops-there",
+		"same-place",             // two loops there: the buttons are about the one shown
 		"saved-loops-old-server", // tells that they are not kept
 		"whole-song",             // chosen from the list, without losing the passage
 		"saved-loops-full",       // 50, as the server

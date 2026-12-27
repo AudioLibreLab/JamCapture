@@ -434,6 +434,11 @@
     function apply() {
         trimPast();
         loopList.keep(track.name, played()); // choosing something else will not lose it
+        // The pencil, the bin and "update" are about the loop the list shows.
+        const shown = loopList.playedLoop(played(), current);
+        if (shown) {
+            current = shown.name;
+        }
         player.setSettings(settings());
         updateHearing();
         render();

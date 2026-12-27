@@ -378,6 +378,28 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('cleared: gone from the list too', choices().length, 1);
         await flush();
         if (saved.some(b => 'loops' in b)) fail('the loops are sent though unchanged');
+    } else if (scenario === 'same-place') {
+        // The buttons are always about the loop the list shows.
+        type('a-time', '20'); type('b-time', '30');
+        $('speed').value = '70'; $('speed').fire('change');
+        keep('Solo');
+        $('speed').value = '50'; $('speed').fire('change');
+        keep('Solo slow');
+        press('loop', 'Solo');
+        $('speed').value = '50'; $('speed').fire('change');
+        expect('slower, still Solo', names(), 'Solo*,Solo slow');
+        expect('update is for it', $('loop-update').textContent, 'update Solo');
+        press('delete');
+        expect('it is the one deleted', names(), 'Solo slow*');
+        $('undo').fire('click');
+        type('b-time', '40');
+        $('speed').value = '100'; $('speed').fire('change');
+        keep('Long');
+        press('loop', 'Solo');
+        type('b-time', '40'); // now at the place of another loop
+        expect('shown', names(), 'Solo,Solo slow,Long*');
+        press('delete');
+        expect('the one shown is deleted', names(), 'Solo,Solo slow');
     } else if (scenario === 'saved-loops-old-server') {
         oldServer = true;
         type('a-time', '20'); type('b-time', '30');

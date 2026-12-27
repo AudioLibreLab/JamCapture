@@ -43,10 +43,10 @@ window.JCLoops = (function () {
     }
 
     // The saved loop that is played, whatever the speed: a loop is a place in the
-    // song. Of two at the same place, the one of this speed, or being changed.
+    // song. Of two at the same place, the one being changed, or of this speed.
     function playedLoop(settings, current) {
         const there = (settings.loops || []).filter(l => isPassage(l) && samePlace(l, settings.loop));
-        return there.find(l => l.speed === settings.speed) || there.find(l => l.name === current) || there[0] || null;
+        return there.find(l => l.name === current) || there.find(l => l.speed === settings.speed) || there[0] || null;
     }
 
     // settings: of the track. current: the name of the loop being changed, if any.
@@ -107,5 +107,5 @@ window.JCLoops = (function () {
         }
     }
 
-    return { list, speeds, settingsOf, keep, fill, forget: track => remember(track, null) };
+    return { list, speeds, playedLoop, settingsOf, keep, fill, forget: track => remember(track, null) };
 })();
