@@ -15,7 +15,7 @@ const L = context.JCLoops;
 const set = (start, end, speed, loops, enabled) => ({ loop: { enabled: !!enabled, start, end }, speed, loops });
 const solo = { name: 'Solo', start: 58.6, end: 93, speed: 70 };
 const intro = { name: 'Intro', start: 0, end: 12, speed: 100 };
-const show = (settings, current) => { const l = L.list('A', settings, current, true); return l.options.map(o => (o.value === l.value ? '>' : '') + o.label).join(' | '); };
+const show = (settings, current) => { const l = L.list('A', settings, current); return l.options.map(o => (o.value === l.value ? '>' : '') + o.label).join(' | '); };
 const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, want ${want}`); };
 
 expect('nothing set', show(set(0, 0, 100)), '>Whole song');
@@ -36,10 +36,11 @@ expect('which one is being changed', show(set(58.6, 93, 60, [solo, slow]), 'Solo
 // Choosing the whole song does not lose the passage.
 L.keep('A', set(5, 9, 80, [solo]));
 expect('kept', show(set(0, 0, 80, [solo])), '>Whole song | Solo · 0:58 – 1:33 | A–B, not saved · 0:05 – 0:09');
-expect('not on the Record page', L.list('A', set(0, 0, 80, [solo])).options.map(o => o.label).join(), 'Whole song,Solo · 0:58 – 1:33');
+expect('kept while a saved loop plays', show(set(58.6, 93, 70, [solo])), 'Whole song | >Solo · 0:58 – 1:33 | A–B, not saved · 0:05 – 0:09');
+expect('kept while a saved loop is moved', show(set(58.6, 94, 70, [solo]), 'Solo'), 'Whole song | Solo · 0:58 – 1:33 | >Solo, changed · 0:58 – 1:34 | A–B, not saved · 0:05 – 0:09');
 L.keep('A', set(58.6, 94, 70, [solo]), 'Solo'); // a saved loop, moved: Undo is for that
 expect('still the one made from nothing', L.settingsOf('A', set(0, 0, 80), 'passage').loop.start, 5);
-expect('of this track only', L.list('B', set(0, 0, 80), null, true).options.length, 1);
+expect('of this track only', L.list('B', set(0, 0, 80)).options.length, 1);
 expect('chosen again', JSON.stringify(L.settingsOf('A', set(0, 0, 80), 'passage')), '{"loop":{"enabled":true,"start":5,"end":9},"speed":80}');
 expect('a loop', JSON.stringify(L.settingsOf('A', set(0, 0, 80, [solo]), 'loop:Solo')), '{"loop":{"enabled":true,"start":58.6,"end":93},"speed":70}');
 expect('whole, repeated', JSON.stringify(L.settingsOf('A', set(5, 9, 80, [], true), 'whole')), '{"loop":{"enabled":true,"start":0,"end":0},"speed":80}');
@@ -48,8 +49,12 @@ expect('a loop that is gone', L.settingsOf('A', set(0, 0, 80, []), 'loop:Solo'),
 expect('saved since', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }])), '>Whole song | X · 0:05 – 0:09');
 L.keep('A', set(58.6, 93, 70, [solo])); // a saved one needs no other copy
 expect('still the first', L.settingsOf('A', set(0, 0, 80), 'passage').loop.start, 5);
+// Saved under a name, then that loop is moved: the old place does not come back.
+L.keep('A', set(5, 9, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }]), 'X');
+expect('saved, then moved', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 10, speed: 80 }])), '>Whole song | X · 0:05 – 0:10');
+L.keep('A', set(5, 9, 80));
 L.forget('A');
-expect('forgotten', L.list('A', set(0, 0, 80), null, true).options.length, 1);
+expect('forgotten', L.list('A', set(0, 0, 80)).options.length, 1);
 // The list is not touched while it is the same: it may be open.
 let drawn = 0, html = '';
 const select = { dataset: {}, value: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; drawn++; } };
@@ -58,5 +63,5 @@ L.fill(select, choices); L.fill(select, choices);
 if (drawn !== 1 || select.value !== 'whole' || !html.includes('value="loop:&lt;b&gt;&quot;"')) fail(`drawn ${drawn} times, ${select.value}: ${html}`);
 broken = true;
 L.keep('A', set(5, 9, 80));
-expect('private window', L.list('A', set(0, 0, 80), null, true).options.length, 1);
+expect('private window', L.list('A', set(0, 0, 80)).options.length, 1);
 console.log('ok');

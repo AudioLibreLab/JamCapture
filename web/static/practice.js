@@ -265,7 +265,7 @@
     function renderLoops() {
         const lit = found();
         if (track) {
-            loopList.fill($('loop-choice'), loopList.list(track.name, played(), current, true));
+            loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
             loopList.fill($('speed'), loopList.speeds(played(), current));
         }
         $('loop-row').classList.toggle('hidden', !lit || !both());

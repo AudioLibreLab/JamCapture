@@ -354,6 +354,8 @@ async function pressRec() {
         if (plays() !== 'A–B, not saved · 0:05 – 0:09') fail('shown: ' + plays());
         await choose('loop:Solo');
         if (now() !== '[{"enabled":true,"start":58.6,"end":93},70]' || plays() !== 'Solo · 0:58 – 1:33') fail('Solo: ' + now() + plays());
+        const listed = () => el('backing-plays').innerHTML.includes('A–B, not saved · 0:05 – 0:09');
+        if (!listed()) fail('gone while Solo plays: ' + el('backing-plays').innerHTML);
         if (backing[0].settings.transpose !== 2 || backing[0].settings.loops.length !== 2) fail('the rest is lost: ' + JSON.stringify(backing[0].settings));
         // Slower for this take: the same loop, and its own speed is not touched.
         const slower = async v => { el('backing-speed').value = v; el('backing-speed').dispatch('change'); for (let i = 0; i < 5; i++) await advance(20); };
@@ -367,9 +369,9 @@ async function pressRec() {
         if (now() !== '[{"enabled":true,"start":58.6,"end":93},70]') fail('chosen again, its speed is not back: ' + now());
         await choose('whole');
         if (now() !== '[{"enabled":true,"start":0,"end":0},70]') fail('whole song: ' + now());
-        if (el('backing-plays').innerHTML.includes('not saved')) fail('listed though it is not played: ' + el('backing-plays').innerHTML);
-        backing[0].settings.loop = { enabled: true, start: 5, end: 9 };
-        backing[0].settings.speed = 80;
+        if (!listed()) fail('gone while the whole song plays: ' + el('backing-plays').innerHTML);
+        await choose('passage');
+        if (now() !== '[{"enabled":true,"start":5,"end":9},80]') fail('the passage is lost: ' + now());
         // Deleted meanwhile on another device: told, and the list follows.
         backing = [Object.assign({}, backing[0], { settings: Object.assign({}, backing[0].settings, { loops: [] }) })];
         await choose('loop:Solo');
