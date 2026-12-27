@@ -2,6 +2,7 @@ package audio
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
@@ -521,7 +522,7 @@ func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile s
 		totalInputs += count
 	}
 
-	args = []string{"pw-jack", "ffmpeg"}
+	args = []string{"pw-jack", "ffmpeg", "-nostats"} // no progress in its messages
 
 	// Single JACK client with all inputs combined
 	args = append(args,
@@ -602,8 +603,12 @@ func buildFilterComplex(channels []config.Channel, offsets, srcCounts []int, tot
 // readOutput reads from a pipe and buffers output
 func (r *PipeWireRecorder) readOutput(pipe io.ReadCloser, buffer *strings.Builder, label string) {
 	scanner := bufio.NewScanner(pipe)
+	scanner.Split(splitMessages)
 	for scanner.Scan() {
 		line := scanner.Text()
+		if line == "" {
+			continue
+		}
 		r.outputMu.Lock()
 		buffer.WriteString(line + "\n")
 		r.outputMu.Unlock()
@@ -614,7 +619,20 @@ func (r *PipeWireRecorder) readOutput(pipe io.ReadCloser, buffer *strings.Builde
 			slog.Debug("FFmpeg output", "stream", label, "line", line)
 		}
 	}
+	io.Copy(io.Discard, pipe) // after a line too long for the scanner
 	pipe.Close()
+}
+
+// splitMessages cuts at the end of a line, and at the carriage return FFmpeg
+// writes between two progress reports.
+func splitMessages(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
 }
 
 // stopFFmpeg stops the FFmpeg process
