@@ -434,7 +434,7 @@
     // Heard now, saved for the next time.
     function apply() {
         trimPast();
-        loopList.keep(track.name, played()); // choosing something else will not lose it
+        loopList.keep(track.name, played(), current); // choosing something else will not lose it
         // The pencil, the bin and "update" are about the loop the list shows.
         const shown = loopList.playedLoop(played(), current);
         if (shown) {

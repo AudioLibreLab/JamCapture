@@ -50,20 +50,24 @@ window.JCLoops = (function () {
     }
 
     // settings: of the track. current: the name of the loop being changed, if any.
+    // The last passage that was not saved is always listed, whatever is played.
     // Returns { value, options: [{ value, label }] }; the values are "whole",
-    // "loop:<name>" and "passage".
+    // "loop:<name>", "changed" (a saved loop, moved) and "passage".
     function list(track, settings, current) {
         const saved = settings.loops || [];
         const loop = playedLoop(settings, current);
         const options = [{ value: 'whole', label: 'Whole song' }]
             .concat(saved.map(l => ({ value: 'loop:' + l.name, label: `${l.name} · ${describe(l)}` })));
         const now = isPassage(settings.loop) ? settings.loop : null;
-        const passage = now || recall(track);
-        if (passage && !saved.some(l => samePlace(l, passage))) {
-            const changed = now && saved.find(l => l.name === current);
-            options.push({ value: 'passage', label: `${changed ? changed.name + ', changed' : 'Not saved'} · ${describe(passage)}` });
+        const changed = now && !loop ? saved.find(l => l.name === current) : null;
+        if (changed) {
+            options.push({ value: 'changed', label: `${changed.name}, changed · ${describe(now)}` });
         }
-        return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : 'passage', options };
+        const passage = now && !loop && !changed ? now : recall(track);
+        if (passage && !saved.some(l => samePlace(l, passage))) {
+            options.push({ value: 'passage', label: `A–B, not saved · ${describe(passage)}` });
+        }
+        return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : changed ? 'changed' : 'passage', options };
     }
 
     // The speeds, the one of now chosen. The speed saved with the loop is marked
@@ -87,8 +91,16 @@ window.JCLoops = (function () {
         return p ? { loop: { enabled: true, start: p.start, end: p.end }, speed: p.speed } : null;
     }
 
-    // Keeps the passage on the screen, unless it is saved under a name.
-    function keep(track, settings) {
+    // Keeps the passage on the screen, unless it is a saved loop, moved or not.
+    function keep(track, settings, current) {
+        const saved = settings.loops || [];
+        const last = recall(track);
+        if (last && saved.some(l => samePlace(l, last))) {
+            remember(track, null); // saved since: it must not come back once that loop is moved
+        }
+        if (saved.some(l => l.name === current)) {
+            return;
+        }
         const { value } = list(track, settings);
         if (value === 'passage') {
             remember(track, { start: settings.loop.start, end: settings.loop.end, speed: settings.speed });

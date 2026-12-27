@@ -20,10 +20,10 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
 
 expect('nothing set', show(set(0, 0, 100)), '>Whole song');
 expect('loops', show(set(58.6, 93, 70, [intro, solo])), 'Whole song | Intro · 0:00 – 0:12 | >Solo · 0:58 – 1:33');
-expect('not saved', show(set(5, 9, 80, [intro])), 'Whole song | Intro · 0:00 – 0:12 | >Not saved · 0:05 – 0:09');
+expect('not saved', show(set(5, 9, 80, [intro])), 'Whole song | Intro · 0:00 – 0:12 | >A–B, not saved · 0:05 – 0:09');
 expect('another speed', show(set(58.6, 93, 60, [solo])), 'Whole song | >Solo · 0:58 – 1:33');
 expect('moved', show(set(58.6, 94, 70, [solo]), 'Solo'), 'Whole song | Solo · 0:58 – 1:33 | >Solo, changed · 0:58 – 1:34');
-expect('a short one', show(set(5.1, 5.4, 100)), 'Whole song | >Not saved · 5.100 – 5.400');
+expect('a short one', show(set(5.1, 5.4, 100)), 'Whole song | >A–B, not saved · 5.100 – 5.400');
 // The speed of now, with the one of the loop marked once they differ.
 const speeds = (settings, current) => { const l = L.speeds(settings, current); return l.value + ': ' + l.options.map(o => o.label).join(','); };
 const all = '100 %,95 %,90 %,85 %,80 %,75 %,70 %,65 %,60 %,55 %,50 %';
@@ -35,7 +35,11 @@ expect('the same place twice', show(set(58.6, 93, 50, [solo, slow])), 'Whole son
 expect('which one is being changed', show(set(58.6, 93, 60, [solo, slow]), 'Solo, slow'), 'Whole song | Solo · 0:58 – 1:33 | >Solo, slow · 0:58 – 1:33');
 // Choosing the whole song does not lose the passage.
 L.keep('A', set(5, 9, 80, [solo]));
-expect('kept', show(set(0, 0, 80, [solo])), '>Whole song | Solo · 0:58 – 1:33 | Not saved · 0:05 – 0:09');
+expect('kept', show(set(0, 0, 80, [solo])), '>Whole song | Solo · 0:58 – 1:33 | A–B, not saved · 0:05 – 0:09');
+expect('kept while a saved loop plays', show(set(58.6, 93, 70, [solo])), 'Whole song | >Solo · 0:58 – 1:33 | A–B, not saved · 0:05 – 0:09');
+expect('kept while a saved loop is moved', show(set(58.6, 94, 70, [solo]), 'Solo'), 'Whole song | Solo · 0:58 – 1:33 | >Solo, changed · 0:58 – 1:34 | A–B, not saved · 0:05 – 0:09');
+L.keep('A', set(58.6, 94, 70, [solo]), 'Solo'); // a saved loop, moved: Undo is for that
+expect('still the one made from nothing', L.settingsOf('A', set(0, 0, 80), 'passage').loop.start, 5);
 expect('of this track only', L.list('B', set(0, 0, 80)).options.length, 1);
 expect('chosen again', JSON.stringify(L.settingsOf('A', set(0, 0, 80), 'passage')), '{"loop":{"enabled":true,"start":5,"end":9},"speed":80}');
 expect('a loop', JSON.stringify(L.settingsOf('A', set(0, 0, 80, [solo]), 'loop:Solo')), '{"loop":{"enabled":true,"start":58.6,"end":93},"speed":70}');
@@ -45,6 +49,10 @@ expect('a loop that is gone', L.settingsOf('A', set(0, 0, 80, []), 'loop:Solo'),
 expect('saved since', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }])), '>Whole song | X · 0:05 – 0:09');
 L.keep('A', set(58.6, 93, 70, [solo])); // a saved one needs no other copy
 expect('still the first', L.settingsOf('A', set(0, 0, 80), 'passage').loop.start, 5);
+// Saved under a name, then that loop is moved: the old place does not come back.
+L.keep('A', set(5, 9, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }]), 'X');
+expect('saved, then moved', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 10, speed: 80 }])), '>Whole song | X · 0:05 – 0:10');
+L.keep('A', set(5, 9, 80));
 L.forget('A');
 expect('forgotten', L.list('A', set(0, 0, 80)).options.length, 1);
 // The list is not touched while it is the same: it may be open.
