@@ -140,7 +140,9 @@
         return (name || '').replace(/_\d{8}_\d{6}$/, '');
     }
 
-    // Same rule as the server: letters, digits, space, - and _, 100 at most.
+    const NOT_IN_A_NAME = /[^\p{L}\p{M}\p{Nd} _'’-]/gu;
+
+    // Same rule as the server: letters and digits of any language, space, - _ and ', 100 at most.
     function songNameError(name) {
         if (!name) {
             return 'Enter a song name';
@@ -148,7 +150,7 @@
         if (name.length > 100) {
             return 'Song name must be 100 characters or less';
         }
-        const bad = name.match(/[^A-Za-z0-9 _-]/);
+        const bad = name.match(NOT_IN_A_NAME);
         return bad ? `Invalid character '${bad[0]}' in the song name` : null;
     }
 
@@ -427,7 +429,7 @@
         }
         const songName = selectedTrack.name
             .replace(/\.[^.]+$/, '')
-            .replace(/[^A-Za-z0-9 _-]/g, '_')
+            .replace(NOT_IN_A_NAME, '_')
             .slice(0, 100);
         loadTrack(selectedTrack.stream_url);
         backingRun = { volume: player.volume, timer: null, active: false, armed: false, songName };

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/util"
@@ -17,7 +18,10 @@ import (
 // songDateRe matches the date DatedSongName adds.
 var songDateRe = regexp.MustCompile(`_\d{8}_\d{6}$`)
 
-const maxSongName = 100
+const (
+	maxSongName  = 100 // characters
+	maxSongBytes = 200 // a file name has 255 at most, with its date, take and extension
+)
 
 // repeatRe matches what uniqueSongName adds to a name already used.
 var repeatRe = regexp.MustCompile(`_take\d+$`)
@@ -41,8 +45,9 @@ func DatedSongName(name string, at time.Time) string {
 	}
 	name = strings.TrimSpace(name)
 	date := at.Format("_20060102_150405")
-	if len(name) > maxSongName-len(date) {
-		name = name[:maxSongName-len(date)]
+	for utf8.RuneCountInString(name) > maxSongName-len(date) || len(name) > maxSongBytes-len(date) {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
 	}
 	return name + date
 }

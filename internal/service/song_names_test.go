@@ -23,6 +23,8 @@ func TestDatedSongName(t *testing.T) {
 		" My Song ":              "My Song_20261210_112200",
 		strings.Repeat("a", 100): strings.Repeat("a", 84) + "_20261210_112200",
 		" ":                      " ", // still refused by StartReady
+		strings.Repeat("é", 100): strings.Repeat("é", 84) + "_20261210_112200",
+		strings.Repeat("上", 100): strings.Repeat("上", 61) + "_20261210_112200", // 200 bytes at most, no letter cut
 	} {
 		got := DatedSongName(name, at)
 		if got != want {
@@ -208,6 +210,44 @@ func TestSongNameWithSpaces(t *testing.T) {
 		t.Errorf("rename while mixing = %v, want ErrSongMixing", err)
 	}
 	done()
+}
+
+// From the name typed to the mix, the rename and the trash.
+func TestSongNameWithAccents(t *testing.T) {
+	jcs, cfg, _ := newSessionServiceRec(t)
+	dir := cfg.Output.Directory
+	cfg.Channels = []config.Channel{
+		{Name: "guitar", Type: "hardware", AudioMode: "mono", Volume: 1, Sources: []string{"in"}},
+		{Name: config.BackingTrackName, Type: "software", Role: "backing", Volume: 1},
+	}
+	song, err := jcs.StartReady("Été à la plage")
+	if err != nil || song != "Été à la plage" {
+		t.Fatalf("StartReady = %q, %v", song, err)
+	}
+	if err := jcs.SetSongName("Don't stop"); err != nil {
+		t.Errorf("SetSongName: %v", err)
+	}
+	testutil.BackingMKV(t, dir, testutil.TwoSongs)
+	if err := jcs.RenameRecording("song", "L'été indien"); err != nil {
+		t.Fatal(err)
+	}
+	if err := jcs.MixWithTrackAndGlobalVolumes("L'été indien.mkv", map[string]float64{"guitar": 1, "backingtrack": 1}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := listDir(t, dir), "L'été indien.flac,L'été indien.mkv,mixes.yaml"; got != want {
+		t.Errorf("files = %s, want %s", got, want)
+	}
+	if _, err := jcs.SplitTakes("L'été indien", false); err != nil {
+		t.Errorf("SplitTakes: %v", err)
+	}
+	if _, err := jcs.TrashRecording("L'été indien"); err != nil {
+		t.Errorf("TrashRecording: %v", err)
+	}
+	for _, bad := range []string{"AC/DC", "a..b", "a\\b", "a:b", "x?", "a\nb", "a\u202eb", strings.Repeat("a", 101), strings.Repeat("上", 67), "\xff"} {
+		if validateFileName(bad) == "" {
+			t.Errorf("%q is accepted", bad)
+		}
+	}
 }
 
 func TestMixAfterRenameWithSpaces(t *testing.T) {

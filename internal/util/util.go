@@ -4,14 +4,21 @@ package util
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
+// InFileName tells whether a song name may have this character: the letters
+// and digits of any language, space, hyphen, underscore and apostrophe.
+func InFileName(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || strings.ContainsRune(" -_'’", r)
+}
+
 // CleanFileName sanitizes a filename for use on disk.
-// Allows: letters, numbers, spaces (not around the name), hyphens, underscores.
+// Allows: what InFileName does, without spaces around the name.
 func CleanFileName(name string) string {
 	var result strings.Builder
 	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' || r == '-' || r == '_' {
+		if InFileName(r) {
 			result.WriteRune(r)
 		}
 	}
