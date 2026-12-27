@@ -286,7 +286,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (!shown('loops-row') || !shown('loop-save')) fail('no way to save');
         $('speed').value = '60'; $('speed').fire('change');
         $('loop-save').fire('click');
-        if (shown('loop-save') || $('loop-save').textContent !== '+ save this loop') fail('while naming: ' + $('loop-save').textContent);
+        if (shown('loop-save') || $('loop-save').textContent !== 'Save this loop') fail('while naming: ' + $('loop-save').textContent);
         if (!shown('loop-edit') || $('loop-name').value !== 'Loop 1') fail('proposed: ' + $('loop-name').value);
         $('loop-name').value = ' Solo ';
         $('loop-name').fire('keydown', { key: 'Enter', preventDefault() {} });
@@ -294,10 +294,11 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         expect('sent', JSON.stringify(saved[saved.length - 1].loops), '[{"name":"Solo","start":20,"end":30,"speed":60}]');
         type('a-time', '2'); type('b-time', '6');
+        expect('what it does', $('loop-save').textContent, 'Save as new');
         $('speed').value = '100'; $('speed').fire('change');
         await flush();
         if ('loops' in saved[saved.length - 1]) fail('sent again though unchanged');
-        if (!shown('loop-update') || $('loop-update').textContent !== 'update Solo') fail('update not offered: ' + $('loop-update').textContent);
+        if (!shown('loop-update') || $('loop-update').textContent !== 'Update Solo') fail('update not offered: ' + $('loop-update').textContent);
         keep('Intro');
         expect('in the order of the song', names(), 'Intro*,Solo');
         if (shown('loop-update')) fail('update offered for the loop just saved');
@@ -388,7 +389,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         press('loop', 'Solo');
         $('speed').value = '50'; $('speed').fire('change');
         expect('slower, still Solo', names(), 'Solo*,Solo slow');
-        expect('update is for it', $('loop-update').textContent, 'update Solo');
+        expect('update is for it', $('loop-update').textContent, 'Update Solo');
         press('delete');
         expect('it is the one deleted', names(), 'Solo slow*');
         $('undo').fire('click');

@@ -47,13 +47,13 @@
             </div>
             <div class="row loops hidden" id="loops-row">
                 <span class="acts tools"><button type="button" class="icon hidden" id="loop-rename" title="Rename this loop" aria-label="Rename this loop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></button><button type="button" class="icon hidden" id="loop-delete" title="Delete this loop" aria-label="Delete this loop"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></span>
-                <span class="acts"><a id="loop-update" class="hidden" role="button" tabindex="0"></a><a id="loop-save" role="button" tabindex="0" title="Keep A, B and the speed under a name">+ save this loop</a></span>
+                <span class="acts"><button type="button" class="step hidden" id="loop-update" title="Give this loop the A, B and speed of now"></button><button type="button" class="step" id="loop-save" title="Keep A, B and the speed under a name">Save this loop</button></span>
             </div>
             <div class="row hidden" id="loop-edit">
                 <input class="field" id="loop-name" maxlength="40" autocomplete="off" placeholder="Name of the loop" aria-label="Name of the loop">
-                <span class="acts"><button type="button" class="primary" id="loop-ok">Save</button><a id="loop-cancel" role="button" tabindex="0">cancel</a></span>
+                <span class="acts"><button type="button" class="primary" id="loop-ok">Save</button><button type="button" class="step" id="loop-cancel">Cancel</button></span>
             </div>
-            <div class="row clear hidden" id="clear-row"><a id="undo" class="hidden" role="button" tabindex="0" title="Undo the last change of A or B (Ctrl+Z)">↶ undo</a><a id="clear" role="button" tabindex="0">clear A and B</a></div>
+            <div class="row clear hidden" id="clear-row"><button type="button" class="step hidden" id="undo" title="Undo the last change (Ctrl+Z)">↶ Undo</button><button type="button" class="step" id="clear">Clear A and B</button></div>
         </div>
         <div class="group" id="sound">
             <div class="row marker">
@@ -68,7 +68,7 @@
         <div class="note">
             Play, then <b>A here</b> and <b>B here</b> around the passage: it loops. On the picture, click to play from there, sweep to zoom, drag the A or B label to move it.
             <b>Hear B → A</b> plays the end, then the beginning: move B until the beat carries on.
-            <b>+ save this loop</b> keeps it under a name; <b>Plays</b> brings it back, or the whole song.
+            <b>Save this loop</b> keeps it under a name; <b>Plays</b> brings it back, or the whole song.
             Loop off, it plays on past B. ‹ › move by 10 ms, 100 with Shift, 1 with Alt. REC on the Record page plays the same loop.
         </div>
         <div class="note"><kbd>space</kbd> play <kbd>A</kbd> <kbd>B</kbd> set <kbd>L</kbd> loop</div>
