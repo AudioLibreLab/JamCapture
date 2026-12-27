@@ -341,7 +341,7 @@
             const labels = names.inputs(channelNames);
             lights.innerHTML = channelNames.map((name, i) =>
                 `<span class="light" data-name="${escapeHtml(name)}" title="${escapeHtml(name)}">${escapeHtml(labels[i])}</span>`).join('') +
-                (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">ⓘ</button>' : '');
+                (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">?</button>' : '');
         }
         lights.querySelectorAll('.light').forEach(el => {
             el.classList.toggle('on', states[el.dataset.name] === 'sound');

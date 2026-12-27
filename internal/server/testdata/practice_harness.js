@@ -380,6 +380,24 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('cleared: gone from the list too', choices().length, 1);
         await flush();
         if (saved.some(b => 'loops' in b)) fail('the loops are sent though unchanged');
+    } else if (scenario === 'help') {
+        const pops = [$('help-picture'), $('help-loop')];
+        pops.forEach(p => p.classList.add('hidden'));
+        document.querySelectorAll = () => pops;
+        const click = (sel, el) => document.on.click({ target: { closest: s => (s === sel ? el : null) } });
+        const button = id => ({ dataset: { help: id }, blur() {} });
+        const open = () => pops.filter(p => !p.classList.contains('hidden')).map(p => p.id).join();
+        click('[data-help]', button('help-loop'));
+        expect('opened', open(), 'help-loop');
+        click('.popover', {});
+        expect('a click in the text', open(), 'help-loop');
+        click('[data-help]', button('help-picture'));
+        expect('one at a time', open(), 'help-picture');
+        click('[data-help]', button('help-picture'));
+        expect('closed by its button', open(), '');
+        click('[data-help]', button('help-loop'));
+        click('none', null);
+        expect('closed by a click elsewhere', open(), '');
     } else if (scenario === 'same-place') {
         // The buttons are always about the loop the list shows.
         type('a-time', '20'); type('b-time', '30');
