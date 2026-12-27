@@ -187,7 +187,6 @@ sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= t for a, b in
 status() { curl -s --max-time 10 "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
 
 wait_status() { # wait_status STATUS SECONDS
-    local i
     for _ in $(seq 1 $(($2 * 4))); do [ "$(status)" = "$1" ] && return 0; sleep 0.25; done
     return 1
 }
