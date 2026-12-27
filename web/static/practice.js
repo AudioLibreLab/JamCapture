@@ -12,13 +12,11 @@
     const $ = id => document.getElementById(id);
     const player = window.JCPlayer($('player'));
     const wave = window.JCWaveform($('wave'), {
-        select: (start, end) => {
-            start = Math.max(0, Math.min(start, player.duration - MIN_LOOP));
-            setMarkers(start, Math.max(end, start + MIN_LOOP));
-            loop = true;
-            render();
-        },
         move: (which, t) => {
+            if (!dragged) {
+                remember();
+                dragged = true;
+            }
             if (which === 'a') {
                 setMarkers(b === null ? t : Math.min(t, b - MIN_LOOP), b);
             } else {
@@ -26,14 +24,9 @@
             }
             render();
         },
-        done: chosen => {
-            if (chosen) {
-                hearing = null; // another passage: all of it first
-            }
+        done: () => {
+            dragged = false;
             apply();
-            if (chosen) {
-                player.currentTime = a;
-            }
         },
         seek: t => { stopHearing(); player.currentTime = t; render(); },
     });
@@ -43,6 +36,9 @@
     let b = null;
     let loop = false;
     let transpose = 0;      // semitones
+    let past = [];          // A, B and the loop before each change, for undo
+    let lastStep = null;    // the marker being moved step by step: undone in one go
+    let dragged = false;
     let hearing = null;     // what repeats while a marker is set: 'a', 'join' or null
     let heard = '';         // the same with its times, as the player has it
     let blocked = false;    // a recording is under way
@@ -93,6 +89,35 @@
         b = toMs(newB);
     }
 
+    const same = (x, y) => x.a === y.a && x.b === y.b && x.loop === y.loop;
+
+    // Keeps A, B and the loop, before they change.
+    function remember(step) {
+        if (step && step === lastStep) {
+            return;
+        }
+        lastStep = step || null;
+        past.push({ a, b, loop });
+    }
+
+    // What the last change did not change is not worth an undo.
+    function trimPast() {
+        while (past.length && same(past[past.length - 1], { a, b, loop })) {
+            past.pop();
+            lastStep = null;
+        }
+    }
+
+    function undo() {
+        if (past.length) {
+            const was = past.pop();
+            lastStep = null;
+            setMarkers(was.a, was.b);
+            loop = was.loop;
+            apply();
+        }
+    }
+
     function settings() {
         return {
             // One marker alone is not a passage: nothing loops yet.
@@ -105,10 +130,11 @@
     }
 
     // Sets A or B. The loop starts once both are there.
-    function setMarker(which, t) {
+    function setMarker(which, t, step) {
         if (!(player.duration > 0)) {
             return;
         }
+        remember(step);
         t = Math.max(0, Math.min(t, player.duration));
         const had = both();
         if (which === 'a') {
@@ -117,6 +143,7 @@
         } else {
             const start = a === null ? 0 : a;
             if (t - start < MIN_LOOP) {
+                past.pop();
                 say('B must come after A');
                 render();
                 return;
@@ -140,7 +167,7 @@
         const next = toMs(t + (e.dir === '-' ? -size : size));
         const tooClose = both() && (which === 'a' ? b - next : next - a) < MIN_LOOP - 1e-9;
         if (!tooClose) {
-            setMarker(which, next);
+            setMarker(which, next, which);
         }
     }
 
@@ -149,11 +176,13 @@
             say(a === null ? 'Set A first' : 'Set B first');
             return;
         }
+        remember();
         loop = !loop;
         apply();
     }
 
     function clear() {
+        remember();
         setMarkers(null, null);
         loop = false;
         apply();
@@ -250,6 +279,7 @@
 
     // Heard now, saved for the next time.
     function apply() {
+        trimPast();
         player.setSettings(settings());
         updateHearing();
         render();
@@ -344,6 +374,8 @@
             $('hear-' + which).disabled = blocked;
         });
         $('clear').classList.toggle('hidden', a === null && b === null);
+        $('undo').classList.toggle('hidden', !past.length);
+        $('clear-row').classList.toggle('hidden', a === null && b === null && !past.length);
         renderPosition();
     }
 
@@ -373,8 +405,13 @@
         track = current;
         const set = current.settings;
         const passage = set.loop.end > set.loop.start;
+        const shown = { a, b, loop };
         setMarkers(passage ? set.loop.start : null, passage ? set.loop.end : null);
         loop = set.loop.enabled;
+        if (player.url !== current.stream_url || !same(shown, { a, b, loop })) {
+            past = []; // another track, or changed from another device
+            lastStep = null;
+        }
         $('speed').value = set.speed;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
@@ -414,6 +451,7 @@
         $('play').addEventListener('click', togglePlay);
         $('loop').addEventListener('click', toggleLoop);
         $('clear').addEventListener('click', clear);
+        $('undo').addEventListener('click', undo);
         ['a', 'b'].forEach(which => {
             $(which + '-here').addEventListener('click', () => setMarker(which, player.currentTime));
             $(which + '-minus').addEventListener('click', e => step(which, { dir: '-', shiftKey: e.shiftKey, altKey: e.altKey }));
@@ -458,6 +496,11 @@
         };
         const typing = el => el && el.tagName === 'INPUT' && el.type !== 'range';
         document.addEventListener('keydown', e => {
+            if (track && !typing(e.target) && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                undo();
+                return;
+            }
             if (!track || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) {
                 return;
             }
@@ -469,6 +512,8 @@
                 }
             } else if (e.key === 'Enter' && e.target === $('clear')) {
                 clear();
+            } else if (e.key === 'Enter' && e.target === $('undo')) {
+                undo();
             }
         });
         // Space on a button that has the focus would press it as well.
