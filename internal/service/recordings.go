@@ -244,6 +244,11 @@ func (s *JamCaptureService) TrashRecording(name string) ([]string, error) {
 		gone[file] = ""
 	}
 	s.moveMixSettings(gone)
+	s.backingtrackMutex.Lock()
+	if err := s.forgetRemovedLocked(gone); err != nil {
+		slog.Warn("Cannot forget the settings of a deleted song", "song", name, "error", err)
+	}
+	s.backingtrackMutex.Unlock()
 	if len(moved) == 0 {
 		return nil, fmt.Errorf("no recording named %q", name)
 	}
@@ -267,8 +272,8 @@ func (s *JamCaptureService) TrashBackingtrack(name string) (string, error) {
 		return "", err
 	}
 	slog.Info("Backing track moved to trash", "file", name, "to", dest)
-	if err := s.forgetTrackSettingsLocked(name); err != nil {
-		slog.Warn("Cannot forget the settings of a backing track", "file", name, "error", err)
+	if err := s.setAsideTrackSettingsLocked(name); err != nil {
+		slog.Warn("Cannot set aside the settings of a backing track", "file", name, "error", err)
 	}
 	if selected, err := s.getSelectedBackingtrackName(); err != nil || selected != name {
 		return dest, nil

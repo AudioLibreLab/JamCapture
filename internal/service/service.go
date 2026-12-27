@@ -196,6 +196,8 @@ type BackingtrackConfig struct {
 	SelectedBackingtrack string                   `yaml:"selected_backingtrack"`
 	LastUpdated          string                   `yaml:"last_updated"`
 	Tracks               map[string]TrackSettings `yaml:"tracks,omitempty"` // by file name
+	// Of the backing tracks that were turned off, for when they are turned on again.
+	Removed map[string]TrackSettings `yaml:"removed,omitempty"`
 }
 
 // JamCaptureService is the main service implementation
@@ -1052,8 +1054,16 @@ func (s *JamCaptureService) ConvertRecordingToBackingtrack(recordingName string)
 
 	slog.Info("Converted recording to backing track", "recording", recordingName, "dest", destPath)
 
-	// Set as selected backing track (without additional locking)
-	return s.selectBackingtrackLocked(recordingName)
+	// Set as selected backing track, with the settings it had before it was turned off
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
+		c.SelectedBackingtrack = recordingName
+		if set, known := c.Removed[recordingName]; known {
+			if _, has := c.Tracks[recordingName]; !has {
+				c.Tracks[recordingName] = set
+			}
+			delete(c.Removed, recordingName)
+		}
+	})
 }
 
 // refreshBackingCopy replaces the backing track copied from a recording by its

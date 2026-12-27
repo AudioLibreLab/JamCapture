@@ -223,15 +223,13 @@ func (s *JamCaptureService) RenameRecording(name, newName string) error {
 			return err
 		}
 	}
-	copiesMoved := map[string]string{}
+	copiesMoved := map[string]string{} // and the recordings: their copy may be turned off
 	mixesMoved := map[string]string{}
 	for _, m := range moves {
 		if strings.EqualFold(filepath.Ext(m.from), ".mkv") {
 			mixesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
 		}
-		if filepath.Dir(m.from) == filepath.Clean(backingDir) {
-			copiesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
-		}
+		copiesMoved[filepath.Base(m.from)] = filepath.Base(m.to)
 	}
 	if len(copiesMoved) > 0 {
 		if err := s.renameInBackingtrackConfig(copiesMoved); err != nil {
