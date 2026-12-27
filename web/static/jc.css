@@ -327,7 +327,9 @@ button.icon { cursor: pointer; }
 .row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
 .row.clear { justify-content: flex-end; gap: 24px; }
 #loops-row { flex-wrap: nowrap; }
-#loops-row .acts:last-child { margin-left: auto; }
+#loops-row .acts:last-child { margin-left: auto; min-width: 0; flex-wrap: nowrap; }
+#loops-row a { white-space: nowrap; }
+#loop-update { overflow: hidden; text-overflow: ellipsis; }
 #loops-row .tools { margin-left: -8px; }
 .plays { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .plays label { flex: none; }
