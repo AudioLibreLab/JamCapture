@@ -740,10 +740,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	// Auto-unlock profile if status returned to STANDBY but profile is still locked
 	// This handles cases where the recorder automatically transitions to STANDBY
-	// (e.g., duplicate sources detected) without going through the normal unlock process
-	if status == service.StatusStandby {
+	// (e.g., duplicate sources detected) without going through the normal unlock process,
+	// or to ERROR (a recording that broke)
+	if status == service.StatusStandby || status == service.StatusError {
 		if isLocked, lockedProfile := s.isProfileLocked(); isLocked {
-			slog.Info("Auto-unlocking profile after automatic return to STANDBY", "profile", lockedProfile, "reason", "status_became_standby")
+			slog.Info("Auto-unlocking profile, no session is active", "profile", lockedProfile, "status", status)
 			s.profileLock.Lock()
 			s.lockedProfile = ""
 			s.lockTimestamp = time.Time{}

@@ -360,6 +360,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"rename-during-stop",   // the refresh after the mix keeps the field
 		"song-suggestions",     // names of the existing songs, for the song field
 		"rec-track-with-accents",
+		"recording-breaks",   // says it, and shows what was kept once mixed
 		"rec-dates-the-name", // REC asks for a date, the track's name is not kept
 	} {
 		out, err := exec.Command(node, "testdata/record_harness.js", "../../web/static/record.js", scenario).CombinedOutput()

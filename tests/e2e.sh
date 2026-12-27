@@ -257,6 +257,26 @@ else
     fail "delete: plain files not moved to $OUT/.trash ($(ls -A "$OUT/.trash" 2>/dev/null | paste -sd,))"
 fi
 
+# FFmpeg dies during a recording: noticed, kept, mixed, and REC works again
+curl -s --max-time 30 -X POST -d "song=broken" "localhost:$PORT/ready" > /dev/null
+if wait_status RECORDING 15; then
+    sleep 6
+    pkill -KILL -f "$OUT/broken.mkv" || true
+    sleep 3
+    kept=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/broken.flac" 2>/dev/null || true)
+    if [ "$(status)" = ERROR ] && curl -s --max-time 10 "localhost:$PORT/status" | grep -q 'What was recorded is kept' &&
+        [ "$(echo "${kept:-0} > 3" | bc)" = 1 ] && curl -s --max-time 30 -X POST -d "song=after" "localhost:$PORT/ready" | grep -q '"success":true'; then
+        echo "✅ broken recording: noticed, ${kept} s kept and mixed, REC works again"
+    else
+        fail "broken recording: status $(status), kept ${kept:-nothing}"
+    fi
+    wait_status RECORDING 15 && sleep 2
+    curl -s --max-time 60 -X POST "localhost:$PORT/stop" > /dev/null
+    rm -f "$OUT"/broken.* "$OUT"/after.*
+else
+    fail "broken recording: never started"
+fi
+
 # Invalid song name is rejected
 if curl -s --max-time 30 -X POST --data-urlencode "song=../escape" "localhost:$PORT/ready" | grep -q '"success":false'; then
     echo "✅ invalid song name rejected"

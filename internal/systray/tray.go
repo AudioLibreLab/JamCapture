@@ -306,7 +306,7 @@ func (st *SystemTray) updateIcon(status string) {
 	case "READY":
 		tooltip = "JamCapture - Ready to record"
 	case "ERROR":
-		tooltip = "JamCapture - Error occurred"
+		tooltip = "JamCapture - " + st.service.GetLastError()
 	default:
 		tooltip = "JamCapture - Standby"
 	}

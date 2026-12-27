@@ -39,6 +39,9 @@ const later = async () => { const f = next; next = null; if (!f) fail('stopped a
     status = 'READY'; // waits for an instrument: it will record
     await later();
     if (link.textContent !== 'Waiting' || !classes.has('live')) fail('waiting is not shown: ' + link.textContent);
+    status = 'ERROR'; // it broke: not "Record" as if all was well
+    await later();
+    if (link.textContent !== 'Stopped' || !classes.has('live')) fail('a broken recording is not shown: ' + link.textContent);
     status = 'STANDBY';
     await later();
     if (link.textContent !== 'Record' || classes.size) fail('still shown after STOP');
