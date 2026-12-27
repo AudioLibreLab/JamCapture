@@ -326,20 +326,17 @@ button.icon { cursor: pointer; }
 .zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
 .row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
 .row.clear { justify-content: flex-end; gap: 8px; }
-#loops-row { flex-wrap: nowrap; }
-#loops-row .acts:last-child { margin-left: auto; min-width: 0; flex-wrap: nowrap; gap: 8px; }
-#loops-row .step { white-space: nowrap; }
-#loop-save { flex: none; }
-@media (max-width: 480px) { #loops-row { flex-wrap: wrap; } }
-#loop-update { overflow: hidden; text-overflow: ellipsis; }
-#loops-row .tools { margin-left: -8px; gap: 0; }
+.row.clear .step { padding: 0 12px; white-space: nowrap; }
+.row.clear .step.main { color: #fff; background: var(--blue); border-color: var(--blue); }
+/* A line only between two subjects: not between a loop and its buttons, nor inside A and B. */
+.row:has(+ #loop-row:not(.hidden)), .row:has(+ #loop-edit:not(.hidden)), .row.marker:has(+ .row.marker #b-here),
+.row.marker:has(+ #clear-row:not(.hidden)) { border-bottom: none; padding-bottom: 2px; }
 .plays { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .plays label { flex: none; }
 .row .plays select { max-width: none; min-width: 0; flex: 0 1 auto; min-height: 40px; padding: 0 8px; text-align: left; text-overflow: ellipsis;
                      color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .plays small { flex: none; }
 .row .plays #backing-speed, .row .plays #speed { flex: none; width: 84px; } /* its list may be wider, not the box */
-.tools { flex: none; }
 #loop-edit .field { flex: 1; max-width: none; min-width: 0; padding: 9px 8px; }
 .group:has(> .row.clear) > .row:not(:has(~ .row:not(.hidden))) { border-bottom: none; } /* the last one shown */
 .row.marker .field { width: 104px; max-width: none; padding: 9px 8px; text-align: center; font-variant-numeric: tabular-nums; }

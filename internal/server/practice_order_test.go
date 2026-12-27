@@ -17,7 +17,10 @@ func TestPracticePageOrder(t *testing.T) {
 	page := string(content)
 	last := -1
 	for _, part := range []string{`id="wave"`, `id="zoom-out"`, `id="zoom-all"`, `<div class="group">`, `id="play"`, `id="loop"`,
-		`id="loop-choice"`, `id="speed"`, `id="a-time"`, `id="b-time"`, `id="loop-rename"`, `id="loop-save"`, `id="clear"`, `<div class="group" id="sound">`, `id="transpose-value"`, `id="tune"`} {
+		// one line, one subject: what is played, this loop, A and B, hearing them, a new loop
+		`id="loop-choice"`, `id="speed"`, `id="loop-row"`, `id="loop-rename"`, `id="loop-delete"`, `id="loop-update"`,
+		`id="a-time"`, `id="b-time"`, `id="undo"`, `id="clear"`, `id="hear-a"`, `id="hear-join"`, `id="new-row"`, `id="loop-save"`,
+		`<div class="group" id="sound">`, `id="transpose-value"`, `id="tune"`} {
 		at := strings.Index(page, part)
 		if at < 0 {
 			t.Fatalf("no %s", part)
@@ -35,7 +38,7 @@ func TestPracticePageButtons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"loop-update", "loop-save", "loop-cancel", "undo", "clear"} {
+	for _, id := range []string{"loop-rename", "loop-delete", "loop-update", "loop-save", "loop-cancel", "undo", "clear"} {
 		if !regexp.MustCompile(`<button type="button" class="step[^"]*" id="` + id + `"`).Match(content) {
 			t.Errorf("%s is not a button", id)
 		}

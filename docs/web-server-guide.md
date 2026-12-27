@@ -53,7 +53,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    picture of the track, click to play from there, sweep to zoom, and drag the A or B label to move it.
    **Undo** (or Ctrl+Z) brings A and B back, change by change. **Save this loop** keeps the
    loop and its speed under a name (Intro, Solo): choose it in the **Plays** list, here or on the Record page, to come back to it. To change a saved loop, move A
-   or B, then press **Update**, or **Save as new** to keep both. To place them by ear, **Hear A** repeats the 2 seconds after A,
+   or B, then press **Update**, or **Save as new loop** to keep both. To place them by ear, **Hear A** repeats the 2 seconds after A,
    and **Hear B → A** the end of the passage, then its beginning: move B until the beat carries on. The list
    beside them sets how much to hear, 1 to 10 seconds; press the button again to go back to the whole
    passage. **Transpose** changes the key by up to 12 semitones,

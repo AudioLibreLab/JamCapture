@@ -226,6 +226,8 @@
         }
         naming = what;
         $('loop-name').value = what === 'rename' ? current : 'Loop ' + n;
+        // The name is asked where the button is.
+        $(what === 'rename' ? 'loop-row' : 'new-row').after($('loop-edit'));
         render();
         $('loop-name').focus();
         $('loop-name').select();
@@ -266,13 +268,12 @@
             loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
             loopList.fill($('speed'), loopList.speeds(played(), current));
         }
-        ['loop-rename', 'loop-delete'].forEach(id => $(id).classList.toggle('hidden', !lit || !both()));
+        $('loop-row').classList.toggle('hidden', !lit || !both());
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
-        $('loop-update').textContent = lit ? 'Update ' + lit.name : '';
         $('loop-update').classList.toggle('hidden', !moved);
-        $('loop-save').textContent = loops.length ? 'Save as new' : 'Save this loop';
+        $('loop-save').textContent = loops.length ? 'Save as new loop' : 'Save this loop';
         $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
-        $('loops-row').classList.toggle('hidden', ['loop-rename', 'loop-update', 'loop-save'].every(id => $(id).classList.contains('hidden')));
+        $('new-row').classList.toggle('hidden', $('loop-save').classList.contains('hidden'));
         $('loop-edit').classList.toggle('hidden', !naming);
         $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
     }
