@@ -667,6 +667,32 @@ async function pressRec() {
         state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: null } };
         await advance(600);
         if (!el('detail').classList.contains('hidden')) fail('still told once back: ' + el('detail').textContent);
+    } else if (scenario === 'no-sound-at-all') {
+        const names = ['guitar:[card:capture_1]', 'mic:[card:capture_2]', 'backingtrack:[]'];
+        const hear = signal => { state = { status: 'RECORDING', session: { song_name: 'Blues', channel_names: names, signal } }; };
+        const text = 'No sound yet from your instruments: check the cable and the volume.';
+        await pressRec();
+        hear({ guitar: false, mic: false, backingtrack: true });
+        await advance(10000);
+        if (el('detail').textContent) fail('too soon: ' + el('detail').textContent);
+        await advance(8000);
+        if (el('detail').textContent !== text) fail('not told: ' + el('detail').textContent);
+        hear({ guitar: false, mic: true, backingtrack: true }); // the guitar input may be unused
+        await advance(1000);
+        if (el('detail').textContent) fail('one of them is enough: ' + el('detail').textContent);
+        hear({ guitar: false, mic: false, backingtrack: true });
+        await advance(30000);
+        if (el('detail').textContent) fail('a rest in the music is not a fault: ' + el('detail').textContent);
+        // The next take starts afresh; without the lights, nothing is known.
+        state = { status: 'STANDBY', session: null };
+        await advance(1200);
+        await pressRec();
+        hear(undefined);
+        await advance(20000);
+        if (el('detail').textContent) fail('told without knowing: ' + el('detail').textContent);
+        hear({ guitar: false, mic: false, backingtrack: false });
+        await advance(1200);
+        if (el('detail').textContent !== text) fail('the sound of the last take counts: ' + el('detail').textContent);
     } else if (scenario === 'recording-breaks') {
         await pressRec();
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };

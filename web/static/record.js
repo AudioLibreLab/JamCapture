@@ -19,6 +19,8 @@
     const BROKEN_RELOAD_MS = 3000;
     const BROKEN_RELOADS = 40; // two minutes, for the mix of a long recording
     let brokenPolls = 0;
+    const NO_SOUND_MS = 15000; // time to pick up the guitar
+    let heard = false;         // an instrument, since REC
     let brokenLoad = 0;
     let session = null;
     let channelNames = [];
@@ -191,6 +193,9 @@
             }
             if (status !== 'RECORDING') {
                 recordingSince = null;
+                heard = false;
+            } else if (instrumentSignals().some(Boolean)) {
+                heard = true;
             }
             if (status === 'ERROR') {
                 lastError = data.message || 'Recording error';
@@ -226,6 +231,26 @@
         }
     }
 
+    // Of each instrument, whether sound comes in; empty when it is not known.
+    function instrumentSignals() {
+        const signal = (session && session.signal) || {};
+        return Object.keys(signal).filter(name => name !== backingName).map(name => signal[name]);
+    }
+
+    // What is wrong with the sound of this take, or ''. One silent input is
+    // normal, it may not be used; all of them since REC is not.
+    function takeWarning() {
+        if (status !== 'RECORDING' || !session) {
+            return '';
+        }
+        const lost = session.not_connected || [];
+        if (lost.length) {
+            return names.inputs(lost).join(', ') + ': not connected, not recorded. Check the cable or the app.';
+        }
+        return !heard && instrumentSignals().length && Date.now() - recordingSince > NO_SOUND_MS
+            ? 'No sound yet from your instruments: check the cable and the volume.' : '';
+    }
+
     function stateText() {
         switch (status) {
         case 'READY': {
@@ -254,9 +279,7 @@
         $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
 
         const detail = $('detail');
-        const lost = (status === 'RECORDING' && session && session.not_connected) || [];
-        detail.textContent = lost.length ? names.inputs(lost).join(', ') + ': not connected, not recorded. Check the cable or the app.'
-            : !active && lastError ? lastError : '';
+        detail.textContent = !active && lastError ? lastError : takeWarning();
         detail.classList.toggle('hidden', !detail.textContent);
 
         renderLights();
