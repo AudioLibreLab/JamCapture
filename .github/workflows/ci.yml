@@ -60,7 +60,10 @@ jobs:
       run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
     - name: Shell scripts
-      run: shellcheck --severity=warning install.sh tests/*.sh
+      shell: bash # with pipefail
+      run: | # each message is shown on its line of the pull request
+        shellcheck --severity=warning --format=gcc install.sh tests/*.sh |
+          sed -E 's/^([^:]+):([0-9]+):[0-9]+: [a-z]+: (.*)$/::error file=\1,line=\2::\3/'
 
   fuzz:
     # Searches for new inputs that break the web interface, for a short time.
