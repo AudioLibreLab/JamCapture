@@ -19,7 +19,10 @@ The tracks are often live recordings whose tempo drifts, so the ear decides: the
 - **One setting for these times**: 1, 2, 3, 5 or 10 seconds, 2 at first, the same after A, before B and after the join. It
   can change while it plays, and this browser remembers it. One, not three: what matters is how much to hear
   around the marker, and the page stays simple.
-- They have their own row: the A and B rows are already full on a phone.
+- They have their own row: the A and B rows are already full on a phone. The row appears once A is set, and Hear B → A
+  once B is set too: who only plays the track never sees them.
+- The active one lights up, like the Loop switch.
+- One sentence of help: "Hear B → A plays the end, then the beginning: move B until the beat carries on."
 - Pressing one starts the sound if needed. Pressing it again goes back to the normal loop, still playing. Pressing the
   other one switches to it. Pause, or choosing another passage by dragging across the picture, ends it.
 - While it repeats, ‹ ›, dragging a marker and typing a time work as usual: the change is heard at the next pass, which starts at once.
@@ -28,7 +31,7 @@ The tracks are often live recordings whose tempo drifts, so the ear decides: the
 
 ## Rules
 
-- Hear A needs A; Hear B → A needs both. Without them, the button is disabled.
+- Hear A needs A; Hear B → A needs both. Without them, the button is not shown. Clearing a marker it needs ends the mode.
 - They work with the Loop switch off, and do not change it.
 - A passage no longer than the time chosen: Hear B → A repeats the whole passage.
 - Hear A plays on past B if B is closer than the time chosen; it stops at the end of the track, and repeats.
