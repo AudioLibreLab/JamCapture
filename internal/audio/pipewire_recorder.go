@@ -59,6 +59,7 @@ type PipeWireRecorder struct {
 	// FFmpeg process
 	ffmpeg   *ffmpegProcess
 	onBroken func(Broken)
+	letSleep func() // from keepAwake, during a take
 	// stdoutBuf and stderrBuf are filled by the readOutput goroutines while
 	// FFmpeg runs, and read when it stops: outputMu guards both.
 	outputMu  sync.Mutex
@@ -211,6 +212,7 @@ func (r *PipeWireRecorder) StartRecording() error {
 	r.stopChan = make(chan struct{})
 	go r.recordingWorker(enabledChannels, r.stopChan)
 	go r.watchFFmpeg(r.ffmpeg, time.Now())
+	r.letSleep = keepAwake()
 
 	return nil
 }
@@ -295,6 +297,7 @@ func (r *PipeWireRecorder) Stop() error {
 
 	// Stop FFmpeg process
 	err := r.stopFFmpeg()
+	r.endOfTake()
 	r.removeLevelsDir()
 	if err != nil {
 		r.status = StatusError
@@ -454,6 +457,7 @@ func (r *PipeWireRecorder) Cleanup() error {
 		<-r.ffmpeg.done
 		r.ffmpeg = nil
 	}
+	r.endOfTake()
 
 	r.removeLevelsDir()
 
@@ -696,6 +700,14 @@ func splitMessages(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
+// endOfTake lets the computer sleep again. The caller holds r.mutex.
+func (r *PipeWireRecorder) endOfTake() {
+	if r.letSleep != nil {
+		r.letSleep()
+		r.letSleep = nil
+	}
+}
+
 // stopFFmpeg stops the FFmpeg process. The caller holds r.mutex.
 func (r *PipeWireRecorder) stopFFmpeg() error {
 	p := r.ffmpeg
@@ -762,6 +774,7 @@ func (r *PipeWireRecorder) watchFFmpeg(p *ffmpegProcess, started time.Time) {
 		return
 	}
 	r.ffmpeg = nil
+	r.endOfTake()
 	r.stopSourceMonitoring()
 	r.isRecording = false
 	if r.stopChan != nil {
