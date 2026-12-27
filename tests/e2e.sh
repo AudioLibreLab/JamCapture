@@ -359,9 +359,18 @@ EOF
     web_session "random$seed" "$pattern" false
 done
 
+# JamCapture is closed during a take (log out): the take is ended and mixed
+curl -s --max-time 30 -X POST -d "song=closed" "localhost:$PORT/ready" > /dev/null
+wait_status RECORDING 15 && sleep 4
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
+if [ -s "$OUT/closed.flac" ] && ! pgrep -f "$OUT/closed.mkv" > /dev/null; then
+    echo "✅ closed during a take: mixed, nothing left recording"
+else
+    fail "closed during a take: $(ls "$OUT" | grep closed | paste -sd,), still recording: $(pgrep -f "$OUT/closed.mkv" | paste -sd,)"
+    pkill -KILL -f "$OUT/closed.mkv" || true
+fi
 
 # --- CLI ---------------------------------------------------------------------
 pattern="s6 m12 s7 m11 s6"

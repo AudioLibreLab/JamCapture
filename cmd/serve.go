@@ -73,6 +73,10 @@ func runServe(cmd *cobra.Command, args []string) error {
 	return startServer(configPath, portInt, enableTray, lan, lanGiven)
 }
 
+// closing are the signals that close JamCapture: Ctrl+C, a log out or a shut
+// down, a closed terminal.
+var closing = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
+
 // startServer starts the web server with optional system tray integration
 // lan, when given on the command line (lanGiven), overrides the config's globals.lan.
 func startServer(configPath string, port int, enableTray, lan, lanGiven bool) error {
@@ -114,11 +118,12 @@ func startServer(configPath string, port int, enableTray, lan, lanGiven bool) er
 
 		// Handle graceful shutdown
 		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+		signal.Notify(sigChan, closing...)
 
 		go func() {
 			<-sigChan
 			slog.Info("Received shutdown signal")
+			svc.FinishSession()
 			cancel()
 			// Shutdown web server first
 			srv.Shutdown()
@@ -147,6 +152,15 @@ func startServer(configPath string, port int, enableTray, lan, lanGiven bool) er
 			return fmt.Errorf("failed to create server: %w", err)
 		}
 		srv.ApplyLANFlag(lan, lanGiven)
+
+		sigChan := make(chan os.Signal, 1)
+		signal.Notify(sigChan, closing...)
+		go func() {
+			<-sigChan
+			slog.Info("Received shutdown signal")
+			srv.GetService().FinishSession()
+			srv.Shutdown()
+		}()
 
 		// Start server (this blocks)
 		if err := srv.Start(); err != nil {

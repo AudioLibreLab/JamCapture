@@ -55,7 +55,7 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 
 		// Handle interruption
 		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 
 		// Wait for interrupt signal, or for a recording that stops by itself
 		check := time.NewTicker(500 * time.Millisecond)

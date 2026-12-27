@@ -92,6 +92,7 @@ func TestUniqueSongNameSkipsNamesWithTakes(t *testing.T) {
 type fakeRecorder struct {
 	cancelErr, stopErr error
 	onStop             func()
+	onCancel           func()
 	status             audio.Status // "" means STANDBY
 	failure            string       // returned by LastFailure
 }
@@ -100,7 +101,12 @@ func (f *fakeRecorder) LastFailure() string { return f.failure }
 
 func (*fakeRecorder) StartReady(string) error { return nil }
 func (*fakeRecorder) StartRecording() error   { return nil }
-func (f *fakeRecorder) CancelReady() error    { return f.cancelErr }
+func (f *fakeRecorder) CancelReady() error {
+	if f.onCancel != nil {
+		f.onCancel()
+	}
+	return f.cancelErr
+}
 func (f *fakeRecorder) Stop() error {
 	if f.stopErr != nil {
 		return f.stopErr

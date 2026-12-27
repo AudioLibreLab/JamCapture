@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/audiolibrelab/jamcapture/internal/config"
@@ -112,6 +113,9 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 	if songName == "" {
 		return fmt.Errorf("song name is required")
 	}
+	if r.anotherRecords() {
+		return fmt.Errorf("another JamCapture is already recording: stop it first. If you cannot find it, restart the computer")
+	}
 
 	// Create output directory
 	if err := os.MkdirAll(r.cfg.Output.Directory, 0755); err != nil {
@@ -153,6 +157,20 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 
 	slog.Info("PipeWire ready state activated", "song", songName, "channels", len(enabledChannels))
 	return nil
+}
+
+// anotherRecords reports whether FFmpeg already records for a JamCapture. The
+// ports of a take just stopped may last a moment.
+func (r *PipeWireRecorder) anotherRecords() bool {
+	for try := 0; try < 4; try++ {
+		if try > 0 {
+			time.Sleep(250 * time.Millisecond)
+		}
+		if !r.pipewire.portExists(inputPort(1)) {
+			return false
+		}
+	}
+	return true
 }
 
 // StartRecording begins recording from READY state
@@ -488,6 +506,8 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env
+	// Ctrl+C or a closed terminal reach JamCapture only, which ends the take in order.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return r.startFFmpeg(cmd)
 }
 
