@@ -19,6 +19,8 @@ func recordWith(t *testing.T, script string, options ...func(*PipeWireRecorder))
 	for name, text := range map[string]string{
 		"pw-jack": `for a; do [ "$prev" = -y ] && out=$a; prev=$a; done` + "\n" + script,
 		"pw-link": "exit 0", "pw-dump": "echo '[]'", "pw-metadata": "exit 1", "ffmpeg": "exit 1",
+		// as the real one: holds for as long as its command lasts
+		"systemd-inhibit": `[ -n "$JC_TEST_STATE" ] || exec cat; printf awake > "$JC_TEST_STATE"; cat; printf "may sleep" > "$JC_TEST_STATE"`,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+text+"\n"), 0o755); err != nil {
 			t.Fatal(err)

@@ -64,6 +64,8 @@ The **Record** page (`/`) holds everything for a jam on one screen.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
 
+The computer does not go to sleep by itself during a recording. Closing the lid still puts it to sleep.
+
 If a recording stops by itself (a full disk, a crash), the page says so at once, keeps and mixes what was
 recorded, and waits for you to press REC again.
 

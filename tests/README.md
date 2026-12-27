@@ -29,6 +29,7 @@ It covers:
 
 - plain recording through the web server: one MKV with a titled track per channel, auto-mixed;
 - a recording that breaks (FFmpeg is killed): noticed, kept, mixed, and REC works again;
+- JamCapture closed during a take (log out, closed terminal): the take is mixed, nothing is left recording;
 - song name validation (`../escape` is rejected);
 - a missing software instrument (`jc_late`, matched live): the session stays READY until
   it appears, then records;
