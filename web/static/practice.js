@@ -577,7 +577,8 @@
             naming = null;
             loops = kept;
             loopsChanged = false;
-            const onScreen = loops.find(l => l.start === a && l.end === b && l.speed === set.speed);
+            const onScreen = loops.find(l => l.start === a && l.end === b && l.speed === set.speed) ||
+                loops.find(l => l.start === a && l.end === b);
             current = onScreen ? onScreen.name : null;
         }
         $('speed').value = set.speed;

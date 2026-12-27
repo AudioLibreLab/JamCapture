@@ -338,7 +338,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         $('undo').fire('click');
         $('undo').fire('click');
         expect('rename and update undone', names() + ' ' + loop(), 'Intro,&lt;Solo&gt; &quot;1&quot; on 5 9.1');
-        expect('told in the list', choices().pop().label, '&lt;Solo&gt; &quot;1&quot;, changed · 0:05 – 0:09 · 60 %');
+        expect('told in the list', choices().pop().label, '&lt;Solo&gt; &quot;1&quot;, changed · 0:05 – 0:09');
         await flush();
         expect('the undo is saved', saved[saved.length - 1].loops[1].end, 9);
         // Refused by the server: sent again with the next change.
@@ -354,13 +354,13 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         expect('the last one', JSON.stringify(saved[saved.length - 1].loops), '[]');
     } else if (scenario === 'whole-song') {
-        expect('at first', choices().map(o => o.label).join(), 'Whole song · 100 %');
+        expect('at first', choices().map(o => o.label).join(), 'Whole song');
         if (shown('loop-rename') || shown('loop-delete')) fail('the whole song can be renamed');
         type('a-time', '20'); type('b-time', '30');
-        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30 · 100 %');
+        expect('the passage is in the list', $('loop-choice').value + ' ' + choices().map(o => o.label).join(), 'passage Whole song,Not saved · 0:20 – 0:30');
         choose('whole');
         expect('whole song, repeated', loop(), 'on 0 0');
-        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song · 100 %,Not saved · 0:20 – 0:30 · 100 %');
+        expect('the passage stays in the list', choices().map(o => o.label).join(), 'Whole song,Not saved · 0:20 – 0:30');
         choose('passage');
         expect('passage again', loop(), 'on 20 30');
         key('l');

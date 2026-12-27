@@ -45,7 +45,8 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
    **Plays** chooses what: the whole song, one of the loops you saved, or the passage set on the
-   Practice page. The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
+   Practice page. A loop comes with its speed; the list beside it changes the speed for now, without changing
+   the loop, whose own speed is marked "saved". The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
    The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the

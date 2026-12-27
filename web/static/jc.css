@@ -332,6 +332,7 @@ button.icon { cursor: pointer; }
 .row .plays select { max-width: none; min-width: 0; flex: 0 1 auto; min-height: 40px; padding: 0 8px; text-align: left; text-overflow: ellipsis;
                      color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .plays small { flex: none; }
+.row .plays #backing-speed { flex: none; width: 84px; } /* its list may be wider, not the box */
 .tools { flex: none; }
 #loop-edit .field { flex: 1; max-width: none; min-width: 0; padding: 9px 8px; }
 .group:has(> .row.clear) > .row:not(:has(~ .row:not(.hidden))) { border-bottom: none; } /* the last one shown */
