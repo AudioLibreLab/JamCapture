@@ -159,7 +159,7 @@ a { color: var(--blue); }
 .card.rec .recbtn i { width: 26px; height: 26px; border-radius: 5px; }
 .recbtn:disabled { opacity: .4; cursor: default; }
 .detail { font-size: 13px; color: var(--muted); margin-top: 6px; }
-.card.error .detail { color: var(--red); }
+.card.error .detail, .card.rec .detail { color: var(--red); }
 
 /* Signal lights */
 .lights { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; align-items: center; }

@@ -21,8 +21,9 @@ type SessionInfo struct {
 	OutputFile   string    `json:"output_file"`
 	ChannelCount int       `json:"channel_count"`
 	ChannelNames []string  `json:"channel_names"`
-	BackingApps  []string  `json:"backing_apps"` // ids of the backing apps linked now
-	WaitingFor   []string  `json:"waiting_for"`  // instruments not found yet (READY)
+	BackingApps  []string  `json:"backing_apps"`  // ids of the backing apps linked now
+	WaitingFor   []string  `json:"waiting_for"`   // instruments not found yet (READY)
+	NotConnected []string  `json:"not_connected"` // instruments not recorded now (RECORDING)
 	// Signal tells, per channel name, whether sound came in during the last
 	// second (RECORDING only; nil when the signal lights are off)
 	Signal map[string]bool `json:"signal,omitempty"`

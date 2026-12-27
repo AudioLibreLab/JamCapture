@@ -280,7 +280,7 @@ func TestBackingLinkedWhileInstrumentsStillRetrying(t *testing.T) {
 		return []OutputNode{chromeNode(216, "Google Chrome", true)}, nil
 	}
 	release := make(chan struct{})
-	r.connectInstruments = func([]portLink) { <-release }
+	r.connectInstruments = func([]portLink, <-chan struct{}) { <-release }
 	stop := make(chan struct{})
 	defer close(stop)
 	defer close(release)

@@ -13,7 +13,7 @@ import (
 
 // recordWith starts a recording whose "FFmpeg" is this shell script; $out is
 // the file to record.
-func recordWith(t *testing.T, script string) (*PipeWireRecorder, chan Broken, string) {
+func recordWith(t *testing.T, script string, options ...func(*PipeWireRecorder)) (*PipeWireRecorder, chan Broken, string) {
 	t.Helper()
 	bin := t.TempDir()
 	for name, text := range map[string]string{
@@ -31,6 +31,9 @@ func recordWith(t *testing.T, script string) (*PipeWireRecorder, chan Broken, st
 		Output:   config.OutputConfig{Directory: dir},
 		Channels: []config.Channel{{Name: "guitar", Type: "hardware", AudioMode: "mono", Sources: []string{"card:capture_1"}}},
 	}, nil)
+	for _, option := range options {
+		option(r)
+	}
 	broken := make(chan Broken, 1)
 	r.OnBroken(func(b Broken) { broken <- b })
 	if err := r.StartReady("song"); err != nil {

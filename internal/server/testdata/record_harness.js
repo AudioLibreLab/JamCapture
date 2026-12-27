@@ -659,6 +659,14 @@ async function pressRec() {
         await pressRec();
         const ready = decodeURIComponent((posts.find(p => p.startsWith('/ready')) || '').replace(/\+/g, ' '));
         if (!ready.includes("song=L'été _live_&")) fail('REC posted ' + ready);
+    } else if (scenario === 'not-connected') {
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: ['guitar', 'keys'] } };
+        await advance(600);
+        if (el('detail').textContent !== 'guitar, keys: not connected, not recorded. Check the cable or the app.' || el('detail').classList.contains('hidden')) fail('not told: ' + el('detail').textContent);
+        state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: null } };
+        await advance(600);
+        if (!el('detail').classList.contains('hidden')) fail('still told once back: ' + el('detail').textContent);
     } else if (scenario === 'recording-breaks') {
         await pressRec();
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };

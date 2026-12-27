@@ -254,7 +254,9 @@
         $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
 
         const detail = $('detail');
-        detail.textContent = !active && lastError ? lastError : '';
+        const lost = (status === 'RECORDING' && session && session.not_connected) || [];
+        detail.textContent = lost.length ? names.inputs(lost).join(', ') + ': not connected, not recorded. Check the cable or the app.'
+            : !active && lastError ? lastError : '';
         detail.classList.toggle('hidden', !detail.textContent);
 
         renderLights();

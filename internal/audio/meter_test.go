@@ -242,7 +242,7 @@ func TestSignalWhileInstrumentsStillLinking(t *testing.T) {
 	r.meter = m
 	r.mutex.Unlock()
 	release := make(chan struct{})
-	r.connectInstruments = func([]portLink) { <-release }
+	r.connectInstruments = func([]portLink, <-chan struct{}) { <-release }
 	stop := make(chan struct{})
 	defer close(stop)
 	defer close(release)
