@@ -51,6 +51,9 @@ type Service interface {
 	// StopSession stops the recording and, if the session was started with
 	// auto takes on, splits it into takes.
 	StopSession() (StopResult, error)
+	// FinishSession ends the session under way, if any, because JamCapture is
+	// closed: a take is kept, split and mixed as with STOP.
+	FinishSession()
 	// SplitTakes splits a stopped recording into takes on its backing track
 	// silences and returns the take song names (none when fewer than two
 	// takes are found). The full recording is kept if keepFull is true.
@@ -475,6 +478,35 @@ func (s *JamCaptureService) StopSession() (StopResult, error) {
 		res.Takes, res.TakesErr = s.SplitTakes(res.Song, keepFull)
 	}
 	return res, nil
+}
+
+// FinishSession implements Service.
+func (s *JamCaptureService) FinishSession() {
+	switch status, _ := s.getRecorder().GetStatus(); status {
+	case audio.StatusReady:
+		if err := s.CancelReady(); err != nil {
+			slog.Error("Cannot cancel the session before closing", "error", err)
+		}
+	case audio.StatusRecording:
+		slog.Info("JamCapture is closed during a take: ending it", "song", s.CurrentSongName())
+		res, err := s.StopSession()
+		if err != nil {
+			slog.Error("Cannot end the take before closing", "error", err)
+			return
+		}
+		if !s.GetConfig().AutoMix {
+			return
+		}
+		songs := res.Takes
+		if len(songs) == 0 {
+			songs = []string{res.Song}
+		}
+		for _, song := range songs {
+			if err := s.Mix(song); err != nil {
+				slog.Error("Cannot mix before closing", "song", song, "error", err)
+			}
+		}
+	}
 }
 
 // StopRecording stops the current recording session

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -86,6 +87,39 @@ func TestRecordingThatBreaksIsNoticed(t *testing.T) {
 			}
 			r.CancelReady()
 		})
+	}
+}
+
+// Another JamCapture, or what a closed one left, already records: this one
+// would record silence, as its sound would go there.
+func TestRefusesWhileAnotherOneRecords(t *testing.T) {
+	bin := t.TempDir()
+	for name, text := range map[string]string{"pw-jack": "exit 1", "ffmpeg": "exit 1", "pw-link": "echo jamcapture_rec:input_1"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+text+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	r := NewPipeWireRecorder(&config.Config{Output: config.OutputConfig{Directory: t.TempDir()}}, nil)
+	err := r.StartReady("song")
+	if err == nil || !strings.Contains(err.Error(), "already recording") {
+		t.Errorf("StartReady = %v", err)
+	}
+	if status, _ := r.GetStatus(); status != StatusStandby {
+		t.Errorf("status %s", status)
+	}
+}
+
+// Ctrl+C in a terminal reaches every program of its group: FFmpeg must only
+// listen to JamCapture, which ends the take in order.
+func TestFFmpegHasItsOwnGroup(t *testing.T) {
+	r, _, _ := recordWith(t, writeSome+`trap 'exit 255' INT; while :; do sleep 0.05; done`)
+	defer r.Stop()
+	r.mutex.RLock()
+	pid := r.ffmpeg.cmd.Process.Pid
+	r.mutex.RUnlock()
+	if group, err := syscall.Getpgid(pid); err != nil || group != pid {
+		t.Errorf("group %d of process %d, %v", group, pid, err)
 	}
 }
 

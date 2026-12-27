@@ -224,15 +224,7 @@ func (st *SystemTray) handlePlayLatest() {
 func (st *SystemTray) handleQuit() {
 	slog.Info("User requested shutdown via systray")
 
-	// Stop any active recording first
-	status, _ := st.service.GetRecordingStatus()
-	if status == service.StatusRecording || status == service.StatusReady {
-		songName := st.service.CurrentSongName()
-		slog.Info("Stopping active recording before shutdown", "song_name", songName)
-		if _, err := st.service.StopSession(); err != nil {
-			slog.Error("Failed to stop recording during shutdown", "error", err)
-		}
-	}
+	st.service.FinishSession() // a take under way is kept and mixed
 
 	st.cancel()
 	systray.Quit()
