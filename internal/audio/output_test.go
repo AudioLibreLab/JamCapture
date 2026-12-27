@@ -33,4 +33,9 @@ func TestRecordingWritesNoProgress(t *testing.T) {
 	if !slices.Contains(args, "-nostats") {
 		t.Errorf("no -nostats in %v", args)
 	}
+	// Written every second, not when a buffer is full: a crash costs a second.
+	file := slices.Index(args, "/tmp/out.mkv")
+	if got := strings.Join(args[max(0, file-7):file], " "); got != "flac -flush_packets 1 -cluster_time_limit 1000 -y" && !strings.HasSuffix(got, "-flush_packets 1 -cluster_time_limit 1000 -y") {
+		t.Errorf("before the file: %s", got)
+	}
 }

@@ -16,6 +16,10 @@
     const progress = window.JCProgress(player);
 
     let status = 'STANDBY';
+    const BROKEN_RELOAD_MS = 3000;
+    const BROKEN_RELOADS = 40; // two minutes, for the mix of a long recording
+    let brokenPolls = 0;
+    let brokenLoad = 0;
     let session = null;
     let channelNames = [];
     let suggestedSong = '';
@@ -190,8 +194,19 @@
             }
             if (status === 'ERROR') {
                 lastError = data.message || 'Recording error';
+            } else if (previous === 'ERROR') {
+                lastError = ''; // a new session: that failure is over
             }
             if (previous === 'RECORDING' && status !== 'RECORDING') {
+                loadLatest();
+                // Broken: the server mixes what was kept, and nobody waits for /stop.
+                brokenPolls = status === 'ERROR' ? BROKEN_RELOADS : 0;
+            } else if (status !== 'ERROR') {
+                brokenPolls = 0;
+            }
+            if (brokenPolls > 0 && Date.now() - brokenLoad >= BROKEN_RELOAD_MS) {
+                brokenPolls--;
+                brokenLoad = Date.now();
                 loadLatest();
             }
             if (status === 'STANDBY' && previous !== 'STANDBY') {
@@ -220,7 +235,7 @@
         case 'RECORDING':
             return 'Recording';
         case 'ERROR':
-            return 'Error';
+            return 'Not recording';
         default:
             return 'Ready to record';
         }

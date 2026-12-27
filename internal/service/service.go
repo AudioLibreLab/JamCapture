@@ -257,13 +257,48 @@ func New(cfg *config.Config, configFile string, logWriter io.Writer) Service {
 		logWriter = io.Discard
 	}
 
-	return &JamCaptureService{
+	s := &JamCaptureService{
 		cfg:        cfg,
 		configFile: configFile,
 		recorder:   audio.NewRecorder(cfg, logWriter),
 		logWriter:  logWriter,
 		savedSong:  loadSongName(configFile),
 		links:      links.New(),
+	}
+	s.watch(s.recorder)
+	return s
+}
+
+// brokenTeller is a recorder that tells when a recording breaks.
+type brokenTeller interface{ OnBroken(func(audio.Broken)) }
+
+func (s *JamCaptureService) watch(recorder audio.Recorder) {
+	if r, ok := recorder.(brokenTeller); ok {
+		r.OnBroken(s.recordingBroken)
+	}
+}
+
+// recordingBroken ends the session of a recording that stopped by itself: what
+// was recorded is mixed, whole. The status says what happened until the next REC.
+func (s *JamCaptureService) recordingBroken(b audio.Broken) {
+	s.lifecycleMu.Lock()
+	s.songMu.Lock()
+	mine := s.currentSong == b.Song // else a new session has begun
+	if mine {
+		s.currentSong = ""
+	}
+	s.songMu.Unlock()
+	if mine {
+		s.takesMu.Lock()
+		s.armedAuto, s.armedKeepFull = false, false
+		s.takesMu.Unlock()
+	}
+	s.lifecycleMu.Unlock()
+	if !b.Kept || !s.GetConfig().AutoMix {
+		return
+	}
+	if err := s.Mix(b.Song); err != nil {
+		slog.Error("Cannot mix what was kept of a broken recording", "song", b.Song, "error", err)
 	}
 }
 
@@ -648,6 +683,7 @@ func (s *JamCaptureService) loadProfile(profile string) error {
 	}
 
 	newRecorder := audio.NewRecorder(newCfg, s.logWriter)
+	s.watch(newRecorder)
 
 	s.configMutex.Lock()
 	oldRecorder := s.recorder

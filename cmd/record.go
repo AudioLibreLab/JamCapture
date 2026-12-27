@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"github.com/audiolibrelab/jamcapture/internal/service"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -55,8 +57,23 @@ The recording will be saved as an MKV file with separate tracks for guitar and b
 		sigChan := make(chan os.Signal, 1)
 		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 
-		// Wait for interrupt signal
-		<-sigChan
+		// Wait for interrupt signal, or for a recording that stops by itself
+		check := time.NewTicker(500 * time.Millisecond)
+		defer check.Stop()
+	wait:
+		for {
+			select {
+			case <-sigChan:
+				break wait
+			case <-check.C:
+				if status, _ := svc.GetRecordingStatus(); status == service.StatusError {
+					if err := svc.Mix(songName); err != nil { // the file may not be there
+						slog.Debug("Nothing to mix", "song", songName, "error", err)
+					}
+					return errors.New(svc.GetLastError())
+				}
+			}
+		}
 		slog.Info("Stopping recording...")
 
 		// Check current status and stop appropriately

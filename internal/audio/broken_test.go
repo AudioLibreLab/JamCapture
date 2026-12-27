@@ -1,0 +1,109 @@
+package audio
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/audiolibrelab/jamcapture/internal/config"
+)
+
+// recordWith starts a recording whose "FFmpeg" is this shell script; $out is
+// the file to record.
+func recordWith(t *testing.T, script string) (*PipeWireRecorder, chan Broken, string) {
+	t.Helper()
+	bin := t.TempDir()
+	for name, text := range map[string]string{
+		"pw-jack": `for a; do [ "$prev" = -y ] && out=$a; prev=$a; done` + "\n" + script,
+		"pw-link": "exit 0", "pw-dump": "echo '[]'", "pw-metadata": "exit 1", "ffmpeg": "exit 1",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+text+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	dir := t.TempDir()
+	r := NewPipeWireRecorder(&config.Config{
+		Audio:    config.AudioConfig{SampleRate: 48000},
+		Output:   config.OutputConfig{Directory: dir},
+		Channels: []config.Channel{{Name: "guitar", Type: "hardware", AudioMode: "mono", Sources: []string{"card:capture_1"}}},
+	}, nil)
+	broken := make(chan Broken, 1)
+	r.OnBroken(func(b Broken) { broken <- b })
+	if err := r.StartReady("song"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.StartRecording(); err != nil {
+		t.Fatal(err)
+	}
+	return r, broken, filepath.Join(dir, "song.mkv")
+}
+
+const writeSome = `head -c 5000 /dev/zero > "$out"; `
+
+func TestRecordingThatBreaksIsNoticed(t *testing.T) {
+	for _, c := range []struct {
+		name, script string
+		kept         bool
+		says         []string
+	}{
+		{"full disk", writeSome + `echo "av_interleaved_write_frame(): No space left on device" >&2; exit 1`, true, []string{"the disk is full", "What was recorded is kept"}},
+		{"killed", writeSome + `kill -9 $$`, true, []string{"stopped by itself", "What was recorded is kept"}},
+		{"ends without an error", writeSome + `exit 0`, true, []string{"stopped by itself"}},
+		{"nothing recorded", `: > "$out"; exit 1`, false, []string{"Nothing could be kept"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r, broken, file := recordWith(t, c.script)
+			select {
+			case b := <-broken:
+				if b.Song != "song" || b.Kept != c.kept {
+					t.Errorf("told %+v", b)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("nobody is told")
+			}
+			if status, session := r.GetStatus(); status != StatusError || session != nil {
+				t.Errorf("status %s, session %v", status, session)
+			}
+			if _, err := os.Stat(file); (err == nil) != c.kept {
+				t.Errorf("file kept: %v, want %v (an empty one would be listed as a song)", err == nil, c.kept)
+			}
+			for _, want := range c.says {
+				if got := r.LastFailure(); !strings.Contains(got, want) {
+					t.Errorf("says %q, want %q in it", got, want)
+				}
+			}
+			if err := r.Stop(); err == nil {
+				t.Error("STOP says that it stopped a recording")
+			}
+			if err := r.StartReady("next"); err != nil { // REC again
+				t.Fatal(err)
+			}
+			if got := r.LastFailure(); got != "" {
+				t.Errorf("still says %q", got)
+			}
+			r.CancelReady()
+		})
+	}
+}
+
+func TestStopIsNotABreak(t *testing.T) {
+	r, broken, file := recordWith(t, writeSome+`trap 'exit 255' INT; while :; do sleep 0.05; done`)
+	time.Sleep(300 * time.Millisecond)
+	if err := r.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case b := <-broken:
+		t.Errorf("STOP taken for a break: %+v", b)
+	case <-time.After(1500 * time.Millisecond):
+	}
+	if status, _ := r.GetStatus(); status != StatusStandby {
+		t.Errorf("status %s", status)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Error(err)
+	}
+}

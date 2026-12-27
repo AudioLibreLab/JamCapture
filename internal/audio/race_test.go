@@ -38,25 +38,14 @@ func TestGetChannelStatusConcurrentNoRace(t *testing.T) {
 	wg.Wait()
 }
 
-// startFakeFFmpeg starts a shell standing in for FFmpeg, wired to the
-// recorder's output readers exactly as buildAndStartFFmpeg does.
+// startFakeFFmpeg starts a shell standing in for FFmpeg, started as
+// buildAndStartFFmpeg does.
 func startFakeFFmpeg(t *testing.T, r *PipeWireRecorder, script string) {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", script)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
+	if err := r.startFFmpeg(cmd); err != nil {
 		t.Fatal(err)
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	r.ffmpegCmd = cmd
-	go r.readOutput(stdout, &r.stdoutBuf, "stdout")
-	go r.readOutput(stderr, &r.stderrBuf, "stderr")
 }
 
 // When FFmpeg fails, stopFFmpeg logs its stderr while the reader goroutine

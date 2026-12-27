@@ -99,7 +99,7 @@ let linkRefused = '';
 let suggested = 'Jam';
 const posts = [];
 const routes = {
-    '/status': () => ({ status: state.status, session: state.session, suggested_song: suggested,
+    '/status': () => ({ status: state.status, session: state.session, message: state.message, suggested_song: suggested,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
     '/api/backingtracks': () => (backingFails ? { success: false, error: 'disk' } : { backingtracks: backing }),
     '/api/backingtracks/select': body => { select(JSON.parse(body).name); return { success: true }; },
@@ -659,6 +659,27 @@ async function pressRec() {
         await pressRec();
         const ready = decodeURIComponent((posts.find(p => p.startsWith('/ready')) || '').replace(/\+/g, ' '));
         if (!ready.includes("song=L'été _live_&")) fail('REC posted ' + ready);
+    } else if (scenario === 'recording-breaks') {
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3000);
+        const text = 'Recording failed: it stopped by itself after 0:03, the disk is full. What was recorded is kept.';
+        state = { status: 'ERROR', session: null, message: text };
+        await advance(600);
+        if (el('detail').textContent !== text || el('detail').classList.contains('hidden')) fail('not told: ' + el('detail').textContent);
+        if (el('state').textContent !== 'Not recording') fail('state: ' + el('state').textContent);
+        if (el('rec')['attr_aria-label'] === 'Stop') fail('STOP still offered');
+        // The mix of what was kept comes later.
+        latestFile = 'Kept.flac';
+        await advance(6000);
+        if (!latest().includes('Kept')) fail('what was kept is not listed: ' + latest());
+        if (el('detail').textContent !== text) fail('the warning went away by itself');
+        await pressRec(); // the status still says ERROR for a moment
+        state = { status: 'RECORDING', session: { song_name: 'Next' } };
+        await advance(2000);
+        state = { status: 'STANDBY', session: null };
+        await advance(1200);
+        if (el('detail').textContent) fail('the old warning is back after a good take: ' + el('detail').textContent);
     } else if (scenario === 'latest-actions') {
         for (const want of ['/api/files/download/Jam.flac', 'href="/recordings?remix=Jam.mkv"', 'data-backing-on="Jam.flac"', 'data-delete="Jam"']) {
             if (!latest().includes(want)) fail('no ' + want + ' in ' + latest());

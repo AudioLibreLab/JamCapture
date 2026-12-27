@@ -56,7 +56,8 @@ type PipeWireRecorder struct {
 	stopChan    chan struct{}
 
 	// FFmpeg process
-	ffmpegCmd *exec.Cmd
+	ffmpeg   *ffmpegProcess
+	onBroken func(Broken)
 	// stdoutBuf and stderrBuf are filled by the readOutput goroutines while
 	// FFmpeg runs, and read when it stops: outputMu guards both.
 	outputMu  sync.Mutex
@@ -191,6 +192,7 @@ func (r *PipeWireRecorder) StartRecording() error {
 	// Start background goroutine to monitor FFmpeg and handle connections
 	r.stopChan = make(chan struct{})
 	go r.recordingWorker(enabledChannels, r.stopChan)
+	go r.watchFFmpeg(r.ffmpeg, time.Now())
 
 	return nil
 }
@@ -429,10 +431,10 @@ func (r *PipeWireRecorder) Cleanup() error {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	if r.ffmpegCmd != nil && r.ffmpegCmd.Process != nil {
-		r.ffmpegCmd.Process.Kill()
-		r.ffmpegCmd.Wait()
-		r.ffmpegCmd = nil
+	if r.ffmpeg != nil {
+		r.ffmpeg.cmd.Process.Kill()
+		<-r.ffmpeg.done
+		r.ffmpeg = nil
 	}
 
 	r.removeLevelsDir()
@@ -486,7 +488,21 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env
+	return r.startFFmpeg(cmd)
+}
 
+// ffmpegProcess is a running FFmpeg. Once done is closed, state and err tell
+// how it ended; once read is closed, its output is all there.
+type ffmpegProcess struct {
+	cmd   *exec.Cmd
+	done  chan struct{}
+	read  chan struct{}
+	state *os.ProcessState
+	err   error
+}
+
+// startFFmpeg starts the process, reads its output and waits for its end.
+func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("failed to create stdout pipe: %w", err)
@@ -500,10 +516,32 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 		return fmt.Errorf("failed to start FFmpeg: %w", err)
 	}
 
-	r.ffmpegCmd = cmd
-	go r.readOutput(stdout, &r.stdoutBuf, "stdout")
-	go r.readOutput(stderr, &r.stderrBuf, "stderr")
-
+	// What the FFmpeg of the last recording said is not about this one.
+	r.outputMu.Lock()
+	r.stdoutBuf.Reset()
+	r.stderrBuf.Reset()
+	r.outputMu.Unlock()
+	p := &ffmpegProcess{cmd: cmd, done: make(chan struct{}), read: make(chan struct{})}
+	r.ffmpeg = p
+	var readers sync.WaitGroup
+	readers.Add(2)
+	go func() {
+		defer readers.Done()
+		r.readOutput(stdout, &r.stdoutBuf, "stdout")
+	}()
+	go func() {
+		defer readers.Done()
+		r.readOutput(stderr, &r.stderrBuf, "stderr")
+	}()
+	go func() {
+		readers.Wait()
+		close(p.read)
+	}()
+	go func() {
+		// Not cmd.Wait, which would close the pipes on the last messages.
+		p.state, p.err = cmd.Process.Wait()
+		close(p.done)
+	}()
 	return nil
 }
 
@@ -561,7 +599,10 @@ func (r *PipeWireRecorder) recordingArgs(channels []config.Channel, outputFile s
 	}
 
 	// Always lossless: output.format is the format of the mix
-	args = append(args, "-c:a", "flac", "-y", outputFile)
+	args = append(args, "-c:a", "flac",
+		// Written every second, not when a buffer is full: a crash costs a second
+		"-flush_packets", "1", "-cluster_time_limit", "1000",
+		"-y", outputFile)
 	return append(args, discarded...), levelsDir
 }
 
@@ -635,68 +676,113 @@ func splitMessages(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
-// stopFFmpeg stops the FFmpeg process
+// stopFFmpeg stops the FFmpeg process. The caller holds r.mutex.
 func (r *PipeWireRecorder) stopFFmpeg() error {
-	if r.ffmpegCmd == nil {
+	p := r.ffmpeg
+	if p == nil {
 		return nil
 	}
+	r.ffmpeg = nil
 
-	// Send termination signal
-	if r.ffmpegCmd.Process != nil {
-		slog.Debug("Sending SIGINT to FFmpeg process")
-		if err := r.ffmpegCmd.Process.Signal(os.Interrupt); err != nil {
-			slog.Debug("Failed to send interrupt to FFmpeg", "error", err)
-			// Try kill as fallback
-			slog.Debug("Falling back to SIGKILL")
-			r.ffmpegCmd.Process.Kill()
-		}
+	slog.Debug("Sending SIGINT to FFmpeg process")
+	if err := p.cmd.Process.Signal(os.Interrupt); err != nil {
+		slog.Debug("Failed to send interrupt to FFmpeg, falling back to SIGKILL", "error", err)
+		p.cmd.Process.Kill()
 	}
-
-	// Wait for process to exit with timeout
-	done := make(chan error, 1)
-	go func() {
-		done <- r.ffmpegCmd.Wait()
-	}()
-
 	select {
-	case err := <-done:
-		r.ffmpegCmd = nil
-		if err != nil {
-			// Check if it's a normal exit due to signal
-			if exitErr, ok := err.(*exec.ExitError); ok {
-				// Exit code 255 often means the process was interrupted gracefully
-				if exitErr.ExitCode() == 255 {
-					slog.Debug("FFmpeg exited normally after interrupt signal")
-					return nil
-				}
-				// Check for signal-based termination
-				if exitErr.ProcessState != nil {
-					stateStr := exitErr.ProcessState.String()
-					if stateStr == "signal: interrupt" || stateStr == "signal: killed" {
-						slog.Debug("FFmpeg exited normally due to signal", "state", stateStr)
-						return nil
-					}
-				}
-			}
-			r.outputMu.Lock()
-			stderrOutput := r.stderrBuf.String()
-			r.outputMu.Unlock()
-			slog.Debug("FFmpeg stderr", "output", stderrOutput)
-			return fmt.Errorf("FFmpeg process failed: %w", err)
-		}
-		slog.Debug("FFmpeg exited successfully")
-		return nil
-
+	case <-p.done:
 	case <-time.After(5 * time.Second):
-		// Timeout - force kill
 		slog.Warn("FFmpeg did not exit within timeout, force killing")
-		if r.ffmpegCmd.Process != nil {
-			r.ffmpegCmd.Process.Kill()
-		}
-		<-done // Wait for the kill to complete
-		r.ffmpegCmd = nil
+		p.cmd.Process.Kill()
+		<-p.done
 		return nil
 	}
+	if p.err != nil {
+		return fmt.Errorf("FFmpeg process failed: %w", p.err)
+	}
+	// 255: interrupted, the file is complete.
+	switch text := p.state.String(); {
+	case p.state.Success(), p.state.ExitCode() == 255, text == "signal: interrupt", text == "signal: killed":
+		slog.Debug("FFmpeg exited", "state", text)
+		return nil
+	default:
+		r.outputMu.Lock()
+		slog.Debug("FFmpeg stderr", "output", r.stderrBuf.String())
+		r.outputMu.Unlock()
+		return fmt.Errorf("FFmpeg process failed: %s", text)
+	}
+}
+
+// Broken tells about a recording that stopped without being asked.
+type Broken struct {
+	Song string
+	Kept bool // there is a file with what was recorded
+}
+
+// OnBroken sets what to call, without any lock, when a recording breaks.
+func (r *PipeWireRecorder) OnBroken(f func(Broken)) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.onBroken = f
+}
+
+// watchFFmpeg waits for the end of FFmpeg: unless STOP asked for it, the
+// recording is broken. It ends in ERROR, with what was recorded kept.
+func (r *PipeWireRecorder) watchFFmpeg(p *ffmpegProcess, started time.Time) {
+	<-p.done
+	lasted := time.Since(started)
+	select { // its last words say why
+	case <-p.read:
+	case <-time.After(time.Second):
+	}
+
+	r.mutex.Lock()
+	if r.ffmpeg != p || r.status != StatusRecording {
+		r.mutex.Unlock()
+		return
+	}
+	r.ffmpeg = nil
+	r.stopSourceMonitoring()
+	r.isRecording = false
+	if r.stopChan != nil {
+		close(r.stopChan)
+	}
+	r.removeLevelsDir()
+	broken := Broken{Song: r.session.SongName, Kept: r.validateOutputFile() == nil}
+	if !broken.Kept {
+		os.Remove(r.session.OutputFile) // empty: it would be listed as a song
+	}
+	r.outputMu.Lock()
+	output := r.stderrBuf.String()
+	r.outputMu.Unlock()
+	r.failure = breakText(lasted, output, broken.Kept)
+	r.status = StatusError
+	r.session = nil
+	tell := r.onBroken
+	slog.Error("The recording broke", "song", broken.Song, "kept", broken.Kept, "state", p.state, "error", p.err, "ffmpeg", lastLines(output, 5))
+	r.mutex.Unlock()
+
+	if tell != nil {
+		tell(broken)
+	}
+}
+
+// breakText says what happened to a recording, for a musician.
+func breakText(lasted time.Duration, output string, kept bool) string {
+	seconds := int(lasted.Seconds())
+	text := fmt.Sprintf("it stopped by itself after %d:%02d", seconds/60, seconds%60)
+	if strings.Contains(output, "No space left on device") {
+		text += ", the disk is full"
+	}
+	if kept {
+		return text + ". What was recorded is kept."
+	}
+	return text + ". Nothing could be kept."
+}
+
+func lastLines(text string, n int) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.Join(lines[max(0, len(lines)-n):], " | ")
 }
 
 // validateOutputFile validates the created output file
