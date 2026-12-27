@@ -421,6 +421,11 @@ async function pressRec() {
             if (running() || !form() || !field.value) fail('field lost after a refusal');
             if (!el('link-error').textContent.includes('not a link') || el('link-error').classList.contains('hidden')) fail('refusal not shown beside the link: ' + el('link-error').textContent);
             if (el('detail').textContent) fail('told in the recording card: ' + el('detail').textContent);
+            clickId('backing-change');
+            if (!el('link-error').classList.contains('hidden')) fail('still there once the list is closed');
+            clickId('backing-change');
+            clickId('link-add');
+            await flush();
             field.dispatch('input');
             if (!el('link-error').classList.contains('hidden')) fail('still there while the link is corrected');
             console.log('ok');

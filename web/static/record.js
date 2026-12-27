@@ -619,6 +619,8 @@
     function openBackingList(open) {
         if (open && !backingListOpen) {
             $('backing-search').value = '';
+        }
+        if (open !== backingListOpen) {
             showLinkError('');
         }
         backingListOpen = open;
