@@ -643,6 +643,18 @@
                 }
             });
         });
+        // One help text at a time; a click elsewhere closes it.
+        document.addEventListener('click', e => {
+            const help = e.target.closest('[data-help]');
+            if (!help && e.target.closest('.popover')) {
+                return;
+            }
+            const text = help && $(help.dataset.help);
+            document.querySelectorAll('.popover').forEach(p => p.classList.toggle('hidden', p !== text || !p.classList.contains('hidden')));
+            if (help) {
+                help.blur(); // the keys act again
+            }
+        });
         $('hear-a').addEventListener('click', () => hear('a'));
         $('loop-choice').addEventListener('change', () => chooseLoop($('loop-choice').value));
         $('loop-rename').addEventListener('click', () => openNaming('rename'));

@@ -44,3 +44,28 @@ func TestPracticePageButtons(t *testing.T) {
 		}
 	}
 }
+
+// Help opens from a "?", the same on both pages, and the speed says its name.
+func TestHelpButtonsAndSpeedLabel(t *testing.T) {
+	for page, speed := range map[string]string{"index.html": "backing-speed", "practice.html": "speed"} {
+		content, err := os.ReadFile("../../web/static/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(content), `<label for="`+speed+`">Speed</label>`) {
+			t.Errorf("%s: nothing says that the list is the speed", page)
+		}
+		helps := regexp.MustCompile(`data-help="([^"]+)"[^>]*>([^<]*)</button>`).FindAllStringSubmatch(string(content), -1)
+		if len(helps) == 0 {
+			t.Errorf("%s: no help button", page)
+		}
+		for _, help := range helps {
+			if help[2] != "?" {
+				t.Errorf("%s: %s opens from %q", page, help[1], help[2])
+			}
+			if !strings.Contains(string(content), `<div class="popover hidden" id="`+help[1]+`"`) {
+				t.Errorf("%s: no text for %s", page, help[1])
+			}
+		}
+	}
+}
