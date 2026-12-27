@@ -622,6 +622,9 @@
         if (open && !backingListOpen) {
             $('backing-search').value = '';
         }
+        if (open !== backingListOpen) {
+            showLinkError('');
+        }
         backingListOpen = open;
         renderBackingList();
         // With a finger, the keyboard would hide the list.
@@ -645,7 +648,7 @@
         $('backing-list').innerHTML = !backingTracks.length
             ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link</div>'
             : !found.length ? '<div class="row sub">No match</div>'
-                : found.map((bt, i) => `<div class="row sub"><a data-select="${escapeHtml(bt.name)}" title="${escapeHtml(bt.name)}">${escapeHtml(labels[i])}</a>` +
+                : found.map((bt, i) => `<div class="row sub" data-select="${escapeHtml(bt.name)}" title="${escapeHtml(bt.name)}"><a>${escapeHtml(labels[i])}</a>` +
                     `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
     }
 
@@ -670,6 +673,12 @@
         $('link-running').classList.toggle('hidden', !linkRunning || !isOn($('backing-switch')));
     }
 
+    // Beside the link, not in the recording card: REC is fine.
+    function showLinkError(message) {
+        $('link-error').textContent = message;
+        $('link-error').classList.toggle('hidden', !message);
+    }
+
     async function addLink() {
         const url = $('link-url').value.trim();
         if (linkRunning) {
@@ -681,6 +690,7 @@
         }
         linkRunning = true;
         linkMine = true;
+        showLinkError('');
         $('link-text').textContent = 'Downloading…';
         renderLink();
         try {
@@ -690,7 +700,7 @@
         } catch (e) {
             linkRunning = false;
             renderLink();
-            showError(e.message);
+            showLinkError(e.message);
         }
     }
 
@@ -718,7 +728,7 @@
                 await linkAdded(link.file);
             }
         } catch (e) {
-            showError(e.message);
+            showLinkError(e.message);
         }
     }
 
@@ -1226,6 +1236,7 @@
             }
         });
         $('backing-search').addEventListener('input', renderBackingList);
+        $('link-url').addEventListener('input', () => showLinkError(''));
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 
         render();

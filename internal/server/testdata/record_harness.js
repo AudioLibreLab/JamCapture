@@ -284,7 +284,7 @@ async function pressRec() {
         if (!latest().includes('>Jam<')) fail('latest: ' + latest());
         if (el('backing-name').textContent !== 'Jam') fail('current: ' + el('backing-name').textContent);
         clickId('backing-change');
-        const names = [...el('backing-list').innerHTML.matchAll(/<a [^>]*>([^<]*)</g)].map(m => m[1]).join();
+        const names = [...el('backing-list').innerHTML.matchAll(/<a[^>]*>([^<]*)</g)].map(m => m[1]).join();
         if (names !== 'Jam,Solo_20261208_101500.flac,Solo_20261207_101500.flac') fail('two of the same name must differ: ' + names);
         clickOn('rename', 'Jam_20261209_101500');
         const input = el('rename-input');
@@ -419,7 +419,15 @@ async function pressRec() {
             clickId('link-add');
             await flush();
             if (running() || !form() || !field.value) fail('field lost after a refusal');
-            if (!el('detail').textContent.includes('not a link')) fail('refusal not shown: ' + el('detail').textContent);
+            if (!el('link-error').textContent.includes('not a link') || el('link-error').classList.contains('hidden')) fail('refusal not shown beside the link: ' + el('link-error').textContent);
+            if (el('detail').textContent) fail('told in the recording card: ' + el('detail').textContent);
+            clickId('backing-change');
+            if (!el('link-error').classList.contains('hidden')) fail('still there once the list is closed');
+            clickId('backing-change');
+            clickId('link-add');
+            await flush();
+            field.dispatch('input');
+            if (!el('link-error').classList.contains('hidden')) fail('still there while the link is corrected');
             console.log('ok');
             process.exit(0);
         }
@@ -441,7 +449,7 @@ async function pressRec() {
             link = { running: false, percent: 0, file: '', error: 'this site is not supported', pages: true };
             await advance(1100);
             if (running() || !form() || !field.value) fail('cannot try again');
-            if (!el('detail').textContent.includes('not supported')) fail('error not shown: ' + el('detail').textContent);
+            if (!el('link-error').textContent.includes('not supported')) fail('error not shown: ' + el('link-error').textContent);
         } else if (scenario === 'link-added') {
             backing.push(track('New.flac'));
             link = { running: false, percent: 0, file: 'New.flac', error: '', pages: true };
@@ -705,6 +713,7 @@ async function pressRec() {
             key('Escape');
             if (!el('backing-list').classList.contains('hidden') || !search.classList.contains('hidden')) fail('Escape did not close the list');
         } else {
+            if (!/<div class="row sub" data-select=/.test(list())) fail('only the words can be clicked: ' + list());
             type('blu');
             if (!list().includes('Blues.mp3') || !list().includes('Slow BLUES 2.mp3') || list().includes('a.mp3')) fail('blu: ' + list());
             type('zzz');
