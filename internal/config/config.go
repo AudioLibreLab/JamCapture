@@ -129,25 +129,6 @@ type OutputConfig struct {
 	LastMixedFile          string `mapstructure:"last_mixed_file" yaml:"last_mixed_file"`
 }
 
-var defaultConfig = Config{
-	Audio: AudioConfig{
-		SampleRate: 48000,
-		Interface:  "jack", // deprecated, kept for compatibility
-		Backend:    "auto", // new preferred field
-	},
-	Channels: []Channel{
-		{Name: "guitar", Sources: []string{"system:capture_1"}, AudioMode: "mono", Type: "hardware", Volume: 4.0, Delay: 0},
-		{Name: "monitor_left", Sources: []string{"system:monitor_FL"}, AudioMode: "mono", Type: "software", Volume: 0.8, Delay: 0},
-		{Name: "monitor_right", Sources: []string{"system:monitor_FR"}, AudioMode: "mono", Type: "software", Volume: 0.8, Delay: 0},
-	},
-	Output: OutputConfig{
-		Directory:              filepath.Join(os.Getenv("HOME"), "Audio", "JamCapture"),
-		BackingtracksDirectory: filepath.Join(os.Getenv("HOME"), "Audio", "JamCapture", "BackingTracks"),
-		Format:                 "flac",
-	},
-	AutoMix: true, // Default to enabled for backward compatibility
-}
-
 func LoadWithProfile(configFile, profile string) (*Config, error) {
 	if configFile == "" {
 		return nil, fmt.Errorf("no config file specified, use --config flag")

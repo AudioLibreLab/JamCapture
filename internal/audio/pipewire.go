@@ -78,18 +78,6 @@ func (pw *PipeWire) findPortDuplicates(portName string) ([]string, error) {
 	return duplicates, nil
 }
 
-// findPortDuplicatesInList finds duplicates in a provided port list (for testing)
-func (pw *PipeWire) findPortDuplicatesInList(portName string, allPorts []string) []string {
-	var duplicates []string
-	for _, port := range allPorts {
-		if port == portName {
-			duplicates = append(duplicates, port)
-		}
-	}
-
-	return duplicates
-}
-
 // portExists checks if a port exists in the current JACK graph
 func (pw *PipeWire) portExists(portName string) bool {
 	cmd := exec.Command("pw-link", "-io")

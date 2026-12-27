@@ -94,8 +94,7 @@ func validatePipeline() error {
 		'p': true, // play
 	}
 
-	steps := []rune(strings.ToLower(pipeline))
-	for _, step := range steps {
+	for _, step := range strings.ToLower(pipeline) {
 		if !validSteps[step] {
 			return fmt.Errorf("invalid pipeline step: '%c' (valid: r=record, m=mix, p=play)", step)
 		}

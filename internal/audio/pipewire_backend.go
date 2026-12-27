@@ -19,18 +19,3 @@ func (p *PipeWireBackend) ListSources() ([]string, error) {
 	pw := NewPipeWire()
 	return pw.ListPorts()
 }
-
-// ValidateSource validates a PipeWire/JACK source
-func (p *PipeWireBackend) ValidateSource(source string) error {
-	if source == "" || source == "disabled" {
-		return nil
-	}
-
-	pw := NewPipeWire()
-	return pw.ValidatePort(source)
-}
-
-// GetType returns the backend type
-func (p *PipeWireBackend) GetType() BackendType {
-	return BackendTypePipeWire
-}

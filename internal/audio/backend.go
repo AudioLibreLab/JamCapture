@@ -22,12 +22,6 @@ type AudioBackend interface {
 
 	// List available audio sources
 	ListSources() ([]string, error)
-
-	// Validate if a source is available
-	ValidateSource(source string) error
-
-	// Get the backend type
-	GetType() BackendType
 }
 
 // NewRecorder creates a recorder using the appropriate backend based on configuration

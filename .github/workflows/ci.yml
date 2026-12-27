@@ -34,6 +34,34 @@ jobs:
     - name: Build without systray (release configuration)
       run: CGO_ENABLED=0 go build -tags nosystray ./...
 
+  lint:
+    name: Lint, unused code, known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Lint (rules in .golangci.yml)
+      uses: golangci/golangci-lint-action@v8
+      with:
+        version: v2.10.1
+
+    - name: Functions nothing calls
+      run: |
+        go run golang.org/x/tools/cmd/deadcode@v0.54.0 ./... > unused.txt
+        ! grep -v '^internal/testutil/' unused.txt # those serve the tests
+
+    - name: Known vulnerabilities in the libraries
+      run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+    - name: Shell scripts
+      run: shellcheck --severity=warning install.sh tests/*.sh
+
   fuzz:
     # Searches for new inputs that break the web interface, for a short time.
     # On a failure, the log gives the input: keep it under testdata/fuzz.

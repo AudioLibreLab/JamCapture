@@ -257,29 +257,6 @@ func New(configFile string, port string) (*Server, error) {
 	}, nil
 }
 
-// NewWithService creates a new web server instance using an existing service
-func NewWithService(svc service.Service, configFile string, port string) (*Server, error) {
-	// Get config from the existing service
-	cfg := svc.GetConfig()
-
-	// Determine the actual active profile name
-	activeProfileName := getActiveProfileName(configFile)
-
-	// Create context for graceful shutdown
-	ctx, cancel := context.WithCancel(context.Background())
-
-	return &Server{
-		service:       svc,
-		cfg:           cfg,
-		configFile:    configFile,
-		port:          port,
-		lan:           cfg.LAN,
-		activeProfile: activeProfileName,
-		ctx:           ctx,
-		cancel:        cancel,
-	}, nil
-}
-
 // GetService returns the underlying service instance for sharing with other components
 func (s *Server) GetService() service.Service {
 	return s.service
@@ -857,11 +834,6 @@ func (s *Server) getResolvedConfigInfo() *ResolvedConfigInfo {
 		AutoMix:       cfg.AutoMix,
 		Mix:           s.buildMixInfoFromConfig(cfg),
 	}
-}
-
-// buildMixInfo builds MixInfo from current server config for API compatibility
-func (s *Server) buildMixInfo() MixInfo {
-	return s.buildMixInfoFromConfig(s.currentConfig())
 }
 
 // buildMixInfoFromConfig builds MixInfo from any config for API compatibility
