@@ -367,7 +367,7 @@ SERVER_PID=""
 if [ -s "$OUT/closed.flac" ] && ! pgrep -f "$OUT/closed.mkv" > /dev/null; then
     echo "✅ closed during a take: mixed, nothing left recording"
 else
-    fail "closed during a take: $(ls "$OUT" | grep closed | paste -sd,), still recording: $(pgrep -f "$OUT/closed.mkv" | paste -sd,)"
+    fail "closed during a take: $(find "$OUT" -maxdepth 1 -name "closed*" | paste -sd,), still recording: $(pgrep -f "$OUT/closed.mkv" | paste -sd,)"
     pkill -KILL -f "$OUT/closed.mkv" || true
 fi
 
