@@ -65,7 +65,6 @@ type PipeWireRecorder struct {
 
 	// Source monitoring
 	sourceMonitorStop chan struct{}
-	sourceMonitorDone chan struct{}
 
 	// Channel status cache, guarded by its own mutex (not r.mutex) so that
 	// scanning channel status never has to hold the state lock while shelling
@@ -703,12 +702,20 @@ func (r *PipeWireRecorder) validateOutputFile() error {
 
 // startSourceMonitoring monitors source availability and auto-transitions to RECORDING
 func (r *PipeWireRecorder) startSourceMonitoring() {
-	r.sourceMonitorStop = make(chan struct{})
-	r.sourceMonitorDone = make(chan struct{})
+	r.stopSourceMonitoring() // the one of a session that failed
+	stop := make(chan struct{})
+	r.sourceMonitorStop = stop
+	// A check takes time: its session may be over, and another one begun.
+	over := func() bool {
+		select {
+		case <-stop:
+			return true
+		default:
+			return false
+		}
+	}
 
 	go func() {
-		defer close(r.sourceMonitorDone)
-
 		r.mutex.RLock()
 		currentStatus := r.status
 		r.mutex.RUnlock()
@@ -721,14 +728,14 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 
 		for {
 			select {
-			case <-r.sourceMonitorStop:
+			case <-stop:
 				slog.Info("PipeWire source monitoring stopped")
 				return
 
 			case <-timeout:
 				slog.Info("PipeWire source monitoring timeout - returning to STANDBY")
 				r.mutex.Lock()
-				if r.status == StatusReady || r.status == StatusError {
+				if !over() && (r.status == StatusReady || r.status == StatusError) {
 					r.status = StatusStandby
 					r.session = nil
 				}
@@ -747,8 +754,10 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 					if hasDuplicates {
 						slog.Info("PipeWire duplicate sources detected - returning to STANDBY")
 						r.mutex.Lock()
-						r.status = StatusStandby
-						r.session = nil
+						if !over() {
+							r.status = StatusStandby
+							r.session = nil
+						}
 						r.mutex.Unlock()
 						return
 					}
@@ -758,15 +767,17 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 					} else {
 						slog.Info("PipeWire duplicate sources resolved - recovering from ERROR to STANDBY")
 						r.mutex.Lock()
-						r.status = StatusStandby
-						r.session = nil
+						if !over() {
+							r.status = StatusStandby
+							r.session = nil
+						}
 						r.mutex.Unlock()
 					}
 				}
 
 				if r.checkAllSourcesAvailable() {
 					r.mutex.Lock()
-					if r.status == StatusReady {
+					if r.status == StatusReady && !over() {
 						r.mutex.Unlock()
 
 						slog.Info("All PipeWire sources available - starting recording automatically")
@@ -812,13 +823,12 @@ func (r *PipeWireRecorder) LastFailure() string {
 	return r.failure
 }
 
-// stopSourceMonitoring stops the source monitoring goroutine
+// stopSourceMonitoring tells the source monitoring goroutine to end. It does
+// not wait for it: the caller holds r.mutex, which a check under way needs.
 func (r *PipeWireRecorder) stopSourceMonitoring() {
 	if r.sourceMonitorStop != nil {
 		close(r.sourceMonitorStop)
-		if r.sourceMonitorDone != nil {
-			<-r.sourceMonitorDone
-		}
+		r.sourceMonitorStop = nil
 	}
 }
 
