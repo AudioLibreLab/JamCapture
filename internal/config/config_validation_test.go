@@ -3,6 +3,7 @@ package config
 import (
 	"io/ioutil"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -581,4 +582,30 @@ func createTempConfig(t *testing.T, content string) string {
 	}
 
 	return tmpfile.Name()
+}
+
+// NaN and infinity are numbers in YAML, not volumes: the pages cannot show them.
+func TestVolumesAreFinite(t *testing.T) {
+	const base = `
+version: 2
+active_config: test
+definitions:
+  channels:
+    - {id: guitar, type: hardware, sources: ["system:capture_1"], volume: DEF}
+    - {id: synth, type: software, match: ["binary:synth"], volume: MATCH}
+configs:
+  test:
+    channels: [{ref: guitar, volume: REF}, {ref: synth}]
+    backing: {volume: BACKING}
+`
+	for _, field := range []string{"none", "DEF", "MATCH", "REF", "BACKING"} {
+		for _, volume := range []string{".nan", ".inf"} {
+			text := strings.Replace(base, field, volume, 1)
+			text = strings.NewReplacer("DEF", "1", "MATCH", "1", "REF", "1", "BACKING", "1").Replace(text)
+			_, err := ValidateConfigurationFormat(createTempConfig(t, text))
+			if want := field != "none"; (err != nil) != want {
+				t.Errorf("%s volume %s: error %v, want one: %v", field, volume, err, want)
+			}
+		}
+	}
 }

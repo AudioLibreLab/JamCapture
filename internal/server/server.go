@@ -1634,7 +1634,7 @@ func (s *Server) handleCreateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req ConfigCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -1689,7 +1689,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req ConfigUpdateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -1779,7 +1779,7 @@ func (s *Server) handleCloneConfig(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		NewName string `json:"new_name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -2420,7 +2420,7 @@ func (s *Server) handleSelectBackingtrack(w http.ResponseWriter, r *http.Request
 	}
 
 	var req BackingtrackSelectRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -2472,7 +2472,7 @@ func (s *Server) handleBackingtrackSettings(w http.ResponseWriter, r *http.Reque
 		Name string `json:"name"`
 		service.TrackSettings
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		answer(http.StatusBadRequest, GenericResponse{Error: "Invalid JSON payload"})
 		return
 	}
@@ -2496,7 +2496,7 @@ func (s *Server) handleConvertToBackingtrack(w http.ResponseWriter, r *http.Requ
 	}
 
 	var req BackingtrackConvertRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{
@@ -2939,7 +2939,7 @@ func (s *Server) handleMixRender(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req MixRenderRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{

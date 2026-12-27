@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -780,6 +781,9 @@ func ValidateConfigurationFormat(configFile string) (*RootConfig, error) {
 		if err := validateChannelReferences(configProfile.Channels, rootConfig.Definitions, configName); err != nil {
 			return nil, fmt.Errorf("invalid config '%s': %w", configName, err)
 		}
+		if b := configProfile.Backing; b != nil && b.Volume != nil && !finite(*b.Volume) {
+			return nil, fmt.Errorf("invalid config '%s': backing volume must be a number, got: %.2f", configName, *b.Volume)
+		}
 	}
 
 	return &rootConfig, nil
@@ -839,7 +843,7 @@ func validateChannelDefinition(def ChannelDefinition, prefix string) error {
 		if def.AudioMode != "" && def.AudioMode != "mono" && def.AudioMode != "stereo" {
 			return fmt.Errorf("%s: 'audioMode' must be 'mono' or 'stereo', got: %s", prefix, def.AudioMode)
 		}
-		if def.Volume <= 0 {
+		if !validVolume(def.Volume) {
 			return fmt.Errorf("%s: 'volume' must be > 0, got: %.2f", prefix, def.Volume)
 		}
 		if def.Delay < 0 {
@@ -884,7 +888,7 @@ func validateChannelDefinition(def ChannelDefinition, prefix string) error {
 		}
 	}
 
-	if def.Volume <= 0 {
+	if !validVolume(def.Volume) {
 		return fmt.Errorf("%s: 'volume' must be > 0, got: %.2f", prefix, def.Volume)
 	}
 
@@ -894,6 +898,11 @@ func validateChannelDefinition(def ChannelDefinition, prefix string) error {
 
 	return nil
 }
+
+// validVolume refuses also NaN and infinity, which YAML has but not JSON.
+func validVolume(v float64) bool { return v > 0 && finite(v) }
+
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 // validateChannelReferences validates channel references in a config profile
 func validateChannelReferences(channels []ChannelReference, definitions *DefinitionsConfig, configName string) error {
@@ -937,7 +946,7 @@ func validateChannelReferences(channels []ChannelReference, definitions *Definit
 		seenNames[channelName] = i
 
 		// Validate overrides
-		if chRef.Volume != nil && *chRef.Volume <= 0 {
+		if chRef.Volume != nil && !validVolume(*chRef.Volume) {
 			return fmt.Errorf("%s: volume override must be > 0, got %.2f", prefix, *chRef.Volume)
 		}
 

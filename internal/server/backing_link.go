@@ -25,7 +25,7 @@ func (s *Server) handleBackingLink(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			URL string `json:"url"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		if err := decodeJSON(w, r, &req); err != nil {
 			fail(http.StatusBadRequest, "Invalid request body")
 			return
 		}

@@ -34,6 +34,30 @@ jobs:
     - name: Build without systray (release configuration)
       run: CGO_ENABLED=0 go build -tags nosystray ./...
 
+  fuzz:
+    # Searches for new inputs that break the web interface, for a short time.
+    # On a failure, the log gives the input: keep it under testdata/fuzz.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Fuzz each target for 30 seconds
+      run: |
+        failed=0
+        for package in $(grep -rl --include='*_test.go' '^func Fuzz' internal | xargs -n1 dirname | sort -u); do
+          for target in $(grep -ho '^func Fuzz[A-Za-z0-9_]*' "$package"/*_test.go | cut -c6-); do
+            echo "== $package $target"
+            go test "./$package" -run '^$' -fuzz "^$target\$" -fuzztime 30s || failed=1
+          done
+        done
+        exit $failed
+
   e2e:
     # Silent end-to-end tests on a headless PipeWire (null sinks, no hardware)
     runs-on: ubuntu-24.04

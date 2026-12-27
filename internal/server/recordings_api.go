@@ -24,6 +24,14 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "recordings": recordings})
 }
 
+// maxJSON is far more than any request of the web UI.
+const maxJSON = 64 << 10
+
+// decodeJSON reads the JSON body of a request, refusing one too big.
+func decodeJSON(w http.ResponseWriter, r *http.Request, into any) error {
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON)).Decode(into)
+}
+
 // trashRequest names the recording or backing track to move to the trash.
 type trashRequest struct {
 	Name string `json:"name"`
@@ -38,7 +46,7 @@ func decodeTrashRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	var req trashRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Invalid request body"})
 		return "", false
@@ -94,7 +102,7 @@ func (s *Server) handleRenameRecording(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		NewName string `json:"new_name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: "Invalid request body"})
 		return
