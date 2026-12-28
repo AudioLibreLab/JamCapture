@@ -1,5 +1,5 @@
 // The line under the song being played: a button to play from the start,
-// elapsed time, a bar to move in the song, total time. Shared by the Record and Recordings pages.
+// elapsed time, a bar to move in the song, total time. Shared by the Record, Recordings and Practice pages.
 (function () {
     'use strict';
 
@@ -14,8 +14,9 @@
     }
 
     // Follows an <audio> element; show(row) puts the line under that row,
-    // show(null) takes it away.
-    window.JCProgress = function (player) {
+    // show(null) takes it away. A page with more to do gives its own restart()
+    // and seek(seconds).
+    window.JCProgress = function (player, does = {}) {
         const line = document.createElement('div');
         line.classList.add('progress');
         const restart = document.createElement('button');
@@ -43,14 +44,22 @@
         }
 
         restart.addEventListener('click', () => {
-            // A backing track with a loop starts at its first marker.
-            player.currentTime = player.startPoint ? player.startPoint() : 0;
-            // A song just removed cannot play: the page has already said so.
-            player.play().catch(() => {});
+            if (does.restart) {
+                does.restart();
+            } else {
+                // A backing track with a loop starts at its first marker.
+                player.currentTime = player.startPoint ? player.startPoint() : 0;
+                // A song just removed cannot play: the page has already said so.
+                player.play().catch(() => {});
+            }
             update();
         });
         bar.addEventListener('input', () => {
-            player.currentTime = Number(bar.value);
+            if (does.seek) {
+                does.seek(Number(bar.value));
+            } else {
+                player.currentTime = Number(bar.value);
+            }
             update();
         });
         ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked', 'emptied'].forEach(name =>

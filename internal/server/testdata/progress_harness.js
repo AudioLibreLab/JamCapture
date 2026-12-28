@@ -65,4 +65,14 @@ player.duration = 3725;
 player.currentTime = 3600;
 progress.show(a);
 if (elapsed.textContent !== '1:00:00' || total.textContent !== '1:02:05') fail('hours: ' + elapsed.textContent + ' / ' + total.textContent);
+
+// A page may do more than move the player (Practice).
+const did = [];
+const other = context.JCProgress(player, { restart: () => did.push('restart'), seek: t => did.push(t) });
+const c = makeEl('row');
+other.show(c);
+c.next.children[0].fire('click');
+c.next.children[2].value = '7.5';
+c.next.children[2].fire('input');
+if (did.join() !== 'restart,7.5' || player.currentTime !== 3600) fail(`the page was not asked: ${did.join()}, at ${player.currentTime}`);
 console.log('ok');

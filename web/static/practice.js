@@ -31,8 +31,9 @@
             dragged = false;
             apply();
         },
-        seek: t => { stopHearing(); player.currentTime = t; render(); },
+        seek,
     });
+    const progress = window.JCProgress(player, { restart, seek });
 
     let track = null;
     let a = null;           // the markers, in seconds; one alone does not loop
@@ -491,7 +492,22 @@
         }
     }
 
+    function seek(t) {
+        stopHearing();
+        player.currentTime = t;
+        render();
+    }
+
+    // From the start of the passage, or of the song, as on the Record page.
+    function restart() {
+        seek(player.startPoint());
+        if (player.paused) {
+            play();
+        }
+    }
+
     function play() {
+        progress.show($('transport'));
         player.play().catch(e => {
             stopHearing(); // no button lit without a sound
             say(tr('Could not play: {why}', { why: e.message }));
@@ -509,6 +525,9 @@
             player.pause(); // it would be recorded
             stopHearing();
         }
+        if (blocked) {
+            progress.show(null);
+        }
         render();
         setTimeout(pollStatus, STATUS_POLL_MS);
     }
@@ -523,7 +542,9 @@
 
     function render() {
         const playing = !player.paused;
-        $('play').textContent = playing ? '❚❚ ' + tr('Pause') : '▶ ' + tr('Play');
+        $('play').textContent = playing ? '❚❚' : '▶';
+        $('play').title = playing ? tr('Pause') : tr('Play');
+        $('play').setAttribute('aria-label', $('play').title);
         $('play').disabled = blocked;
         $('blocked').classList.toggle('hidden', !blocked);
         $('approx').classList.toggle('hidden', player.exact);
@@ -566,6 +587,7 @@
         const chosen = list.find(t => t.is_selected);
         if (!chosen) {
             player.unload();
+            progress.show(null);
             track = null;
             $('practice').classList.add('hidden');
             $('track-name').textContent = tr('No track selected: choose one on the Record page');

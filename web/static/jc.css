@@ -337,7 +337,13 @@ button.icon { cursor: pointer; }
 .row.marker:has(+ #clear-row:not(.hidden)) { border-bottom: none; padding-bottom: 2px; }
 .plays { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; flex: 1; } /* a long loop name: the speed goes under it */
 .plays .pair { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.row.transport { white-space: nowrap; }
+.row.transport .play { width: 40px; min-height: 40px; margin: -8px 0 -8px -10px; font-size: 18px; }
+.row.transport .play:disabled { opacity: .4; cursor: default; }
+.row.transport + .progress { padding-left: 2px; }
+.row.transport + .progress span:first-of-type { display: none; } /* the row has the time, more exact */
+.row.transport { white-space: nowrap; flex-wrap: wrap; }
+.row.transport .acts { flex-shrink: 0; margin-left: auto; } /* Loop goes under Play on a phone */
+.row.transport .acts:first-child { margin-left: 0; gap: 2px; }
 @media (max-width: 400px) { .nav-header { font-size: 13px; } .nav-header a { margin-right: 10px; } .search select { max-width: 50%; } .row.clear .step { padding: 0 8px; }
     .row.transport .acts { gap: 8px; } .row.transport .pos { font-size: 16px; } }
 .plays label { flex: none; }

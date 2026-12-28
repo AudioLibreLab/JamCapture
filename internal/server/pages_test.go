@@ -703,7 +703,7 @@ func TestProgressLine(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Errorf("GET /static/progress.js = %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	for _, page := range []string{"index.html", "recordings.html"} {
+	for _, page := range []string{"index.html", "recordings.html", "practice.html"} {
 		data, err := os.ReadFile("../../web/static/" + page)
 		if err != nil {
 			t.Fatal(err)
@@ -801,6 +801,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
+		"restart",         // back to the start of the loop, or of the song
 		"by-ear",          // A then B while it plays: it loops, saved
 		"loop-off-past-b", // to set B further
 		"typed-times",
