@@ -7,6 +7,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     // Muted, but not silent: Chrome may drop a stream of zeros after a while,
     // and REC relies on it. 80 dB down is under any noise floor.
     const MUTED = 0.0001;
@@ -29,8 +31,8 @@
 
     // "+2 semitones −8 cents"; empty in the original key.
     window.JCFormatPitch = function ({ transpose, tune }) {
-        const part = (n, unit) => (n ? `${window.JCFormatSigned(n)} ${unit}${Math.abs(n) > 1 ? 's' : ''}` : '');
-        return [part(transpose, 'semitone'), part(tune, 'cent')].filter(Boolean).join(' ');
+        const part = (n, one, many) => (n ? tr(Math.abs(n) > 1 ? many : one, { n: window.JCFormatSigned(n) }) : '');
+        return [part(transpose, '{n} semitone', '{n} semitones'), part(tune, '{n} cent', '{n} cents')].filter(Boolean).join(' ');
     };
 
     window.JCPlayer = function (audio) {
@@ -147,7 +149,7 @@
         async function decode(from) {
             const response = await fetch(from);
             if (!response.ok) {
-                throw new Error('Could not load the backing track');
+                throw new Error(tr('Could not load the backing track'));
             }
             const buffer = await context().decodeAudioData(await response.arrayBuffer());
             const channels = [];
@@ -287,7 +289,7 @@
                     if (mine === run) {
                         wanted = false;
                         fire('pause');
-                        throw new Refused('the browser did not allow the sound');
+                        throw new Refused(tr('the browser did not allow the sound'));
                     }
                     return;
                 }

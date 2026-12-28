@@ -310,7 +310,7 @@ button.icon { cursor: pointer; }
 .advanced summary::before { content: "› "; }
 .advanced[open] summary::before { content: "⌄ "; }
 .chan summary { display: flex; gap: 12px; cursor: pointer; padding: 3px 0; }
-.chan .chan-name { color: var(--text); font-weight: 600; min-width: 7em; }
+.chan .chan-name { color: var(--text); font-weight: 600; min-width: 7em; flex: none; }
 .chan .chan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chan-info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 2px 0 8px 1.4em; }
 .chan-info .chan-full { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; }
@@ -329,7 +329,7 @@ button.icon { cursor: pointer; }
 .row.marker .acts { gap: 8px; }
 .zoom { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 8px 0 14px; font-size: 14px; color: var(--muted); } /* under the picture */
 .row.hear .step.on { color: #fff; background: var(--blue); border-color: var(--blue); }
-.row.clear { justify-content: flex-end; gap: 8px; }
+.row.clear { justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .row.clear .step { padding: 0 12px; white-space: nowrap; }
 .row.clear .step.main { color: #fff; background: var(--blue); border-color: var(--blue); }
 /* A line only between two subjects: not between a loop and its buttons, nor inside A and B. */
@@ -338,7 +338,8 @@ button.icon { cursor: pointer; }
 .plays { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; flex: 1; } /* a long loop name: the speed goes under it */
 .plays .pair { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .row.transport { white-space: nowrap; }
-@media (max-width: 400px) { .row.transport .acts { gap: 8px; } .row.transport .pos { font-size: 16px; } }
+@media (max-width: 400px) { .nav-header { font-size: 13px; } .nav-header a { margin-right: 10px; } .search select { max-width: 50%; } .row.clear .step { padding: 0 8px; }
+    .row.transport .acts { gap: 8px; } .row.transport .pos { font-size: 16px; } }
 .plays label { flex: none; }
 .row .plays select { max-width: none; min-width: 0; flex: 0 1 auto; min-height: 40px; padding: 0 8px; text-align: left; text-overflow: ellipsis;
                      color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }

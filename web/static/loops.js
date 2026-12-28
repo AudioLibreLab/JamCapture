@@ -5,6 +5,8 @@
 window.JCLoops = (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const KEY = 'jamcapture-passage:';
     const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const isPassage = p => !!p && p.end > p.start;
@@ -56,16 +58,16 @@ window.JCLoops = (function () {
     function list(track, settings, current) {
         const saved = settings.loops || [];
         const loop = playedLoop(settings, current);
-        const options = [{ value: 'whole', label: 'Whole song' }]
+        const options = [{ value: 'whole', label: tr('Whole song') }]
             .concat(saved.map(l => ({ value: 'loop:' + l.name, label: `${l.name} · ${describe(l)}` })));
         const now = isPassage(settings.loop) ? settings.loop : null;
         const changed = now && !loop ? saved.find(l => l.name === current) : null;
         if (changed) {
-            options.push({ value: 'changed', label: `${changed.name}, changed · ${describe(now)}` });
+            options.push({ value: 'changed', label: `${tr('{name}, changed', { name: changed.name })} · ${describe(now)}` });
         }
         const passage = now && !loop && !changed ? now : recall(track);
         if (passage && !saved.some(l => samePlace(l, passage))) {
-            options.push({ value: 'passage', label: `A–B, not saved · ${describe(passage)}` });
+            options.push({ value: 'passage', label: `${tr('A–B, not saved')} · ${describe(passage)}` });
         }
         return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : changed ? 'changed' : 'passage', options };
     }
@@ -76,7 +78,7 @@ window.JCLoops = (function () {
         const loop = playedLoop(settings, current);
         const options = [];
         for (let p = 100; p >= 50; p -= 5) {
-            options.push({ value: String(p), label: `${p} %${loop && loop.speed === p && p !== settings.speed ? ' · saved' : ''}` });
+            options.push({ value: String(p), label: `${p} %${loop && loop.speed === p && p !== settings.speed ? ' · ' + tr('saved') : ''}` });
         }
         return { value: String(settings.speed), options };
     }

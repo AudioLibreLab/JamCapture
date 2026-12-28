@@ -3,6 +3,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const STATUS_POLL_MS = 1000;
     const MAX_TRANSPOSE = 12; // semitones
     const MIN_LOOP = 0.05; // seconds, as the server
@@ -80,7 +82,7 @@
         });
         const data = await response.json();
         if (data.success === false) {
-            throw new Error(data.error || 'Request refused');
+            throw new Error(tr.message(data.error) || tr('Request refused'));
         }
         return data;
     }
@@ -163,7 +165,7 @@
             return;
         }
         if (saved.end > player.duration + 0.05) {
-            say(name + ' is past the end of the track');
+            say(tr('{name} is past the end of the track', { name }));
             return;
         }
         remember(null, true);
@@ -213,7 +215,7 @@
     function deleteLoop() {
         remember();
         setLoops(loops.filter(l => l.name !== current));
-        say(current + ' deleted; Undo brings it back');
+        say(tr('{name} deleted; Undo brings it back', { name: current }));
         current = null;
         naming = null;
         apply();
@@ -221,11 +223,11 @@
 
     function openNaming(what) {
         let n = 1;
-        while (loops.some(l => l.name === 'Loop ' + n)) {
+        while (loops.some(l => l.name === tr('Loop {n}', { n }))) {
             n++;
         }
         naming = what;
-        $('loop-name').value = what === 'rename' ? current : 'Loop ' + n;
+        $('loop-name').value = what === 'rename' ? current : tr('Loop {n}', { n });
         // The name is asked where the button is.
         $(what === 'rename' ? 'loop-row' : 'new-row').after($('loop-edit'));
         render();
@@ -243,11 +245,11 @@
         const name = $('loop-name').value.trim();
         const renamed = naming === 'rename';
         if (!name) {
-            say('Give the loop a name');
+            say(tr('Give the loop a name'));
             return;
         }
         if (loops.some(l => l.name === name && !(renamed && name === current))) {
-            say('There is already a loop named ' + name);
+            say(tr('There is already a loop named {name}', { name }));
             return;
         }
         if (!renamed && !both()) {
@@ -271,11 +273,11 @@
         $('loop-row').classList.toggle('hidden', !lit || !both());
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
         $('loop-update').classList.toggle('hidden', !moved);
-        $('loop-save').textContent = loops.length ? 'Save as new loop' : 'Save this loop';
+        $('loop-save').textContent = loops.length ? tr('Save as new loop') : tr('Save this loop');
         $('loop-save').classList.toggle('hidden', !!naming || !both() || !!(lit && !moved) || loops.length >= MAX_LOOPS);
         $('new-row').classList.toggle('hidden', $('loop-save').classList.contains('hidden'));
         $('loop-edit').classList.toggle('hidden', !naming);
-        $('loop-ok').textContent = naming === 'rename' ? 'Rename' : 'Save';
+        $('loop-ok').textContent = naming === 'rename' ? tr('Rename') : tr('Save');
     }
 
     // The settings, with the saved loops.
@@ -296,7 +298,7 @@
             const start = a === null ? 0 : a;
             if (t - start < MIN_LOOP) {
                 past.pop();
-                say('B must come after A');
+                say(tr('B must come after A'));
                 render();
                 return;
             }
@@ -325,7 +327,7 @@
 
     function toggleLoop() {
         if ((a === null) !== (b === null)) {
-            say(a === null ? 'Set A first' : 'Set B first');
+            say(a === null ? tr('Set A first') : tr('Set B first'));
             return;
         }
         remember();
@@ -461,11 +463,11 @@
             try {
                 const answer = await ask('/api/backingtracks/settings', Object.assign({ name: track.name }, settings(), withLoops ? { loops } : {}));
                 if (withLoops && !answer.loops_kept) {
-                    throw new Error('the loops are not kept by this old version. Close JamCapture, start the new one, reload the page');
+                    throw new Error(tr('the loops are not kept by this old version. Close JamCapture, start the new one, reload the page'));
                 }
             } catch (e) {
                 loopsChanged = loopsChanged || withLoops;
-                say('Not saved: ' + e.message);
+                say(tr('Not saved: {why}', { why: e.message }));
             }
         }
         saving = false;
@@ -478,7 +480,7 @@
             player.pause();
             stopHearing();
         } else if (blocked) {
-            say('A recording is under way');
+            say(tr('A recording is under way'));
         } else {
             const set = settings().loop;
             const t = player.currentTime;
@@ -492,7 +494,7 @@
     function play() {
         player.play().catch(e => {
             stopHearing(); // no button lit without a sound
-            say('Could not play: ' + e.message);
+            say(tr('Could not play: {why}', { why: e.message }));
         });
     }
 
@@ -521,7 +523,7 @@
 
     function render() {
         const playing = !player.paused;
-        $('play').textContent = playing ? '❚❚ Pause' : '▶ Play';
+        $('play').textContent = playing ? '❚❚ ' + tr('Pause') : '▶ ' + tr('Play');
         $('play').disabled = blocked;
         $('blocked').classList.toggle('hidden', !blocked);
         $('approx').classList.toggle('hidden', player.exact);
@@ -566,7 +568,7 @@
             player.unload();
             track = null;
             $('practice').classList.add('hidden');
-            $('track-name').textContent = 'No track selected: choose one on the Record page';
+            $('track-name').textContent = tr('No track selected: choose one on the Record page');
             return;
         }
         track = chosen;
@@ -604,7 +606,7 @@
         try {
             await player.prepare();
         } catch (e) {
-            say('No picture of this track: ' + e.message);
+            say(tr('No picture of this track: {why}', { why: e.message }));
         }
         render();
     }
@@ -636,7 +638,7 @@
                 const t = parseTime(field.value);
                 field.blur();
                 if (t === null) {
-                    say('A time looks like 1:02.500');
+                    say(tr('A time looks like 1:02.500'));
                     render();
                 } else {
                     setMarker(which, t);
@@ -732,7 +734,7 @@
         try {
             await loadTrack();
         } catch (e) {
-            $('track-name').textContent = 'Could not load the backing track: ' + e.message;
+            $('track-name').textContent = tr('Could not load the backing track: {why}', { why: e.message });
         }
     }
 

@@ -299,6 +299,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/config/clone/", s.handleCloneConfig)
 	mux.HandleFunc("/api/config/globals", s.handleGlobalSettings)
 	// Audio player endpoints
+	mux.HandleFunc("/api/language", s.handleLanguage)
 	mux.HandleFunc("/api/latest-recording", s.handleLatestRecording)
 	mux.HandleFunc("/api/takes-mode", s.handleTakesMode)
 	mux.HandleFunc("/api/backing-sources", s.handleBackingSources)
@@ -417,6 +418,8 @@ func readWebPage(name string) ([]byte, error) {
 var staticAssetTypes = map[string]string{
 	"jc.css":        "text/css; charset=utf-8",
 	"theme.js":      "text/javascript; charset=utf-8",
+	"i18n.js":       "text/javascript; charset=utf-8",
+	"lang-fr.js":    "text/javascript; charset=utf-8",
 	"icons.js":      "text/javascript; charset=utf-8",
 	"names.js":      "text/javascript; charset=utf-8",
 	"loops.js":      "text/javascript; charset=utf-8",
@@ -461,7 +464,7 @@ func (s *Server) handleRecordingsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	content, err := readWebPage("static/recordings.html")
+	content, err := s.page("static/recordings.html")
 	if err != nil {
 		http.Error(w, "Recordings page not found", http.StatusNotFound)
 		return
@@ -478,7 +481,7 @@ func (s *Server) handlePracticePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	content, err := readWebPage("static/practice.html")
+	content, err := s.page("static/practice.html")
 	if err != nil {
 		http.Error(w, "Practice page not found", http.StatusInternalServerError)
 		return
@@ -494,7 +497,7 @@ func (s *Server) handleAboutPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	content, err := readWebPage("static/about.html")
+	content, err := s.page("static/about.html")
 	if err != nil {
 		http.Error(w, "About page not found", http.StatusInternalServerError)
 		return
@@ -511,7 +514,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	htmlContent, err := readWebPage("static/index.html")
+	htmlContent, err := s.page("static/index.html")
 	if err != nil {
 		http.Error(w, "Record page not found", http.StatusInternalServerError)
 		return
@@ -952,7 +955,7 @@ func (s *Server) handleConfigPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	htmlContent, err := readWebPage("static/config.html")
+	htmlContent, err := s.page("static/config.html")
 	if err != nil {
 		http.Error(w, "Settings page not found", http.StatusInternalServerError)
 		return

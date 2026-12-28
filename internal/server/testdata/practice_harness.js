@@ -75,6 +75,7 @@ if (scenario === 'saved-loops-full') track.settings.loops = Array.from({ length:
 if (scenario === 'hear-seconds') store['jamcapture-hear-seconds'] = '5';
 if (scenario === 'hear-edges') storeBroken = true;
 const fakePlayer = context.JCPlayer;
+vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context); // JCFormatMs
 context.JCPlayer = fakePlayer;
 vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);

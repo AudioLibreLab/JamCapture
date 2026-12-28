@@ -5,6 +5,8 @@
 window.JCNames = (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const CARD = /audio controller|hd[- ]audio|smart sound|built-in audio/i;
 
     // "Blues_20261209_101500-take02" -> "Blues-take02"
@@ -15,10 +17,10 @@ window.JCNames = (function () {
 
     function input(name) {
         if (name === 'backingtrack') {
-            return 'backing track';
+            return tr('backing track');
         }
         if (CARD.test(name) && /\bmic(rophones?)?\b/i.test(name)) {
-            return /head(set|phones?)/i.test(name) ? 'Headset microphone' : 'Microphone';
+            return /head(set|phones?)/i.test(name) ? tr('Headset microphone') : tr('Microphone');
         }
         return name;
     }

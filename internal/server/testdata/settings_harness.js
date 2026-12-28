@@ -43,6 +43,8 @@ function clickId(id) {
 
 // ----- fake server -----
 const posts = [];
+let language = '';
+let reloads = 0;
 let active = 'xr18';
 let profiles = ['2i2', 'xr18'];
 let selectAnswer = null; // set to refuse /config/select
@@ -94,6 +96,12 @@ function route(path, options) {
     case '/api/sources/playing': return { success: true, sources: playing };
     case '/api/sources/add':
         return scenario === 'add-source-refused' ? { success: false, error: 'channel "carla" already exists' } : { success: true };
+    case '/api/language':
+        if (options && options.method === 'POST') {
+            if (scenario === 'language-refused') return { success: false, error: 'Cannot save the language: disk full' };
+            language = form.get('language');
+        }
+        return { success: true, language, system: 'fr', languages: [{ code: 'en', name: 'English' }, { code: 'fr', name: 'Français' }] };
     case '/api/config/globals':
         return { success: true, audio_player: 'xdg-open', recordings_directory: '~/rec', backingtracks_directory: '~/bt' };
     }
@@ -111,6 +119,7 @@ const context = {
     setTimeout: () => 0, clearTimeout: () => {},
 };
 context.window = context;
+context.location = { reload() { reloads++; } };
 
 function fail(msg) { console.log(msg); process.exit(0); }
 const html = id => $(id).innerHTML;
@@ -120,11 +129,22 @@ const html = id => $(id).innerHTML;
     if (scenario === 'escapes-names') profiles = ['a"<b', 'xr18'];
     if (scenario === 'add-source-none-playing') playing = [];
 
+    vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
     await flush();
 
-    if (scenario === 'profiles-listed') {
+    if (scenario === 'language' || scenario === 'language-refused') {
+        const options = html('language');
+        if (!options.includes('<option value="">As the computer (Français)</option>') || !options.includes('<option value="en">English</option>')) fail('choices: ' + options);
+        if ($('language').value !== '') fail('chosen: ' + $('language').value);
+        $('language').value = 'en';
+        $('language').fire('change');
+        await flush();
+        if (!posts.includes('/api/language language=en')) fail('not saved: ' + posts);
+        if (scenario === 'language' && reloads !== 1) fail('the page stays in the other language');
+        if (scenario === 'language-refused' && (reloads || $('language').value !== '' || !$('note').textContent.includes('disk full'))) fail('refused, but shown or silent: ' + $('note').textContent);
+    } else if (scenario === 'profiles-listed') {
         const h = html('profiles');
         if (h.indexOf('xr18') < 0 || h.indexOf('xr18') > h.indexOf('2i2')) fail('active profile not first: ' + h);
         if (!/xr18[^]*✓/.test(h.slice(0, h.indexOf('2i2')))) fail('active profile not marked ✓: ' + h);

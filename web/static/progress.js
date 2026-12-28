@@ -3,6 +3,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     function formatTime(seconds) {
         seconds = Math.floor(seconds);
         const h = Math.floor(seconds / 3600);
@@ -18,15 +20,15 @@
         line.classList.add('progress');
         const restart = document.createElement('button');
         restart.setAttribute('type', 'button');
-        restart.setAttribute('title', 'Play from the start');
-        restart.setAttribute('aria-label', 'Play from the start');
+        restart.setAttribute('title', tr('Play from the start'));
+        restart.setAttribute('aria-label', tr('Play from the start'));
         restart.textContent = '⏮\uFE0E'; // as text, not as an emoji
         const elapsed = document.createElement('span');
         const bar = document.createElement('input');
         bar.setAttribute('type', 'range');
         bar.setAttribute('min', '0');
         bar.setAttribute('step', 'any');
-        bar.setAttribute('aria-label', 'Position in the song');
+        bar.setAttribute('aria-label', tr('Position in the song'));
         const total = document.createElement('span');
         line.append(restart, elapsed, bar, total);
         let current = null;

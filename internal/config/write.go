@@ -154,42 +154,46 @@ func AddInstrumentChannel(file string, def ChannelDefinition, profile string) er
 	})
 }
 
-// songNameLine is the song_name line of a configuration file.
-var songNameLine = regexp.MustCompile(`(?m)^song_name[ \t]*:.*\n?`)
-
 // SetSongName saves the song name suggested on the Record page ("" for none).
-// Only its line changes, so the file keeps its comments and layout; where
-// that cannot work (value on several lines...), the whole file is written.
 func SetSongName(file, name string) error {
-	if err := setSongNameLine(file, name); err == nil {
+	return setRootValue(file, "song_name", name, func(root *RootConfig) { root.SongName = name })
+}
+
+// setRootValue saves a text at the top level of the configuration ("" removes
+// it); set does the same on a RootConfig. Only its line changes, so the file
+// keeps its comments and layout; where that cannot work (value on several
+// lines...), the whole file is written.
+func setRootValue(file, key, value string, set func(*RootConfig)) error {
+	if err := setRootLine(file, key, value, set); err == nil {
 		return nil
 	}
 	return updateRoot(file, func(root *RootConfig) error {
-		root.SongName = name
+		set(root)
 		return nil
 	})
 }
 
-func setSongNameLine(file, name string) error {
+func setRootLine(file, key, value string, set func(*RootConfig)) error {
 	writeMu.Lock()
 	defer writeMu.Unlock()
 	want, err := ValidateConfigurationFormat(file)
 	if err != nil {
 		return err
 	}
-	want.SongName = name
+	set(want)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
 	line := []byte{}
-	if name != "" {
-		if line, err = yaml.Marshal(map[string]string{"song_name": name}); err != nil {
+	if value != "" {
+		if line, err = yaml.Marshal(map[string]string{key: value}); err != nil {
 			return err
 		}
 	}
-	if songNameLine.Match(data) {
-		data = songNameLine.ReplaceAllLiteral(data, line)
+	present := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(key) + `[ \t]*:.*\n?`)
+	if present.Match(data) {
+		data = present.ReplaceAllLiteral(data, line)
 	} else {
 		if len(data) > 0 && data[len(data)-1] != '\n' {
 			data = append(data, '\n')

@@ -50,6 +50,7 @@ type RootConfig struct {
 	BackingSources           *BackingSourcesConfig     `mapstructure:"backing_sources,omitempty" yaml:"backing_sources,omitempty"`
 	ActiveConfig             string                    `mapstructure:"active_config" yaml:"active_config"`
 	SongName                 string                    `mapstructure:"song_name,omitempty" yaml:"song_name,omitempty"` // last name typed on the Record page
+	Language                 string                    `mapstructure:"language,omitempty" yaml:"language,omitempty"`   // of the web pages; empty: the one of the operating system
 	Globals                  *GlobalsConfig            `mapstructure:"globals,omitempty" yaml:"globals,omitempty"`
 	Audio                    *AudioConfig              `mapstructure:"audio,omitempty" yaml:"audio,omitempty"`
 	Definitions              *DefinitionsConfig        `mapstructure:"definitions,omitempty" yaml:"definitions,omitempty"`
