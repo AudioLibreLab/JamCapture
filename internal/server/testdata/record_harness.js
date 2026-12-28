@@ -246,8 +246,12 @@ async function pressRec() {
         latestFile = 'Jam.flac';
         recordings = [{ name: 'Jam', mixed: 'Jam.flac', mkv: 'Jam.mkv' }];
         if (scenario === 'latest-backing-on') stored['jamcapture-backing-on'] = 'false';
-        if (scenario === 'latest-backing-off') {
+        if (scenario.startsWith('latest-backing-off')) {
             backing.push(track('Jam.flac'));
+            if (scenario === 'latest-backing-off-loops') {
+                backing[backing.length - 1].settings = { loop: { enabled: false, start: 0, end: 0 }, speed: 100, transpose: 0, tune: 0,
+                    loops: [{ name: 'a', start: 1, end: 2, speed: 100 }, { name: 'b', start: 1, end: 2, speed: 100 }] };
+            }
             select('Jam.flac');
         }
     } else if (scenario.startsWith('backing-search')) {
@@ -819,6 +823,10 @@ async function pressRec() {
         if (el('backing-name').textContent !== 'Blues') fail('current: ' + el('backing-name').textContent);
         if (el('note').textContent !== 'REC will play Blues') fail('note: ' + el('note').textContent);
         if (!latest().includes('data-backing-on="Jam.flac"')) fail('icon not off: ' + latest());
+    } else if (scenario === 'latest-backing-off-loops') {
+        clickOn('backing-off', 'Jam.flac');
+        await flush();
+        if (el('note').textContent !== 'Jam removed from the backing tracks. Its 2 loops are kept: they come back if you switch it on again. REC will play Blues') fail('note: ' + el('note').textContent);
     } else if (scenario === 'latest-delete') {
         clickOn('url', '/api/recording/Jam.flac');
         clickOn('delete', 'Jam');

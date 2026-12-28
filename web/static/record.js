@@ -120,7 +120,7 @@
         note.textContent = text;
         note.classList.remove('hidden');
         clearTimeout(noteTimer);
-        noteTimer = setTimeout(() => note.classList.add('hidden'), NOTE_MS);
+        noteTimer = setTimeout(() => note.classList.add('hidden'), Math.max(NOTE_MS, text.length * 70)); // time to read a long one
     }
 
     async function postJSON(url, body) {
@@ -896,10 +896,12 @@
     async function backingOff(file) {
         const track = backingTracks.find(bt => bt.name === file);
         const wasCurrent = !!track && track === selectedTrack;
+        const loops = names.keptLoops(track, false);
         stopIfPlaying([track && track.stream_url]);
         await postJSON('/api/backingtracks/trash', { name: file });
         await loadBackingTracks();
-        showNote(wasCurrent ? currentText() : tr('{name} removed from the backing tracks', { name: names.song(withoutExt(file)) }));
+        const removed = tr('{name} removed from the backing tracks', { name: names.song(withoutExt(file)) });
+        showNote(loops ? removed + '. ' + loops + (wasCurrent ? ' ' + currentText() : '') : wasCurrent ? currentText() : removed);
     }
 
     async function deleteTake(name) {

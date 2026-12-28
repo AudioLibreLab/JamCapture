@@ -128,7 +128,8 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   not offered for a take whose MKV was removed.
 - **Backing track** (the record icon): filled, the take is a backing track; outline, it is
   not. Turning it on copies the mix to the backing tracks and makes it the *current* one,
-  which REC plays; turning it off moves that copy to the trash, the recording stays. If it was
+  which REC plays; turning it off moves that copy to the trash, the recording stays. Its saved
+  loops are kept, and come back when you turn it on again. If it was
   the current one, the most recent other backing track takes over. A renamed or remixed song
   keeps its backing track up to date; a deleted one leaves it.
 - **Current backing track**: the list icon on the Record page picks another one, with a search
@@ -138,8 +139,9 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   JamCapture), the page of a track works too, on the sites it knows. The track becomes the current
   one. Links to your own network are refused. Only add what you have the right to copy: the
   licence of the track and the terms of the site apply.
-- Files you put in the backing tracks folder yourself are in the list too: they are always
-  backing tracks, until you delete them.
+- Files you added, from a link or by hand in the backing tracks folder, are in the list too:
+  they are always backing tracks, until you delete them. Their record icon is grey: it is not a
+  switch. Added again under the same name, a deleted file gets its saved loops back.
 - **Play a file from this device**: at the bottom of the Recordings page.
 
 The icons at the top right change the look of every page, in this browser only: the music

@@ -199,8 +199,18 @@ type BackingtrackConfig struct {
 	SelectedBackingtrack string                   `yaml:"selected_backingtrack"`
 	LastUpdated          string                   `yaml:"last_updated"`
 	Tracks               map[string]TrackSettings `yaml:"tracks,omitempty"` // by file name
-	// Of the backing tracks that were turned off, for when they are turned on again.
+	// Of the backing tracks that were turned off or deleted, for when they are back.
 	Removed map[string]TrackSettings `yaml:"removed,omitempty"`
+}
+
+// settingsOf returns the settings of a backing track: a file added again under
+// the same name has those it was deleted with.
+func (c *BackingtrackConfig) settingsOf(name string) (TrackSettings, bool) {
+	if set, known := c.Tracks[name]; known {
+		return set, true
+	}
+	set, known := c.Removed[name]
+	return set, known
 }
 
 // JamCaptureService is the main service implementation
@@ -938,7 +948,7 @@ func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error
 		if !backingtrackExts[ext] {
 			continue
 		}
-		settings, known := config.Tracks[file.Name()]
+		settings, known := config.settingsOf(file.Name())
 		if !known || settings.validate() != nil { // edited by hand
 			settings = defaultTrackSettings
 		}

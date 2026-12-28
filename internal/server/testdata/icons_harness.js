@@ -51,8 +51,8 @@ if (scenario === 'order') {
 } else if (scenario === 'added') {
     const html = addedActions({ name: 'iReal #2.mp3' });
     want(html, 'data-trash-backing="iReal #2.mp3"', '/api/backingtracks/download/iReal%20%232.mp3',
-        'title="Added to the backing tracks folder"');
-    lack(html, 'data-remix', 'data-delete', 'data-backing-off', 'aria-pressed');
+        'data-backing-added="iReal #2.mp3"', 'title="Added file: always a backing track. To remove it, use the bin."');
+    lack(html, 'data-remix', 'data-delete', 'data-backing-off', 'aria-pressed', 'icon on');
 } else {
     fail('unknown scenario ' + scenario);
 }

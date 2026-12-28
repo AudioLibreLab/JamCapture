@@ -47,7 +47,7 @@
         note.textContent = text;
         note.classList.remove('hidden');
         clearTimeout(noteTimer);
-        noteTimer = setTimeout(() => note.classList.add('hidden'), NOTE_MS);
+        noteTimer = setTimeout(() => note.classList.add('hidden'), Math.max(NOTE_MS, text.length * 70)); // time to read a long one
     }
 
     // ===== list =====
@@ -702,6 +702,7 @@
     // added by hand.
     async function backingOff(name, added) {
         const wasCurrent = (currentBacking() || {}).name === name;
+        const loops = window.JCNames.keptLoops(backingTracks.find(bt => bt.name === name), added);
         if (playing === 'bt:' + name) {
             stopPlayer();
         }
@@ -716,9 +717,10 @@
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
             showNote(tr('Moved {name} to the trash', { name: songName(name) }) + (folder ? ' (' + folder + ')' : '') +
-                (wasCurrent ? '. ' + currentText() : ''));
+                (loops ? '. ' + loops : '') + (wasCurrent ? (loops ? ' ' : '. ') + currentText() : ''));
         } else {
-            showNote(wasCurrent ? currentText() : tr('{name} removed from the backing tracks', { name: withoutExt(name) }));
+            const removed = tr('{name} removed from the backing tracks', { name: withoutExt(name) });
+            showNote(loops ? removed + '. ' + loops + (wasCurrent ? ' ' + currentText() : '') : wasCurrent ? currentText() : removed);
         }
     }
 
@@ -802,6 +804,10 @@
         const trash = target.closest('[data-trash-backing]');
         if (trash) {
             changeBacking(() => backingOff(trash.dataset.trashBacking, true));
+            return;
+        }
+        if (target.closest('[data-backing-added]')) {
+            showNote(window.JCIcons.addedText());
             return;
         }
         if (target.closest('[data-backing-nomix]')) {

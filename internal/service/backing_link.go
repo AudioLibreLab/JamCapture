@@ -141,7 +141,8 @@ func (s *JamCaptureService) placeBackingtrack(file, dir, name string) (string, e
 	if err := os.Rename(file, filepath.Join(dir, name)); err != nil {
 		return "", err
 	}
-	// Those of a file of that name removed by hand.
+	// Those of a file of that name removed by hand; deleted in JamCapture, it
+	// gets its own back (settingsOf).
 	if err := s.forgetTrackSettingsLocked(name); err != nil {
 		slog.Warn("Cannot forget the settings of a former backing track", "file", name, "error", err)
 	}
