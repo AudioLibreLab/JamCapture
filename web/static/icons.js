@@ -47,12 +47,15 @@ window.JCIcons = (function () {
         return html + button('delete', r.name, tr('Delete'), DELETE, ' del');
     }
 
-    // A file put by hand in the backing tracks folder: a backing track until deleted.
+    // A file added to the backing tracks: one until deleted. Its disc is not a
+    // switch: a click says why.
     function addedActions(bt) {
         return link('/api/backingtracks/download/' + encodeURIComponent(bt.name), tr('Download'), DOWNLOAD, ' download') +
-            `<span class="icon on" title="${tr('Added to the backing tracks folder')}">${VINYL}</span>` +
+            button('backing-added', bt.name, addedText(), VINYL, ' added') +
             button('trash-backing', bt.name, tr('Delete'), DELETE, ' del');
     }
 
-    return { actions, addedActions };
+    const addedText = () => tr('Added file: always a backing track. To remove it, use the bin.');
+
+    return { actions, addedActions, addedText };
 })();

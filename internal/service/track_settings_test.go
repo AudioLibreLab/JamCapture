@@ -99,13 +99,13 @@ func TestTrackSettingsFollowTheFile(t *testing.T) {
 	if got := settingsOf(t, s, "Blues.wav"); got.Speed != 80 {
 		t.Errorf("after a remix in another format: %+v, want 80 %%", got)
 	}
-	// The trash forgets them: another file of that name starts afresh.
+	// Back from the trash, or added again: as it was left.
 	if _, err := s.TrashBackingtrack("Blues-take01.flac"); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, dir, "Blues-take01.flac")
-	if got := settingsOf(t, s, "Blues-take01.flac"); !reflect.DeepEqual(got, (TrackSettings{Speed: 100})) {
-		t.Errorf("after the trash: %+v, want the default", got)
+	if got := settingsOf(t, s, "Blues-take01.flac"); !reflect.DeepEqual(got, passage) {
+		t.Errorf("after the trash: %+v, want %+v", got, passage)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "conf.yaml"))
 	if strings.Contains(string(data), "Jam") || strings.Contains(string(data), "Blues.flac") {

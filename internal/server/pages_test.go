@@ -59,12 +59,14 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"delete-to-trash",      // no dialog, row gone, the note says where
 		"search-hidden-for-10", // search only past 10 songs
 		"search-shown-for-11",
-		"delete-stops-player", // no player left on a deleted file
-		"backing-on",          // copied, current, REC plays it
-		"backing-off",         // the next one takes over
-		"backing-list-error",  // not an empty list
-		"backing-off-other",   // the current one stays
-		"backing-no-mix",      // says what to do
+		"delete-stops-player",     // no player left on a deleted file
+		"backing-on",              // copied, current, REC plays it
+		"backing-off",             // the next one takes over
+		"backing-list-error",      // not an empty list
+		"backing-off-other",       // the current one stays
+		"backing-off-says-loops",  // they are kept
+		"backing-added-explained", // why it cannot be switched off
+		"backing-no-mix",          // says what to do
 		"backing-off-stops-player",
 		"backing-click-twice", // one request
 		"added-files-listed",  // in the same list, a copy is not a second row
@@ -348,12 +350,13 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"nothing-to-play", // says what to do
 		"one-profile",     // nothing to choose: no card
 		"profile-card-from-two",
-		"plain-names",          // without the date of the file name, kept by a rename
-		"backing-restarts",     // a track that ended in READY plays again on RECORDING
-		"latest-actions",       // the icons of the Recordings page
-		"latest-backing-on",    // copied, current, switch on, REC plays it
-		"latest-backing-off",   // the next one takes over, the player stops
-		"latest-backing-twice", // one request
+		"plain-names",              // without the date of the file name, kept by a rename
+		"backing-restarts",         // a track that ended in READY plays again on RECORDING
+		"latest-actions",           // the icons of the Recordings page
+		"latest-backing-on",        // copied, current, switch on, REC plays it
+		"latest-backing-off",       // the next one takes over, the player stops
+		"latest-backing-off-loops", // they are kept
+		"latest-backing-twice",     // one request
 		"latest-delete",
 		"backing-search-hidden",         // not for 5 tracks
 		"backing-search",                // filters, Enter picks the first match

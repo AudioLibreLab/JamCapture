@@ -187,7 +187,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     if (scenario === 'select-download') recordings[1] = song('R&B #1', 1, { mixed: '' });
     if (scenario.startsWith('search-')) {
         backing = [];
-    } else if (scenario === 'added-files-listed' || scenario.startsWith('backing-off') || scenario === 'delete-keeps-backing') {
+    } else if (scenario === 'added-files-listed' || scenario.startsWith('backing-off') || scenario === 'delete-keeps-backing' || scenario === 'backing-added-explained') {
         backing[0].is_selected = scenario === 'backing-off-other';
         backing.unshift({ name: 'Blues.flac', is_selected: scenario !== 'backing-off-other',
             stream_url: '/api/backingtracks/stream/Blues.flac', mod_time: '2026-12-10T10:00:00Z' });
@@ -278,6 +278,23 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         await flush();
         if (!rowOf('A').includes('>current<')) fail('current moved: ' + list());
         if (note() !== 'Blues removed from the backing tracks') fail('note: ' + note());
+    } else if (scenario === 'backing-added-explained') {
+        clickOn('backing-added', 'A.wav');
+        await flush();
+        if (note() !== 'Added file: always a backing track. To remove it, use the bin.' || posts.length) fail('note: ' + note() + ', posted ' + posts);
+    } else if (scenario === 'backing-off-says-loops') {
+        const loop = name => ({ name, start: 1, end: 2, speed: 100 });
+        const saved = (file, ...names) => { backing.find(b => b.name === file).settings = { loops: names.map(loop) }; };
+        saved('Blues.flac', 'a', 'b', 'c');
+        saved('A.wav', 'a');
+        clickOn('backing-off', 'x.flac'); // the list is read again
+        await flush();
+        clickOn('backing-off', 'Blues.flac');
+        await flush();
+        if (note() !== 'Blues removed from the backing tracks. Its 3 loops are kept: they come back if you switch it on again. REC will play A') fail('note: ' + note());
+        clickOn('trash-backing', 'A.wav');
+        await flush();
+        if (!/^Moved A\.wav to the trash \(.*\)\. Its loop is kept: it comes back if you add the file again\. REC will play B$/.test(note())) fail('note: ' + note());
     } else if (scenario === 'backing-no-mix') {
         clickOn('backing-nomix', 'Raw');
         await flush();

@@ -125,19 +125,23 @@ func (s *JamCaptureService) SetTrackSettings(name string, set TrackSettings) err
 		return fmt.Errorf("no backing track named %q", name)
 	}
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
-		if kept := c.Tracks[name].Loops; set.Loops == nil && validateSavedLoops(kept) == nil {
-			set.Loops = kept
+		if old, _ := c.settingsOf(name); set.Loops == nil && validateSavedLoops(old.Loops) == nil {
+			set.Loops = old.Loops
 		}
 		c.Tracks[name] = set
+		delete(c.Removed, name)
 	})
 }
 
-// ForgetTrackSettings drops the settings of a backing track that is gone, so
-// that another file of that name starts afresh.
+// ForgetTrackSettings drops the settings of a backing track deleted for good,
+// also those set aside, so that another file of that name starts afresh.
 func (s *JamCaptureService) ForgetTrackSettings(name string) error {
 	s.backingtrackMutex.Lock()
 	defer s.backingtrackMutex.Unlock()
-	return s.forgetTrackSettingsLocked(name)
+	if err := s.forgetTrackSettingsLocked(name); err != nil {
+		return err
+	}
+	return s.forgetRemovedLocked(map[string]string{name: ""})
 }
 
 func (s *JamCaptureService) forgetTrackSettingsLocked(name string) error {
@@ -152,7 +156,8 @@ func (s *JamCaptureService) forgetTrackSettingsLocked(name string) error {
 }
 
 // setAsideTrackSettingsLocked keeps the settings of a backing track that is
-// turned off: its loops took minutes to place, and it may be a wrong click.
+// turned off or deleted: its loops took minutes to place, and it may be a
+// wrong click.
 func (s *JamCaptureService) setAsideTrackSettingsLocked(name string) error {
 	config, err := s.readBackingtrackConfig()
 	if err != nil {
@@ -171,7 +176,7 @@ func (s *JamCaptureService) setAsideTrackSettingsLocked(name string) error {
 	})
 }
 
-// forgetRemovedLocked drops what was set aside for recordings that are deleted.
+// forgetRemovedLocked drops what was set aside for files that are deleted.
 func (s *JamCaptureService) forgetRemovedLocked(files map[string]string) error {
 	config, err := s.readBackingtrackConfig()
 	if errors.Is(err, errDamagedConfig) {

@@ -53,3 +53,47 @@ func TestLoopsSurviveTheBackingIcon(t *testing.T) {
 		t.Errorf("another song has the loops of the deleted one: %+v", got)
 	}
 }
+
+// An added file deleted, then added again, by a link or by hand: its loops are
+// back, and stay when the page saves something else.
+func TestLoopsComeBackWithAnAddedFile(t *testing.T) {
+	for _, how := range []string{"link", "hand"} {
+		s, cfg, _ := newSessionServiceRec(t)
+		dir := backingDir(t, cfg, "Blues.mp3")
+		set := passage
+		set.Loops = []SavedLoop{{"Solo", 1, 2, 60}}
+		mustSet(t, s, "Blues.mp3", set)
+		for range 2 { // the second time without having touched anything
+			if _, err := s.TrashBackingtrack("Blues.mp3"); err != nil {
+				t.Fatal(err)
+			}
+			if how == "link" {
+				s.links = &fakeLinks{name: "Blues.mp3"}
+				if got := addLink(t, s); got.File != "Blues.mp3" {
+					t.Fatalf("link: %+v", got)
+				}
+			} else {
+				writeFile(t, dir, "Blues.mp3")
+			}
+			if got := settingsOf(t, s, "Blues.mp3"); !reflect.DeepEqual(got, set) {
+				t.Errorf("%s: added again: %+v, want %+v", how, got, set)
+			}
+		}
+		mustSet(t, s, "Blues.mp3", TrackSettings{Speed: 80})
+		if got := settingsOf(t, s, "Blues.mp3"); got.Speed != 80 || !reflect.DeepEqual(got.Loops, set.Loops) {
+			t.Errorf("%s: after another speed: %+v", how, got)
+		}
+
+		// Deleted for good: another file of that name starts afresh.
+		if _, err := s.TrashBackingtrack("Blues.mp3"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ForgetTrackSettings("Blues.mp3"); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, dir, "Blues.mp3")
+		if got := settingsOf(t, s, "Blues.mp3"); !reflect.DeepEqual(got, defaultTrackSettings) {
+			t.Errorf("%s: forgotten: %+v", how, got)
+		}
+	}
+}

@@ -256,6 +256,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-si
 .row a.icon:hover, .row button.icon:hover, .row .icon.on { color: var(--blue); }
 .row button.icon.del:hover { color: var(--red); }
 button.icon { cursor: pointer; }
+.icon.added .disc { fill: currentColor; opacity: .45; } /* a fact, not a switch: grey */
+.icon.added .label { fill: var(--card); stroke: none; }
 .icon:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .icon .hole { fill: currentColor; stroke: none; }
 .icon.on .disc { fill: currentColor; }

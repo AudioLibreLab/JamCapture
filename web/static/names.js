@@ -34,5 +34,20 @@ window.JCNames = (function () {
         return names.map((name, i) => (labels.filter(l => l === labels[i]).length > 1 ? name : labels[i]));
     }
 
-    return { song, stamp, distinct, profile, inputs: names => distinct(names, input) };
+    // What becomes of the saved loops of a backing track turned off, or of an
+    // added file deleted; '' without loops.
+    function keptLoops(track, added) {
+        const n = ((track && track.settings && track.settings.loops) || []).length;
+        if (!n) {
+            return '';
+        }
+        if (added) {
+            return n === 1 ? tr('Its loop is kept: it comes back if you add the file again.')
+                : tr('Its {n} loops are kept: they come back if you add the file again.', { n });
+        }
+        return n === 1 ? tr('Its loop is kept: it comes back if you switch it on again.')
+            : tr('Its {n} loops are kept: they come back if you switch it on again.', { n });
+    }
+
+    return { song, stamp, distinct, profile, keptLoops, inputs: names => distinct(names, input) };
 })();
