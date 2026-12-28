@@ -59,6 +59,7 @@
         'A recording is under way': 'Un enregistrement est en cours',
         'Could not play: {why}': 'Lecture impossible : {why}',
         'Pause': 'Pause',
+        'nothing to play': 'rien à lire',
         'Play': 'Lire',
         'No track selected: choose one on the Record page': 'Aucun morceau choisi : choisissez-en un sur la page Enregistrer',
         'No picture of this track: {why}': 'Pas d’image de ce morceau : {why}',

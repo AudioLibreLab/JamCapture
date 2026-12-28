@@ -449,7 +449,7 @@
             },
             play() {
                 if (!url) {
-                    return Promise.reject(new Error('nothing to play'));
+                    return Promise.reject(new Error(tr('nothing to play')));
                 }
                 if (!onEngine()) {
                     return playAudio();
