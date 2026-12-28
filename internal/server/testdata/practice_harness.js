@@ -112,6 +112,31 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         const last = saved[saved.length - 1];
         expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100,"transpose":0,"tune":0}');
+    } else if (scenario === 'restart') {
+        const restart = () => $('restart').fire('click');
+        player.currentTime = 30;
+        restart();
+        expect('the whole song', `${player.currentTime} ${player.paused}`, '0 false');
+        type('a-time', '10'); type('b-time', '14');
+        player.currentTime = 13;
+        restart();
+        expect('the loop, while playing', `${player.currentTime} ${player.paused}`, '10 false');
+        key('l');
+        player.pause();
+        player.currentTime = 40;
+        restart();
+        expect('the passage, loop off, paused', `${player.currentTime} ${player.paused}`, '10 false');
+        $('hear-join').fire('click');
+        player.currentTime = 13;
+        restart();
+        expect('no longer the join', `${part()} ${player.currentTime}`, 'none 10');
+        choose('whole');
+        player.currentTime = 30;
+        restart();
+        expect('the whole song again', player.currentTime, 0);
+        status = 'RECORDING';
+        await poll();
+        expect('off while recording', $('restart').disabled, true);
     } else if (scenario === 'loop-off-past-b') {
         type('a-time', '10'); type('b-time', '14');
         key('l');

@@ -801,6 +801,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
+		"restart",         // back to the start of the loop, or of the song
 		"by-ear",          // A then B while it plays: it loops, saved
 		"loop-off-past-b", // to set B further
 		"typed-times",

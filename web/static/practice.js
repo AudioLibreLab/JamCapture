@@ -491,6 +491,18 @@
         }
     }
 
+    // From the start of the passage, or of the song, as on the Record page.
+    function restart() {
+        if (hearing) {
+            stopHearing();
+        }
+        player.currentTime = player.startPoint();
+        if (player.paused) {
+            play();
+        }
+        renderPosition();
+    }
+
     function play() {
         player.play().catch(e => {
             stopHearing(); // no button lit without a sound
@@ -525,6 +537,7 @@
         const playing = !player.paused;
         $('play').textContent = playing ? '❚❚ ' + tr('Pause') : '▶ ' + tr('Play');
         $('play').disabled = blocked;
+        $('restart').disabled = blocked;
         $('blocked').classList.toggle('hidden', !blocked);
         $('approx').classList.toggle('hidden', player.exact);
         $('loop').classList.toggle('on', loop);
@@ -657,6 +670,7 @@
                 help.blur(); // the keys act again
             }
         });
+        $('restart').addEventListener('click', restart);
         $('hear-a').addEventListener('click', () => hear('a'));
         $('loop-choice').addEventListener('change', () => chooseLoop($('loop-choice').value));
         $('loop-rename').addEventListener('click', () => openNaming('rename'));
