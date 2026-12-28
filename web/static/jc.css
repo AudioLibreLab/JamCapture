@@ -337,7 +337,12 @@ button.icon { cursor: pointer; }
 .row.marker:has(+ #clear-row:not(.hidden)) { border-bottom: none; padding-bottom: 2px; }
 .plays { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; flex: 1; } /* a long loop name: the speed goes under it */
 .plays .pair { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.row.transport .primary { width: 56px; min-height: 40px; padding: 0; } /* the same for ▶ and ❚❚ */
+/* As a song being played on the Record page: ▶, then ⏮ before the time. */
+.row.transport .acts:first-child { gap: 2px; }
+.row.transport .play, .row.transport .restart { color: var(--blue); background: none; border: none; font: inherit; width: 40px;
+    min-height: 40px; margin: -8px 0; padding: 0; cursor: pointer; }
+.row.transport .play { margin-left: -10px; font-size: 18px; }
+.row.transport .play:disabled, .row.transport .restart:disabled { opacity: .4; cursor: default; }
 .row.transport { white-space: nowrap; flex-wrap: wrap; }
 .row.transport .acts { flex-shrink: 0; margin-left: auto; } /* Loop goes under Play on a phone */
 .row.transport .acts:first-child { margin-left: 0; }
