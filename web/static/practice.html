@@ -32,8 +32,8 @@
             <p data-t>Keys: <kbd>space</kbd> play, <kbd>A</kbd> and <kbd>B</kbd> set A and B, <kbd>L</kbd> loop.</p>
         </div>
         <div class="group">
-            <div class="row transport">
-                <span class="acts"><button type="button" class="play" id="play" title="Play" aria-label="Play">▶</button><button type="button" class="restart" id="restart" title="Play from the start" aria-label="Play from the start">⏮︎</button><span class="pos" id="pos">0:00.000</span></span>
+            <div class="row transport" id="transport">
+                <span class="acts"><button type="button" class="play" id="play" title="Play" aria-label="Play">▶</button><span class="pos" id="pos">0:00.000</span></span>
                 <span class="acts"><span>Loop <button type="button" class="help" data-help="help-loop" aria-label="Help">?</button></span> <button type="button" class="switch" id="loop" role="switch" aria-checked="false" aria-label="Loop"></button></span>
             </div>
             <div class="popover hidden" id="help-loop">
@@ -98,6 +98,7 @@
 <script>window.JCText.page();</script>
 <script src="/static/names.js"></script>
 <script src="/static/stretch.js"></script>
+<script src="/static/progress.js"></script>
 <script src="/static/player.js"></script>
 <script src="/static/loops.js"></script>
 <script src="/static/waveform.js"></script>

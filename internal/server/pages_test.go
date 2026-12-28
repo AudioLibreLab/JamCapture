@@ -703,7 +703,7 @@ func TestProgressLine(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Errorf("GET /static/progress.js = %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	for _, page := range []string{"index.html", "recordings.html"} {
+	for _, page := range []string{"index.html", "recordings.html", "practice.html"} {
 		data, err := os.ReadFile("../../web/static/" + page)
 		if err != nil {
 			t.Fatal(err)

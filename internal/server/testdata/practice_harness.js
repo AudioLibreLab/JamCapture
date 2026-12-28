@@ -34,6 +34,8 @@ const player = { paused: true, currentTime: 0, duration: 60, exact: true, outlin
     play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; },
     addEventListener() {} };
 let hooks = null;
+let line = null;          // the row with the line under it
+let lineDoes = null;      // what its button and its bar do
 const wave = { set() {}, zoom() {}, dragging: false, near: null, focus(t, s) { this.near = `${t} ${s}`; }, unfocus() { this.near = null; } };
 const store = {};
 let storeBroken = false;
@@ -51,6 +53,7 @@ const localStorage = {
     setItem: (k, v) => { if (storeBroken) throw new Error('blocked'); store[k] = v; }, removeItem: k => { delete store[k]; } };
 const context = { document, localStorage, Math, Number, Object, String, JSON, Promise, Error, console,
     setTimeout: (f, ms) => { if (ms === 1000) poll = f; return 1; }, clearTimeout() {}, requestAnimationFrame() {},
+    JCProgress: (p, does) => { lineDoes = does; return { show(row) { line = row; } }; },
     JCPlayer: () => player, JCWaveform: (c, h) => { hooks = h; return wave; },
     fetch: async (url, options) => {
         const answer = data => ({ json: () => Promise.resolve(data) });
@@ -113,7 +116,12 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         const last = saved[saved.length - 1];
         expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100,"transpose":0,"tune":0}');
     } else if (scenario === 'restart') {
-        const restart = () => $('restart').fire('click');
+        const restart = () => lineDoes.restart();
+        expect('no line before it plays', line, null);
+        $('play').fire('click');
+        expect('the line under the play button', line && line.id, 'transport');
+        $('play').fire('click');
+        expect('still there on pause', line && line.id, 'transport');
         player.currentTime = 30;
         expect('a triangle, as on the other pages', $('play').textContent, '▶');
         restart();
@@ -131,6 +139,9 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         player.currentTime = 13;
         restart();
         expect('no longer the join', `${part()} ${player.currentTime}`, 'none 10');
+        $('hear-join').fire('click');
+        lineDoes.seek(20);
+        expect('the bar', `${part()} ${player.currentTime}`, 'none 20');
         choose('whole');
         player.currentTime = 30;
         restart();
@@ -139,7 +150,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('two bars while it plays', `${$('play').textContent} ${$('play').title}`, '❚❚ Pause');
         status = 'RECORDING';
         await poll();
-        expect('off while recording', $('restart').disabled, true);
+        expect('no line while recording', line, null);
     } else if (scenario === 'loop-off-past-b') {
         type('a-time', '10'); type('b-time', '14');
         key('l');

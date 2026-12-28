@@ -31,8 +31,9 @@
             dragged = false;
             apply();
         },
-        seek: t => { stopHearing(); player.currentTime = t; render(); },
+        seek,
     });
+    const progress = window.JCProgress(player, { restart, seek });
 
     let track = null;
     let a = null;           // the markers, in seconds; one alone does not loop
@@ -491,19 +492,22 @@
         }
     }
 
+    function seek(t) {
+        stopHearing();
+        player.currentTime = t;
+        render();
+    }
+
     // From the start of the passage, or of the song, as on the Record page.
     function restart() {
-        if (hearing) {
-            stopHearing();
-        }
-        player.currentTime = player.startPoint();
+        seek(player.startPoint());
         if (player.paused) {
             play();
         }
-        renderPosition();
     }
 
     function play() {
+        progress.show($('transport'));
         player.play().catch(e => {
             stopHearing(); // no button lit without a sound
             say(tr('Could not play: {why}', { why: e.message }));
@@ -520,6 +524,9 @@
         if (blocked && !player.paused) {
             player.pause(); // it would be recorded
             stopHearing();
+        }
+        if (blocked) {
+            progress.show(null);
         }
         render();
         setTimeout(pollStatus, STATUS_POLL_MS);
@@ -539,7 +546,6 @@
         $('play').title = playing ? tr('Pause') : tr('Play');
         $('play').setAttribute('aria-label', $('play').title);
         $('play').disabled = blocked;
-        $('restart').disabled = blocked;
         $('blocked').classList.toggle('hidden', !blocked);
         $('approx').classList.toggle('hidden', player.exact);
         $('loop').classList.toggle('on', loop);
@@ -581,6 +587,7 @@
         const chosen = list.find(t => t.is_selected);
         if (!chosen) {
             player.unload();
+            progress.show(null);
             track = null;
             $('practice').classList.add('hidden');
             $('track-name').textContent = tr('No track selected: choose one on the Record page');
@@ -672,7 +679,6 @@
                 help.blur(); // the keys act again
             }
         });
-        $('restart').addEventListener('click', restart);
         $('hear-a').addEventListener('click', () => hear('a'));
         $('loop-choice').addEventListener('change', () => chooseLoop($('loop-choice').value));
         $('loop-rename').addEventListener('click', () => openNaming('rename'));
