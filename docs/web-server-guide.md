@@ -36,9 +36,13 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    go back to `Jam`. Names may hold letters (accents too), digits, spaces, `-`, `_` and `'`, and the files are
    named exactly so. The names of your existing songs are suggested while you type. A take started with a backing track is named after the track
    (`cours251_20261210_112200`), unless you have just typed a name.
-2. Press **REC** (or `Space`). JamCapture checks your instruments: if one is missing
-   (Carla not started yet), it waits in **READY** ("Waiting for carla…") and starts
-   recording as soon as it appears. Press the button again in READY to cancel.
+2. Press **REC** (or `Space`). JamCapture checks your instruments. If some are missing
+   (interface unplugged, Carla not started), it asks: "guitar, mic: not connected."
+   **Record without them** starts with what is there; an instrument that comes during the
+   take joins it. Plug them in instead, and the recording starts by itself. **Cancel**, or
+   the round button, gives up.
+   To record only what the computer plays (YouTube, JJazzLab, a backing track), choose the
+   profile **Computer sound only**: REC never waits.
    The backing track never makes it wait: every known app that plays (browser, Spotify,
    VLC…) is linked to the `backingtrack` track as soon as it sounds, and the session panel
    shows it ("Backing: Chrome playing").
@@ -226,6 +230,11 @@ curl -X POST http://localhost:8080/api/recordings/rename \
 curl -X POST http://localhost:8080/stop
 # With auto takes, the JSON adds "takes": ["my-session-take01", ...],
 # or "takes_error" when the split failed (full recording kept)
+```
+
+**Record Without the Missing Instruments** (READY → RECORDING)
+```bash
+curl -X POST http://localhost:8080/record-anyway
 ```
 
 **Cancel Ready State**

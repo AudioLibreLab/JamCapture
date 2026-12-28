@@ -111,7 +111,7 @@ The volume can also be changed at mix time, per track, with *remix* on the Recor
 
 An app that plays *your* instrument (Carla running your guitar effects) gets its own track
 instead of going to the backing track. It is recognised live with `match` instead of fixed
-ports, and the recording waits in READY until it is there ("Waiting for carla…"):
+ports, and when it is not there, REC asks whether to record without it:
 
 ```yaml
 definitions:
@@ -160,6 +160,10 @@ See `examples/pipewire.yaml` for a multi-profile configuration example.
 
 Profiles are switched in the web interface dropdown, or with `--profile` on the command
 line.
+
+`computer-only` (**Computer sound only** in the web interface) is built in: it records no
+instrument, only what the computer plays, in the folder and format of your first profile.
+It is not in the file; a profile of that name in the file replaces it.
 
 ## Song name
 

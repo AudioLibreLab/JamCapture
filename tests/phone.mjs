@@ -80,6 +80,9 @@ try {
     await send('Page.navigate', { url: base + page }, sessionId);
     await loaded;
     await new Promise(r => setTimeout(r, 1500)); // lists are fetched after the load
+    if (page === '/') { // the question asked when instruments are missing
+      await send('Runtime.evaluate', { expression: `document.getElementById('ask').classList.remove('hidden'); document.getElementById('ask-text').textContent = 'An_instrument_with_a_very_long_name_that_has_no_space_at_all, guitar, mic: not connected.'` }, sessionId);
+    }
     if (page === '/practice') { // no track here: show its controls all the same
       await send('Runtime.evaluate', { expression: `['practice', 'hear-row', 'hear-join', 'loop-row', 'loop-update', 'new-row', 'loop-edit', 'clear-row', 'undo', 'help-picture', 'help-loop', 'help-sound'].forEach(id => document.getElementById(id).classList.remove('hidden'))` }, sessionId);
     }

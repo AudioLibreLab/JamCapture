@@ -101,6 +101,7 @@ func (f *fakeRecorder) LastFailure() string { return f.failure }
 
 func (*fakeRecorder) StartReady(string) error { return nil }
 func (*fakeRecorder) StartRecording() error   { return nil }
+func (*fakeRecorder) RecordAnyway() error     { return nil }
 func (f *fakeRecorder) CancelReady() error {
 	if f.onCancel != nil {
 		f.onCancel()

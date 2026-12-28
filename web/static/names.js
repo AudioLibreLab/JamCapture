@@ -25,11 +25,14 @@ window.JCNames = (function () {
         return name;
     }
 
+    // The built-in profile without instruments, in words.
+    const profile = name => (name === 'computer-only' ? tr('Computer sound only') : name);
+
     // The same names, short; two that would read the same keep their full name.
     function distinct(names, short) {
         const labels = names.map(short);
         return names.map((name, i) => (labels.filter(l => l === labels[i]).length > 1 ? name : labels[i]));
     }
 
-    return { song, stamp, distinct, inputs: names => distinct(names, input) };
+    return { song, stamp, distinct, profile, inputs: names => distinct(names, input) };
 })();

@@ -232,7 +232,16 @@ func (r *PipeWireRecorder) sessionChannels() []config.Channel {
 // the playing nodes, stores their ports in the session channels, and returns
 // the names of those not found.
 func (r *PipeWireRecorder) resolveInstruments() (channels []config.Channel, missing []string) {
-	channels = r.sessionChannels()
+	channels, missing = r.matchInstruments(r.sessionChannels())
+	r.mutex.Lock()
+	r.channels = channels
+	r.mutex.Unlock()
+	return append([]config.Channel(nil), channels...), missing
+}
+
+// matchInstruments gives the instruments recognised live the ports of the
+// playing nodes, and returns the names of those not found.
+func (r *PipeWireRecorder) matchInstruments(channels []config.Channel) (matched []config.Channel, missing []string) {
 	needed := false
 	for _, ch := range channels {
 		if len(ch.Match) > 0 {
@@ -266,8 +275,5 @@ func (r *PipeWireRecorder) resolveInstruments() (channels []config.Channel, miss
 		}
 		channels[i].Sources = append([]string(nil), ports...)
 	}
-	r.mutex.Lock()
-	r.channels = channels
-	r.mutex.Unlock()
-	return append([]config.Channel(nil), channels...), missing
+	return channels, missing
 }

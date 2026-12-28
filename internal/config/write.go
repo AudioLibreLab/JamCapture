@@ -144,6 +144,9 @@ func AddInstrumentChannel(file string, def ChannelDefinition, profile string) er
 		}
 		if profile != "" {
 			p, ok := root.Configs[profile]
+			if !ok && profile == ComputerOnlyProfile {
+				return fmt.Errorf("this profile records no instrument: choose another profile first")
+			}
 			if !ok {
 				return fmt.Errorf("profile '%s' not found", profile)
 			}

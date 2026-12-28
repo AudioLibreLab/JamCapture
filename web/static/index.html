@@ -33,6 +33,11 @@
             <button type="button" class="recbtn" id="rec" title="REC / STOP (space)" aria-label="Record"><i></i></button>
         </div>
         <div class="detail hidden" id="detail"></div>
+        <div class="ask hidden" id="ask">
+            <span id="ask-text" role="status"></span>
+            <button type="button" class="primary" id="ask-record">Record without them</button>
+            <button type="button" id="ask-cancel">Cancel</button>
+        </div>
         <div class="lights" id="lights"></div>
         <div class="popover hidden" id="help-lights" style="margin:8px 0 0">
             <p>Grey: input not found (interface unplugged, no backing app playing) or claimed by two apps at once.</p>

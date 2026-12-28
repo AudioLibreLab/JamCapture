@@ -143,7 +143,7 @@
         }
         const n = p.config ? (p.config.channels || []).length : 0;
         const count = p.config ? ` <span class="date">${n === 1 ? tr('{n} channel', { n }) : tr('{n} channels', { n })}</span>` : '';
-        return `<div class="row"><span><a data-details="${escapeHtml(p.name)}">${escapeHtml(p.name)}</a>${count}</span>` +
+        return `<div class="row"><span><a data-details="${escapeHtml(p.name)}">${escapeHtml(window.JCNames.profile(p.name))}</a>${count}</span>` +
             `<span class="acts">${action}</span></div>${detail}`;
     }
 
@@ -160,7 +160,7 @@
 
     async function activate(name) {
         if (await postForm('/config/select', { profile: name })) {
-            showNote(tr('Profile {name} active', { name }));
+            showNote(tr('Profile {name} active', { name: window.JCNames.profile(name) }));
             await loadProfiles();
         }
     }
