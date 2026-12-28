@@ -151,7 +151,7 @@ func LoadWithProfile(configFile, profile string) (*Config, error) {
 	}
 
 	// Get the requested config profile
-	selectedProfile, exists := rootConfig.Configs[configName]
+	selectedProfile, exists := rootConfig.profile(configName)
 	if !exists {
 		return nil, fmt.Errorf("configuration profile '%s' not found", configName)
 	}

@@ -135,12 +135,19 @@ func (st *SystemTray) handleRecord() {
 		return
 	}
 
-	st.showNotification("Recording Started", fmt.Sprintf("Recording '%s' has started", effectiveName))
+	slog.Info("Recording asked", "song_name", effectiveName) // updateStatus tells when it runs, or what it waits for
 }
 
 // handleStop stops the current recording
 func (st *SystemTray) handleStop() {
 	slog.Info("Stopping recording", "song_name", st.service.CurrentSongName())
+	if status, _ := st.service.GetRecordingStatus(); status == service.StatusReady {
+		// Still waiting for an instrument: nothing is recorded yet
+		if err := st.service.CancelReady(); err != nil {
+			slog.Error("Failed to cancel", "error", err)
+		}
+		return
+	}
 
 	// The service splits the recording if the session was armed for auto takes
 	res, err := st.service.StopSession()
@@ -257,6 +264,9 @@ func (st *SystemTray) updateStatus() {
 	statusText := fmt.Sprintf("📊 Status: %s", status)
 	if session != nil {
 		statusText += fmt.Sprintf(" (%s)", session.SongName)
+		if status == service.StatusReady && len(session.WaitingFor) > 0 {
+			statusText = fmt.Sprintf("📊 Not recording yet: %s not connected", strings.Join(session.WaitingFor, ", "))
+		}
 	}
 	st.menuStatus.SetTitle(statusText)
 

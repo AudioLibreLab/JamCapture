@@ -72,6 +72,7 @@ type PipeWireRecorder struct {
 
 	// Source monitoring
 	sourceMonitorStop chan struct{}
+	recordAnyway      chan struct{} // tells it not to wait for the missing instruments
 
 	// Channel status cache, guarded by its own mutex (not r.mutex) so that
 	// scanning channel status never has to hold the state lock while shelling
@@ -122,6 +123,9 @@ func (r *PipeWireRecorder) StartReady(songName string) error {
 	}
 	if r.anotherRecords() {
 		return fmt.Errorf("another JamCapture is already recording: stop it first. If you cannot find it, restart the computer")
+	}
+	if len(r.cfg.Channels) == 0 {
+		return fmt.Errorf("nothing to record: this profile has no instrument, and its backing track is off")
 	}
 
 	// Create output directory
@@ -211,6 +215,8 @@ func (r *PipeWireRecorder) StartRecording() error {
 
 	r.isRecording = true
 	r.status = StatusRecording
+	// Told from the first second; linkInstruments keeps it up to date.
+	r.session.NotConnected, r.session.WaitingFor = r.session.WaitingFor, nil
 
 	slog.Info("PipeWire recording started", "song", r.session.SongName, "channels", len(enabledChannels))
 
@@ -296,11 +302,27 @@ const missesBeforeTelling = 2
 
 // linkInstruments links the instruments' fixed ports once, with retries,
 // then watches them with connectionMonitor until stop.
+// The ones known to be missing are left to the watch: retrying them would make
+// the others wait, and lose their first seconds.
 func (r *PipeWireRecorder) linkInstruments(connections []portLink, stop <-chan struct{}) {
 	misses := make([]int, len(connections))
+	var missing []string
+	r.mutex.RLock()
+	if r.session != nil {
+		missing = append(missing, r.session.NotConnected...)
+	}
+	r.mutex.RUnlock()
+	for i, c := range connections {
+		if c.source == "" || slices.Contains(missing, c.channel) {
+			misses[i] = missesBeforeTelling
+		}
+	}
 	for i, c := range connections {
 		if closed(stop) {
 			return
+		}
+		if misses[i] > 0 {
+			continue
 		}
 		if err := r.pipewire.ConnectPortsWithRetry(c.source, c.dest); err != nil {
 			slog.Error("Failed to connect source", "source", c.source, "dest", c.dest, "error", err)
@@ -387,6 +409,21 @@ func (r *PipeWireRecorder) CancelReady() error {
 	r.session = nil
 	slog.Debug("PipeWire ready state cancelled, returned to standby")
 
+	return nil
+}
+
+// RecordAnyway starts the session that waits for instruments without them.
+// Those that come during the take join it.
+func (r *PipeWireRecorder) RecordAnyway() error {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.status != StatusReady {
+		return fmt.Errorf("no recording is waiting to start")
+	}
+	select {
+	case r.recordAnyway <- struct{}{}:
+	default: // asked already
+	}
 	return nil
 }
 
@@ -898,6 +935,8 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 	r.stopSourceMonitoring() // the one of a session that failed
 	stop := make(chan struct{})
 	r.sourceMonitorStop = stop
+	recordAnyway := make(chan struct{}, 1)
+	r.recordAnyway = recordAnyway
 	// A check takes time: its session may be over, and another one begun.
 	over := func() bool {
 		select {
@@ -917,76 +956,75 @@ func (r *PipeWireRecorder) startSourceMonitoring() {
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 
-		timeout := time.After(30 * time.Second)
+		// The musician may take a while to plug in or to answer: check less often then.
+		slowDown := time.After(30 * time.Second)
 
 		for {
+			anyway := false
 			select {
 			case <-stop:
 				slog.Info("PipeWire source monitoring stopped")
 				return
 
-			case <-timeout:
-				slog.Info("PipeWire source monitoring timeout - returning to STANDBY")
+			case <-slowDown:
+				ticker.Reset(2 * time.Second)
 				r.mutex.Lock()
-				if !over() && (r.status == StatusReady || r.status == StatusError) {
+				failed := !over() && r.status == StatusError
+				if failed {
+					r.status = StatusStandby
+					r.session = nil
+				}
+				r.mutex.Unlock()
+				if failed {
+					return
+				}
+				continue
+
+			case <-recordAnyway:
+				anyway = true
+
+			case <-ticker.C:
+			}
+
+			r.mutex.RLock()
+			currentStatus := r.status
+			r.mutex.RUnlock()
+
+			if currentStatus == StatusError {
+				if r.hasDuplicateSources() {
+					slog.Debug("PipeWire duplicates still detected while in ERROR state - continuing monitoring")
+					continue
+				}
+				slog.Info("PipeWire duplicate sources resolved - recovering from ERROR to STANDBY")
+				r.mutex.Lock()
+				if !over() {
 					r.status = StatusStandby
 					r.session = nil
 				}
 				r.mutex.Unlock()
 				return
-
-			case <-ticker.C:
-				r.mutex.Lock()
-				currentStatus := r.status
-				r.mutex.Unlock()
-
-				hasDuplicates := r.hasDuplicateSources()
-
-				// Handle different states
-				if currentStatus == StatusReady {
-					if hasDuplicates {
-						slog.Info("PipeWire duplicate sources detected - returning to STANDBY")
-						r.mutex.Lock()
-						if !over() {
-							r.status = StatusStandby
-							r.session = nil
-						}
-						r.mutex.Unlock()
-						return
-					}
-				} else if currentStatus == StatusError {
-					if hasDuplicates {
-						slog.Debug("PipeWire duplicates still detected while in ERROR state - continuing monitoring")
-					} else {
-						slog.Info("PipeWire duplicate sources resolved - recovering from ERROR to STANDBY")
-						r.mutex.Lock()
-						if !over() {
-							r.status = StatusStandby
-							r.session = nil
-						}
-						r.mutex.Unlock()
-					}
-				}
-
-				if r.checkAllSourcesAvailable() {
-					r.mutex.Lock()
-					if r.status == StatusReady && !over() {
-						r.mutex.Unlock()
-
-						slog.Info("All PipeWire sources available - starting recording automatically")
-						if err := r.StartRecording(); err != nil {
-							slog.Error("Failed to auto-start PipeWire recording", "error", err)
-							r.mutex.Lock()
-							r.status = StatusError
-							r.failure = err.Error()
-							r.mutex.Unlock()
-						}
-						return
-					} else {
-						r.mutex.Unlock()
-					}
-				}
 			}
+
+			if !r.checkAllSourcesAvailable() && !anyway {
+				continue
+			}
+			r.mutex.RLock()
+			ready := r.status == StatusReady && !over()
+			r.mutex.RUnlock()
+			if !ready {
+				return // cancelled, or recording already
+			}
+			slog.Info("Starting the recording", "without_missing_instruments", anyway)
+			if err := r.StartRecording(); err != nil {
+				slog.Error("Failed to auto-start PipeWire recording", "error", err)
+				r.mutex.Lock()
+				if !over() { // not cancelled meanwhile
+					r.status = StatusError
+					r.failure = err.Error()
+				}
+				r.mutex.Unlock()
+			}
+			return
 		}
 	}()
 }
@@ -1027,11 +1065,11 @@ func (r *PipeWireRecorder) stopSourceMonitoring() {
 
 // checkAllSourcesAvailable resolves the instruments recognised live and
 // validates every instrument's sources; the names of the instruments not
-// ready yet go to the session's WaitingFor. The backing track never blocks.
+// ready yet go to the session's WaitingFor. The backing track never blocks:
+// without any instrument, only what the computer plays is recorded.
 func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
 	channels, missing := r.resolveInstruments()
 	waiting := append([]string(nil), missing...)
-	instruments := 0
 	hasDuplicates := false
 
 	for _, channel := range channels {
@@ -1039,8 +1077,7 @@ func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
 			continue
 		}
 		if len(channel.Match) > 0 {
-			instruments++ // resolved from the live node list, or already missing
-			continue
+			continue // resolved from the live node list, or already missing
 		}
 		hasSources := false
 		ok := true
@@ -1062,14 +1099,16 @@ func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
 		if !hasSources {
 			continue
 		}
-		instruments++
 		if !ok {
 			waiting = append(waiting, channel.Name)
 		}
 	}
 
 	r.mutex.Lock()
-	if r.session != nil {
+	if r.session != nil && r.status != StatusRecording {
+		if len(waiting) > 0 && !slices.Equal(waiting, r.session.WaitingFor) {
+			slog.Warn("Not recording yet: instruments are not connected. The recording starts once they are", "instruments", waiting)
+		}
 		r.session.WaitingFor = waiting
 	}
 	r.mutex.Unlock()
@@ -1081,8 +1120,8 @@ func (r *PipeWireRecorder) checkAllSourcesAvailable() bool {
 	}
 
 	// ALL instruments must be ready, not just some
-	result := instruments > 0 && len(waiting) == 0
-	slog.Debug("PipeWire source availability check", "instruments", instruments, "waiting", waiting, "result", result)
+	result := len(waiting) == 0
+	slog.Debug("PipeWire source availability check", "waiting", waiting, "result", result)
 	return result
 }
 
@@ -1102,7 +1141,8 @@ func (r *PipeWireRecorder) hasDuplicateSources() bool {
 	return false
 }
 
-// portLink is one link from a source port to a jamcapture_rec input.
+// portLink is one link from a source port to a jamcapture_rec input. source is
+// "" for an app that is not there yet.
 type portLink struct{ channel, source, dest string }
 
 // buildConnectionMap returns the links of the instruments, in input order:
@@ -1114,7 +1154,11 @@ func (r *PipeWireRecorder) buildConnectionMap(channels []config.Channel) []portL
 	input := 1
 	for _, channel := range channels {
 		n := channelInputs(channel)
-		if channel.Role != "backing" {
+		if len(channel.Match) > 0 && len(channel.Sources) == 0 && channel.Role != "backing" {
+			for i := 0; i < n; i++ {
+				links = append(links, portLink{channel.Name, "", inputPort(input + i)})
+			}
+		} else if channel.Role != "backing" {
 			for i := 0; i < n && len(channel.Sources) > 0; i++ {
 				src := channel.Sources[min(i, len(channel.Sources)-1)]
 				if src != "" && src != "disabled" {
@@ -1137,6 +1181,15 @@ func (r *PipeWireRecorder) connectionMonitor(connections []portLink, misses []in
 		case <-stop:
 			return
 		case <-ticker.C:
+			if slices.ContainsFunc(connections, func(c portLink) bool { return c.source == "" }) {
+				// Same channels, same inputs: only the ports found are new.
+				channels, _ := r.matchInstruments(r.sessionChannels())
+				for i, found := range r.buildConnectionMap(channels) {
+					if connections[i].source == "" {
+						connections[i] = found
+					}
+				}
+			}
 			for i, c := range connections {
 				if closed(stop) {
 					return
@@ -1155,6 +1208,9 @@ func (r *PipeWireRecorder) connectionMonitor(connections []portLink, misses []in
 // keepLinked checks one link and reports whether all is well with it. An app at
 // rest is: it is unlinked, and linked again when it plays.
 func (r *PipeWireRecorder) keepLinked(c portLink) bool {
+	if c.source == "" {
+		return false
+	}
 	if r.pipewire.isEphemeralPort(c.source) && !r.pipewire.isPortNodeRunning(c.source) {
 		if err := r.pipewire.DisconnectPorts(c.source, c.dest); err != nil {
 			slog.Debug("Connection monitor: disconnect idle source", "source", c.source, "dest", c.dest, "error", err)

@@ -43,6 +43,8 @@ type Service interface {
 	// session is one recording whatever the auto takes mode.
 	StartReadySingle(songName string) (string, error)
 	CancelReady() error
+	// RecordAnyway starts the session without the instruments it waits for.
+	RecordAnyway() error
 	StopRecording() error
 	// SetTakesMode sets the auto takes mode applied to the sessions started
 	// from now on, whoever starts them (web, systray, CLI).
@@ -438,6 +440,9 @@ func (s *JamCaptureService) CancelReady() error {
 	s.takesMu.Unlock()
 	return nil
 }
+
+// RecordAnyway implements Service.
+func (s *JamCaptureService) RecordAnyway() error { return s.getRecorder().RecordAnyway() }
 
 // SetTakesMode implements Service.
 func (s *JamCaptureService) SetTakesMode(autoTakes, keepFull bool) {

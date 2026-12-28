@@ -161,6 +161,14 @@ a { color: var(--blue); }
 .detail { font-size: 13px; color: var(--muted); margin-top: 6px; }
 .card.error .detail, .card.rec .detail { color: var(--red); }
 
+/* An instrument is missing: record without it, or cancel */
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; }
+.ask span { flex: 1 1 100%; overflow-wrap: anywhere; }
+.ask button { font: inherit; min-height: 40px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+              color: var(--text); background: var(--card); border: 1px solid var(--line); }
+.ask button.primary { color: var(--on-accent); background: var(--blue); border-color: var(--blue); }
+.ask button:disabled { opacity: .4; cursor: default; }
+
 /* Signal lights */
 .lights { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; align-items: center; }
 .light::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%;

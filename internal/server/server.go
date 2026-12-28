@@ -274,6 +274,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("/mix", http.RedirectHandler("/recordings", http.StatusMovedPermanently)) // remix lives there
 	mux.HandleFunc("/ready", s.handleStartReady)
 	mux.HandleFunc("/cancel", s.handleCancelReady)
+	mux.HandleFunc("/record-anyway", s.handleRecordAnyway)
 	mux.HandleFunc("/stop", s.handleStopRecording)
 	mux.HandleFunc("/status", s.handleStatus)
 	mux.HandleFunc("/config/profiles", s.handleProfiles)
@@ -642,6 +643,20 @@ func (s *Server) handleCancelReady(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
+// handleRecordAnyway starts the READY session without the missing instruments
+func (s *Server) handleRecordAnyway(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := s.service.RecordAnyway(); err != nil {
+		s.sendErrorResponse(w, http.StatusConflict, err.Error(), "operation", "record_anyway")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(GenericResponse{Success: true, Message: "Recording without the missing instruments"})
+}
+
 // handleStopRecording stops the current recording session
 func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -890,9 +905,7 @@ func (s *Server) getAvailableProfiles() []string {
 				var rootConfig config.RootConfig
 				if err := v.Unmarshal(&rootConfig); err == nil {
 					// Add all available profile names from the configs section
-					for profileName := range rootConfig.Configs {
-						profiles = append(profiles, profileName)
-					}
+					profiles = rootConfig.ProfileNames()
 				} else {
 					slog.Debug("Failed to unmarshal config for profiles", "error", err)
 				}
@@ -1002,20 +1015,16 @@ func (s *Server) handleSelectProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Load new configuration
-	newCfg, err := config.LoadWithProfile(s.configFile, profile)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"success": false,
-			"error":   fmt.Sprintf("Failed to load profile '%s': %v", profile, err),
-		})
+	// The service records with it: loading it here only would change the page alone
+	if err := s.service.LoadProfile(profile); err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, service.ErrSessionActive) {
+			status = http.StatusConflict
+		}
+		s.sendErrorResponse(w, status, err.Error(), "profile", profile, "operation", "profile_selection")
 		return
 	}
-
-	// Update server configuration
-	s.setProfile(newCfg, profile)
+	s.setProfile(s.service.GetConfig(), profile)
 
 	// Update the active_config in the config file
 	if err := config.UpdateActiveConfig(s.configFile, profile); err != nil {

@@ -150,11 +150,12 @@ const routes = {
     '/config/lock': () => ({ success: true }),
     '/ready': () => { state = { status: 'READY', session: { song_name: 'Blues' } }; return { success: true, song: 'Blues' }; },
     '/stop': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
+    '/record-anyway': () => { state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: ['mic'] } }; return { success: true }; },
     '/cancel': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/api/takes-mode': () => takesMode,
     '/api/recordings': () => ({ success: true, recordings }),
     '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
-    '/config/active': () => ({ active_profile: 'p' }),
+    '/config/active': () => ({ active_profile: activeProfile }),
     '/config/profiles': () => ({ profiles }),
     '/api/backing-sources': () => ({ sources: apps }),
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
@@ -182,6 +183,7 @@ function fetch(url, options) {
 }
 
 let profiles = ['p'];
+let activeProfile = 'p';
 let apps = [];
 // The progress line (progress.js): the row it is shown under.
 let progressRow = null;
@@ -233,6 +235,7 @@ async function pressRec() {
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
     if (scenario === 'nothing-to-play') backing = [];
     if (scenario === 'profile-card-from-two') profiles = ['p', 'q'];
+    if (scenario === 'computer-only') { profiles = ['p', 'computer-only']; activeProfile = 'computer-only'; }
     if (scenario === 'plain-names') {
         latestFile = 'Jam_20261209_101500.flac';
         recordings = [{ name: 'Jam_20261209_101500', mixed: latestFile }];
@@ -699,6 +702,39 @@ async function pressRec() {
         await pressRec();
         const ready = decodeURIComponent((posts.find(p => p.startsWith('/ready')) || '').replace(/\+/g, ' '));
         if (!ready.includes("song=L'été _live_&")) fail('REC posted ' + ready);
+    } else if (scenario === 'asks-when-missing') {
+        const asked = () => !el('ask').classList.contains('hidden');
+        await pressRec();
+        if (asked()) fail('asks before knowing');
+        const missing = names => { state = { status: 'READY', session: { song_name: 'Blues', waiting_for: names } }; };
+        missing(['guitar', 'mic']);
+        await advance(600);
+        if (!asked() || el('ask-text').textContent !== 'guitar, mic: not connected.') fail('not asked: ' + el('ask-text').textContent);
+        if (el('ask-record').textContent !== 'Record without them') fail(el('ask-record').textContent);
+        missing(['mic']);
+        await advance(600);
+        if (el('ask-record').textContent !== 'Record without it') fail('one: ' + el('ask-record').textContent);
+        await advance(120000);
+        if (!asked()) fail('the question goes away without an answer');
+        clickId('ask-record');
+        await flush();
+        if (sent('/record-anyway').length !== 1) fail('not recorded: ' + posts);
+        await advance(600);
+        if (asked()) fail('still asks during the take');
+        state = { status: 'STANDBY', session: null };
+        await advance(600);
+        await pressRec();
+        missing(['mic']);
+        await advance(600);
+        clickId('ask-cancel');
+        await flush();
+        if (sent('/cancel').length !== 1 || asked()) fail('not cancelled');
+    } else if (scenario === 'computer-only') {
+        if (el('profile-name').textContent !== 'Computer sound only ›') fail(el('profile-name').textContent);
+        el('profile-list').classList.add('hidden'); // as in the page
+        clickId('profile-name');
+        await flush();
+        if (!el('profile-list').innerHTML.includes('data-profile="computer-only">Computer sound only<')) fail(el('profile-list').innerHTML);
     } else if (scenario === 'not-connected') {
         await pressRec();
         state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: ['guitar', 'keys'] } };

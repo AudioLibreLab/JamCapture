@@ -258,7 +258,7 @@
         switch (status) {
         case 'READY': {
             const waiting = session && session.waiting_for;
-            return waiting && waiting.length ? tr('Waiting for {names}…', { names: waiting.join(', ') }) : tr('Starting…');
+            return waiting && waiting.length ? tr('Not recording yet') : tr('Starting…');
         }
         case 'RECORDING':
             return tr('Recording');
@@ -284,6 +284,15 @@
         const detail = $('detail');
         detail.textContent = !active && lastError ? lastError : takeWarning();
         detail.classList.toggle('hidden', !detail.textContent);
+
+        // Something is missing: the musician decides. Plugged in, it starts by itself.
+        const missing = (status === 'READY' && session && session.waiting_for) || [];
+        $('ask').classList.toggle('hidden', !missing.length);
+        if (missing.length) {
+            $('ask-text').textContent = tr('{names}: not connected.', { names: names.inputs(missing).join(', ') });
+            $('ask-record').textContent = missing.length === 1 ? tr('Record without it') : tr('Record without them');
+        }
+        $('ask-record').disabled = $('ask-cancel').disabled = busy;
 
         renderLights();
 
@@ -379,6 +388,25 @@
             }
         } catch (e) {
             endBackingRun();
+            showError(e.message);
+        } finally {
+            busy = false;
+            await pollStatus();
+        }
+    }
+
+    async function recordAnyway() {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        render();
+        try {
+            const data = await postForm('/record-anyway');
+            if (!data.success) {
+                throw new Error(tr.message(data.error) || tr('Could not start'));
+            }
+        } catch (e) {
             showError(e.message);
         } finally {
             busy = false;
@@ -1110,7 +1138,7 @@
             const [data, all] = await Promise.all([getJSON('/config/active'), getJSON('/config/profiles')]);
             profileCount = (all.profiles || []).length;
             render();
-            $('profile-name').textContent = (data.active_profile || 'default') + ' ›';
+            $('profile-name').textContent = names.profile(data.active_profile || 'default') + ' ›';
         } catch (e) {
             $('profile-name').textContent = '?';
         }
@@ -1125,7 +1153,7 @@
         try {
             const [profiles, active] = await Promise.all([getJSON('/config/profiles'), getJSON('/config/active')]);
             list.innerHTML = (profiles.profiles || []).map(p =>
-                `<div class="row sub"><a data-profile="${escapeHtml(p)}">${escapeHtml(p)}</a>` +
+                `<div class="row sub"><a data-profile="${escapeHtml(p)}">${escapeHtml(names.profile(p))}</a>` +
                 `<span class="v">${p === active.active_profile ? '✓' : ''}</span></div>`).join('');
             list.classList.remove('hidden');
         } catch (e) {
@@ -1176,6 +1204,12 @@
         if (target.closest('#rec')) {
             target.closest('#rec').blur();
             recOrStop();
+        } else if (target.closest('#ask-record')) {
+            recordAnyway();
+        } else if (target.closest('#ask-cancel')) {
+            if (status === 'READY') { // started meanwhile: Cancel must not stop the take
+                recOrStop();
+            }
         } else if (target.closest('#backing-switch')) {
             const sw = $('backing-switch');
             setSwitch(sw, !isOn(sw));

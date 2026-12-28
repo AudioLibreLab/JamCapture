@@ -8,7 +8,8 @@
 # sources); every built-in app is disabled, so a browser playing on the
 # machine is never recorded.
 # Covers: plain record + auto-mix, the recordings list and delete to trash,
-# waiting for a missing software instrument,
+# a missing software instrument (record without it, it joins, wait for it),
+# the built-in profile without instruments,
 # song name validation, auto takes (fixed, two apps, random sessions), the CLI.
 #
 # Needs: a running PipeWire, pw-cli, pw-link, pw-play, pw-jack, ffmpeg, ffprobe,
@@ -186,6 +187,10 @@ sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= t for a, b in
 
 status() { curl -s --max-time 10 "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
 
+create_late() {
+    pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=jc_late node.description=jc_late media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" > /dev/null
+}
+
 wait_status() { # wait_status STATUS SECONDS
     for _ in $(seq 1 $(($2 * 4))); do [ "$(status)" = "$1" ] && return 0; sleep 0.25; done
     return 1
@@ -290,13 +295,60 @@ sleep 2
 if [ "$(status)" != READY ]; then
     fail "late source: status $(status), want READY while jc_late is missing"
 fi
-pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=jc_late node.description=jc_late media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" > /dev/null
+# "Record without it" records with what is there
+curl -s --max-time 30 -X POST "localhost:$PORT/record-anyway" > /dev/null
+if wait_status RECORDING 5 && curl -s "localhost:$PORT/status" | grep -q '"not_connected":\["late"\]'; then
+    echo "✅ recording without the missing source"
+else
+    fail "record anyway: $(curl -s "localhost:$PORT/status" | head -c 400)"
+fi
+sleep 2
+create_late
+joined=""
+for _ in $(seq 1 40); do
+    pw-link -l | grep -A1 '^jc_late:monitor' | grep -q 'jamcapture_rec:input_1' && joined=yes && break
+    sleep 0.25
+done
+if [ -n "$joined" ]; then
+    echo "✅ the source that appears joins the take"
+else
+    fail "late source: not linked to the running take"
+fi
+curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
+
+# A missing source keeps the session READY until it appears
+late_id=$(pw-cli ls Node | awk '/^\tid/{id=$2} /node.name = "jc_late"/{print id}' | tr -d ,)
+pw-cli destroy "$late_id" > /dev/null
+sleep 0.5
+curl -s --max-time 30 -X POST -d "profile=e2e_late&song=late2" "localhost:$PORT/ready" > /dev/null
+sleep 1.5
+[ "$(status)" = READY ] || fail "late source: status $(status), want READY again"
+create_late
 if wait_status RECORDING 15; then
     echo "✅ READY -> RECORDING once the missing source appears"
 else
     fail "late source: never reached RECORDING after jc_late appeared"
 fi
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
+
+# The built-in profile: only what the computer plays, without any instrument
+curl -s --max-time 30 -X POST -d "profile=computer-only" "localhost:$PORT/config/select" > /dev/null
+curl -s --max-time 30 -X POST -d "song=computer" "localhost:$PORT/ready" > /dev/null
+if wait_status RECORDING 5; then
+    sleep 2
+    timeout 20 pw-play --target jc_backing "$WORK/plain-backing.wav" || fail "computer-only: pw-play failed"
+    curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
+    peak=$(ffmpeg -hide_banner -i "$OUT/computer.mkv" -map 0:a:0 -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-\{0,1\}[0-9.]*\) dB/\1/p')
+    if [ "$(ffprobe -v error -show_entries stream=index -of csv=p=0 "$OUT/computer.mkv" | wc -l)" = 1 ] && [ -s "$OUT/computer.flac" ] && [ "$(echo "${peak:--91} > -20" | bc)" = 1 ]; then
+        echo "✅ computer only: one track, with the sound ($peak dB)"
+    else
+        fail "computer only: wrong tracks or no sound (peak ${peak:-none} dB)"
+    fi
+else
+    fail "computer only: status $(status), want RECORDING at once"
+    curl -s -X POST "localhost:$PORT/cancel" > /dev/null
+fi
+curl -s --max-time 30 -X POST -d "profile=e2e_takes" "localhost:$PORT/config/select" > /dev/null
 
 # Scenarios are kept short (real time) but clear of the limits: songs >= 11 s
 # vs 10 s, gaps >= 6.5 s and breaks <= 4 s vs 5 s. Keep full, a single song

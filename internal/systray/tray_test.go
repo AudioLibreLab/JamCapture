@@ -19,7 +19,14 @@ type fakeService struct {
 	stopErr error
 	mixErr  map[string]error
 	mixed   []string
+	status  service.RecordingStatus
+	cancels int
 }
+
+func (f *fakeService) GetRecordingStatus() (service.RecordingStatus, *service.RecordingSession) {
+	return f.status, nil
+}
+func (f *fakeService) CancelReady() error { f.cancels++; return nil }
 
 func (f *fakeService) CurrentSongName() string { return f.res.Song }
 func (f *fakeService) StopSession() (service.StopResult, error) {
@@ -77,5 +84,14 @@ func TestHandleStop(t *testing.T) {
 				t.Errorf("notification %q not expected:\n%s", c.banned, notes)
 			}
 		})
+	}
+}
+
+// STOP while an instrument is awaited cancels: there is no take to stop.
+func TestHandleStopWhileWaiting(t *testing.T) {
+	svc := &fakeService{status: service.StatusReady, res: service.StopResult{Song: "Blues"}}
+	(&SystemTray{service: svc}).handleStop()
+	if svc.cancels != 1 || len(svc.mixed) != 0 {
+		t.Errorf("cancelled %d times, mixed %v", svc.cancels, svc.mixed)
 	}
 }

@@ -34,6 +34,8 @@ type Recorder interface {
 	StartReady(songName string) error
 	StartRecording() error
 	CancelReady() error
+	// RecordAnyway starts the READY session without the instruments it waits for
+	RecordAnyway() error
 	Stop() error
 
 	// Status and information
