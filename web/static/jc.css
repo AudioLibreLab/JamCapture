@@ -337,6 +337,7 @@ button.icon { cursor: pointer; }
 .row.marker:has(+ #clear-row:not(.hidden)) { border-bottom: none; padding-bottom: 2px; }
 .plays { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; flex: 1; } /* a long loop name: the speed goes under it */
 .plays .pair { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.row.transport .primary { width: 56px; min-height: 40px; padding: 0; } /* the same for ▶ and ❚❚ */
 .row.transport { white-space: nowrap; flex-wrap: wrap; }
 .row.transport .acts { flex-shrink: 0; margin-left: auto; } /* Loop goes under Play on a phone */
 .row.transport .acts:first-child { margin-left: 0; }

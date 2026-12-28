@@ -535,7 +535,9 @@
 
     function render() {
         const playing = !player.paused;
-        $('play').textContent = playing ? '❚❚ ' + tr('Pause') : '▶ ' + tr('Play');
+        $('play').textContent = playing ? '❚❚' : '▶';
+        $('play').title = playing ? tr('Pause') : tr('Play');
+        $('play').setAttribute('aria-label', $('play').title);
         $('play').disabled = blocked;
         $('restart').disabled = blocked;
         $('blocked').classList.toggle('hidden', !blocked);

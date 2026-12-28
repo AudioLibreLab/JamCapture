@@ -115,6 +115,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
     } else if (scenario === 'restart') {
         const restart = () => $('restart').fire('click');
         player.currentTime = 30;
+        expect('a triangle, as on the other pages', $('play').textContent, '▶');
         restart();
         expect('the whole song', `${player.currentTime} ${player.paused}`, '0 false');
         type('a-time', '10'); type('b-time', '14');
@@ -134,6 +135,8 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         player.currentTime = 30;
         restart();
         expect('the whole song again', player.currentTime, 0);
+        await poll();
+        expect('two bars while it plays', `${$('play').textContent} ${$('play').title}`, '❚❚ Pause');
         status = 'RECORDING';
         await poll();
         expect('off while recording', $('restart').disabled, true);
