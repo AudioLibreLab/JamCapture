@@ -432,9 +432,11 @@ var staticAssetTypes = map[string]string{
 	"stretch.js":    "text/javascript; charset=utf-8",
 	"settings.js":   "text/javascript; charset=utf-8",
 	"recordings.js": "text/javascript; charset=utf-8",
+	"icon.svg":      "image/svg+xml",
+	"icon.png":      "image/png",
 }
 
-// handleStaticAsset serves the shared CSS and JavaScript of the web UI.
+// handleStaticAsset serves the shared CSS, JavaScript and icon of the web UI.
 func (s *Server) handleStaticAsset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

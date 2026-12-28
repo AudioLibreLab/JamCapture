@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<!-- The icon of JamCapture, in the tab and the tray. After a change, make icon.png again:
+     inkscape icon.svg -w 128 -h 128 -o icon.png -->
+<rect x=".5" y=".5" width="23" height="23" rx="5.4" fill="#d9622b"/>
+<g transform="translate(2.4 2.6) scale(.8)">
+<rect x="2" y="11.4" width="20" height="11" rx="2.4" fill="#fff7ea"/>
+<circle cx="7.1" cy="16.9" r="3.5" fill="#d9622b"/>
+<circle cx="7.1" cy="16.9" r="1.35" fill="#fff7ea"/>
+<circle cx="16.9" cy="16.9" r="3.5" fill="#d9622b"/>
+<circle cx="16.9" cy="16.9" r="1.35" fill="#fff7ea"/>
+<g transform="translate(5.2 -1.6) scale(.62)" fill="#fff7ea" stroke="#fff7ea" stroke-linejoin="round">
+<path d="M8.2 17V6.6L17.4 4.4V14.8" fill="none" stroke-width="2"/>
+<path d="M8.2 6.6L17.4 4.4V7.4L8.2 9.6z" stroke-width=".3"/>
+<ellipse cx="6.1" cy="17.2" rx="3" ry="2.3" stroke="none"/>
+<ellipse cx="15.3" cy="15" rx="3" ry="2.3" stroke="none"/>
+</g>
+</g>
+</svg>

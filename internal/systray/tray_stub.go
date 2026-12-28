@@ -15,5 +15,3 @@ func (st *SystemTray) Run() {}
 func (st *SystemTray) Shutdown() {}
 
 func IsSupportedVerbose() bool { return false }
-
-func GetIcon(status string) []byte { return nil }
