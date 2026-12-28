@@ -55,7 +55,7 @@ window.JCIcons = (function () {
             button('trash-backing', bt.name, tr('Delete'), DELETE, ' del');
     }
 
-    const addedText = () => tr('Added file: always a backing track. To remove it, use the bin.');
+    const addedText = () => tr('Imported backing track: it can’t be switched off, only deleted.');
 
     return { actions, addedActions, addedText };
 })();

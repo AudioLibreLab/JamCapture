@@ -281,7 +281,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else if (scenario === 'backing-added-explained') {
         clickOn('backing-added', 'A.wav');
         await flush();
-        if (note() !== 'Added file: always a backing track. To remove it, use the bin.' || posts.length) fail('note: ' + note() + ', posted ' + posts);
+        if (note() !== 'Imported backing track: it can’t be switched off, only deleted.' || posts.length) fail('note: ' + note() + ', posted ' + posts);
     } else if (scenario === 'backing-off-says-loops') {
         const loop = name => ({ name, start: 1, end: 2, speed: 100 });
         const saved = (file, ...names) => { backing.find(b => b.name === file).settings = { loops: names.map(loop) }; };

@@ -33,7 +33,7 @@
         'Remove from backing tracks': 'Retirer des accompagnements',
         'Use as backing track': 'Utiliser comme accompagnement',
         'Delete': 'Supprimer',
-        'Added file: always a backing track. To remove it, use the bin.': 'Fichier ajouté : toujours un accompagnement. Pour le retirer, utilisez la corbeille.',
+        'Imported backing track: it can’t be switched off, only deleted.': 'Accompagnement importé : il ne peut pas être désactivé, seulement supprimé.',
         'Its loop is kept: it comes back if you switch it on again.': 'Sa boucle est gardée : elle revient si vous le réactivez.',
         'Its {n} loops are kept: they come back if you switch it on again.': 'Ses {n} boucles sont gardées : elles reviennent si vous le réactivez.',
         'Its loop is kept: it comes back if you add the file again.': 'Sa boucle est gardée : elle revient si vous ajoutez le fichier à nouveau.',
