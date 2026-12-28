@@ -15,6 +15,7 @@ import (
 
 	"fyne.io/systray"
 	"github.com/audiolibrelab/jamcapture/internal/service"
+	"github.com/audiolibrelab/jamcapture/web"
 )
 
 type SystemTray struct {
@@ -273,8 +274,7 @@ func (st *SystemTray) updateStatus() {
 // updateIcon updates the system tray display based on status
 func (st *SystemTray) updateIcon(status string) {
 	// Try setting both icon and title for maximum compatibility
-	icon := GetIcon(status)
-	systray.SetIcon(icon)
+	systray.SetIcon(web.Icon) // the same in every state: the title and tooltip tell it
 
 	// Set title for better status visibility - use clear indicators
 	var title string
