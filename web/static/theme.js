@@ -1,6 +1,7 @@
 // JamCapture theme (light/dark) and music style switches. Loaded in <head> so
 // the saved choices apply before the page paints. "auto" follows the browser preference.
 (function () {
+    const tr = window.JCText;
     const KEY = 'jamcapture-theme';
     const MODES = ['auto', 'light', 'dark'];
     const ICONS = { auto: '🌗', light: '☀️', dark: '🌙' };
@@ -97,8 +98,8 @@
         button.className = 'theme-toggle';
         const render = () => {
             button.textContent = ICONS[mode];
-            button.title = LABELS[mode];
-            button.setAttribute('aria-label', LABELS[mode]);
+            button.title = tr(LABELS[mode]);
+            button.setAttribute('aria-label', tr(LABELS[mode]));
         };
         button.addEventListener('click', () => {
             mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
@@ -115,7 +116,7 @@
         const menu = document.createElement('div');
         menu.className = 'style-menu';
         menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', 'Style');
+        menu.setAttribute('aria-label', tr('Style'));
         const openMenu = open => {
             menu.hidden = !open;
             styleButton.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -143,8 +144,8 @@
         });
         const renderStyle = () => {
             styleButton.innerHTML = STYLE_ICONS[style];
-            styleButton.title = 'Style: ' + STYLE_LABELS[style];
-            styleButton.setAttribute('aria-label', 'Style: ' + STYLE_LABELS[style]);
+            styleButton.title = tr('Style: {name}', { name: STYLE_LABELS[style] });
+            styleButton.setAttribute('aria-label', tr('Style: {name}', { name: STYLE_LABELS[style] }));
             items.forEach(item => item.setAttribute('aria-checked', item.dataset.style === style ? 'true' : 'false'));
         };
         styleButton.addEventListener('click', () => {

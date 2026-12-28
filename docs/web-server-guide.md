@@ -188,6 +188,9 @@ and where to report a problem. `jamcapture --version` gives the version too.
 The same from the command line: `jamcapture config sources` and `jamcapture config
 add-source` (see [Configuration](configuration.md)).
 
+**Language** changes the language of the pages: English or French, by default the one of the computer. The choice is kept,
+and is the same on the phone.
+
 ## REST API Reference
 
 Every action of the web page is also an HTTP endpoint, for scripts and integrations:

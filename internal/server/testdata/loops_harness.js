@@ -10,6 +10,7 @@ const context = { JSON, Math, String, JCFormatMs: s => s.toFixed(3),
     localStorage: { getItem: k => { if (broken) throw new Error('blocked'); return k in store ? store[k] : null; },
         setItem: (k, v) => { if (broken) throw new Error('blocked'); store[k] = v; }, removeItem: k => { delete store[k]; } } };
 context.window = context;
+vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]), 'i18n.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), context);
 const L = context.JCLoops;
 const set = (start, end, speed, loops, enabled) => ({ loop: { enabled: !!enabled, start, end }, speed, loops });

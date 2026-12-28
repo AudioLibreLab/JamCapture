@@ -3,6 +3,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const POLL_MS = 3000;
     const TEXTS = { RECORDING: 'Recording', READY: 'Waiting', ERROR: 'Stopped' };
     const TITLES = { RECORDING: 'Back to the recording, to stop it', READY: 'Back to the recording, to stop it', ERROR: 'The recording stopped: see why' };
@@ -14,8 +16,8 @@
         if (!document.hidden) {
             try {
                 const status = (await (await fetch('/status')).json()).status;
-                link.textContent = TEXTS[status] || 'Record';
-                link.title = TITLES[status] || '';
+                link.textContent = tr(TEXTS[status] || 'Record');
+                link.title = tr(TITLES[status] || '');
                 link.classList.toggle('live', !!TEXTS[status]);
             } catch (e) {
                 // Keep the last known state.

@@ -26,6 +26,7 @@ context.window = context;
 const later = async () => { const f = next; next = null; if (!f) fail('stopped asking'); f(); await flush(); };
 
 (async () => {
+    vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]), 'i18n.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), context);
     await flush();
     if (link.textContent !== 'Record' || classes.size) fail('says it records at rest');

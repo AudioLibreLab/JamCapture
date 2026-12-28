@@ -440,7 +440,7 @@ func TestSettingsPageBehaviour(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	for _, scenario := range []string{
-		"profiles-listed",         // active first with ✓, channels shown
+		"language", "language-refused", "profiles-listed", // active first with ✓, channels shown
 		"activate-profile",        // posts the profile, ✓ moves
 		"activate-refused",        // 409 during a session: error shown, ✓ stays
 		"profile-error",           // a broken profile does not break the page

@@ -47,4 +47,8 @@ HOME="$WORK" "$WORK/jamcapture" serve --no-tray --port "$PORT" --config "$WORK/c
 SERVER=$!
 for _ in $(seq 50); do curl -sf "http://localhost:$PORT/" > /dev/null && break; sleep 0.2; done
 curl -sf "http://localhost:$PORT/" > /dev/null || { cat "$WORK/serve.log"; exit 1; }
-node "$ROOT/tests/phone.mjs" "http://localhost:$PORT"
+for language in en fr; do
+    curl -sf -o /dev/null --data "language=$language" "http://localhost:$PORT/api/language"
+    echo "--- $language"
+    node "$ROOT/tests/phone.mjs" "http://localhost:$PORT"
+done

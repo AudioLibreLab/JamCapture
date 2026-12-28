@@ -9,6 +9,7 @@ const [, , scriptPath, scenario] = process.argv;
 function fail(msg) { console.log(msg); process.exit(0); }
 const context = { encodeURIComponent };
 context.window = context;
+vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 const { actions, addedActions } = context.JCIcons;
 

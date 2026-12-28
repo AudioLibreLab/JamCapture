@@ -251,6 +251,7 @@ async function pressRec() {
         ['a.mp3', 'b.mp3', 'c.mp3', 'Slow BLUES 2.mp3'].forEach(n => backing.push(track(n)));
         if (scenario !== 'backing-search-hidden') backing.push(track('e.mp3'));
     }
+    vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'player.js'), 'utf8'), context);

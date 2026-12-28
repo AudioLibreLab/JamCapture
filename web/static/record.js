@@ -4,6 +4,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const BACKING_ON_KEY = 'jamcapture-backing-on';
     const STATUS_POLL_MS = 500;
     const BACKING_APPS_POLL_MS = 2000;
@@ -129,7 +131,7 @@
         });
         const data = await response.json();
         if (!data.success) {
-            throw new Error(data.error || 'Request failed');
+            throw new Error(tr.message(data.error) || tr('Request failed'));
         }
         return data;
     }
@@ -152,13 +154,13 @@
     // Same rule as the server: letters and digits of any language, space, - _ and ', 100 at most.
     function songNameError(name) {
         if (!name) {
-            return 'Enter a song name';
+            return tr('Enter a song name');
         }
         if (name.length > 100) {
-            return 'Song name must be 100 characters or less';
+            return tr('Song name must be 100 characters or less');
         }
         const bad = name.match(NOT_IN_A_NAME);
-        return bad ? `Invalid character '${bad[0]}' in the song name` : null;
+        return bad ? tr('Invalid character {c} in the song name', { c: `'${bad[0]}'` }) : null;
     }
 
     // ===== status =====
@@ -199,7 +201,7 @@
                 heard = true;
             }
             if (status === 'ERROR') {
-                lastError = data.message || 'Recording error';
+                lastError = tr.message(data.message) || tr('Recording error');
             } else if (previous === 'ERROR') {
                 lastError = ''; // a new session: that failure is over
             }
@@ -246,24 +248,24 @@
         }
         const lost = session.not_connected || [];
         if (lost.length) {
-            return names.inputs(lost).join(', ') + ': not connected, not recorded. Check the cable or the app.';
+            return tr('{names}: not connected, not recorded. Check the cable or the app.', { names: names.inputs(lost).join(', ') });
         }
         return !heard && instrumentSignals().length && Date.now() - recordingSince > NO_SOUND_MS
-            ? 'No sound yet from your instruments: check the cable and the volume.' : '';
+            ? tr('No sound yet from your instruments: check the cable and the volume.') : '';
     }
 
     function stateText() {
         switch (status) {
         case 'READY': {
             const waiting = session && session.waiting_for;
-            return waiting && waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Starting…';
+            return waiting && waiting.length ? tr('Waiting for {names}…', { names: waiting.join(', ') }) : tr('Starting…');
         }
         case 'RECORDING':
-            return 'Recording';
+            return tr('Recording');
         case 'ERROR':
-            return 'Not recording';
+            return tr('Not recording');
         default:
-            return 'Ready to record';
+            return tr('Ready to record');
         }
     }
 
@@ -274,7 +276,7 @@
         card.classList.toggle('rec', status === 'RECORDING');
         card.classList.toggle('error', status === 'ERROR' || (!active && !!lastError));
         $('state').textContent = stateText();
-        $('rec').setAttribute('aria-label', active ? 'Stop' : 'Record');
+        $('rec').setAttribute('aria-label', active ? tr('Stop') : tr('Record'));
         $('rec').disabled = busy;
 
         $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
@@ -302,7 +304,7 @@
         $('backing-now').classList.toggle('hidden', status === 'RECORDING');
         if (status === 'RECORDING') {
             const apps = (session && session.backing_apps) || [];
-            $('apps-playing').textContent = apps.length ? apps.map(id => sourceNames[id] || id).join(', ') : 'none';
+            $('apps-playing').textContent = apps.length ? apps.map(id => sourceNames[id] || id).join(', ') : tr('none');
         }
         $('backing-switch').disabled = active;
         renderTakes();
@@ -341,7 +343,7 @@
             const labels = names.inputs(channelNames);
             lights.innerHTML = channelNames.map((name, i) =>
                 `<span class="light" data-name="${escapeHtml(name)}" title="${escapeHtml(name)}">${escapeHtml(labels[i])}</span>`).join('') +
-                (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="Help">?</button>' : '');
+                (channelNames.length ? '<button type="button" class="help" data-help="help-lights" aria-label="' + tr('Help') + '">?</button>' : '');
         }
         lights.querySelectorAll('.light').forEach(el => {
             el.classList.toggle('on', states[el.dataset.name] === 'sound');
@@ -369,7 +371,7 @@
             } else if (status === 'READY') {
                 const data = await postForm('/cancel');
                 if (!data.success) {
-                    throw new Error(data.error || 'Could not cancel');
+                    throw new Error(tr.message(data.error) || tr('Could not cancel'));
                 }
                 endBackingRun();
             } else {
@@ -399,7 +401,7 @@
             songEdited = false;
         }
         if (!data.success) {
-            throw new Error(data.error || 'Could not save the song name');
+            throw new Error(tr.message(data.error) || tr('Could not save the song name'));
         }
     }
 
@@ -419,7 +421,7 @@
         }
         const lock = await postForm('/config/lock');
         if (!lock.success) {
-            throw new Error(lock.error || 'Could not lock the profile');
+            throw new Error(tr.message(lock.error) || tr('Could not lock the profile'));
         }
         const autoTakes = isOn($('auto-takes'));
         const data = await postForm('/ready', {
@@ -431,7 +433,7 @@
             single: playsBacking() ? 'true' : 'false',
         });
         if (!data.success) {
-            throw new Error(data.error || 'Could not start');
+            throw new Error(tr.message(data.error) || tr('Could not start'));
         }
         // The server renames the take when the name is already on disk.
         if (data.song) {
@@ -444,12 +446,12 @@
         const data = await postForm('/stop');
         endBackingRun();
         if (!data.success) {
-            throw new Error(data.error || 'Could not stop');
+            throw new Error(tr.message(data.error) || tr('Could not stop'));
         }
         // The status turns STANDBY before the mix is written; /stop answers
         // after it, so this is when the new takes can be listed.
         loadLatest();
-        const problems = [data.takes_error, data.mix_error].filter(Boolean);
+        const problems = [data.takes_error, data.mix_error].filter(Boolean).map(tr.message);
         if (problems.length) {
             showError(problems.join(' · '));
         }
@@ -477,7 +479,7 @@
         player.volume = 0;
         player.currentTime = player.startPoint();
         // Called from the click or key handler, so autoplay is allowed.
-        player.play().catch(e => showError('Could not start the backing track: ' + e.message));
+        player.play().catch(e => showError(tr('Could not start the backing track: {why}', { why: e.message })));
         return backingRun;
     }
 
@@ -497,7 +499,7 @@
                 player.currentTime = player.startPoint();
                 player.volume = backingRun.volume;
                 // The track may have ended or been paused while waiting in READY.
-                player.play().catch(e => showError('Could not play the backing track: ' + e.message));
+                player.play().catch(e => showError(tr('Could not play the backing track: {why}', { why: e.message })));
                 renderPlayButtons();
             }, BACKING_COUNTDOWN_MS);
         } else if (backingRun.active && (current === 'STANDBY' || current === 'ERROR')) {
@@ -540,7 +542,7 @@
     // The key REC plays in, when it is not the one of the file.
     function pitchText(settings) {
         const pitch = window.JCFormatPitch(settings);
-        return !pitch ? '' : player.exact ? pitch : 'original key here';
+        return !pitch ? '' : player.exact ? pitch : tr('original key here');
     }
 
     function togglePlay(url) {
@@ -548,7 +550,7 @@
             player.pause();
         } else {
             loadTrack(url);
-            player.play().catch(e => showError('Could not play: ' + e.message));
+            player.play().catch(e => showError(tr('Could not play: {why}', { why: e.message })));
         }
     }
 
@@ -568,7 +570,7 @@
             }
             const playing = current && !player.paused;
             btn.textContent = playing ? '❚❚' : '▶';
-            btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+            btn.setAttribute('aria-label', playing ? tr('Pause') : tr('Play'));
         });
         progress.show(row);
     }
@@ -579,7 +581,7 @@
     async function fetchBackingTracks() {
         const data = await getJSON('/api/backingtracks');
         if (data.success === false) {
-            throw new Error(data.error || 'Could not list the backing tracks');
+            throw new Error(tr.message(data.error) || tr('Could not list the backing tracks'));
         }
         return data.backingtracks || [];
     }
@@ -620,7 +622,7 @@
             openBackingList(false);
         }
         const play = $('backing-play');
-        $('backing-name').textContent = selectedTrack ? names.song(withoutExt(selectedTrack.name)) : 'Choose a track, or play music in another app';
+        $('backing-name').textContent = selectedTrack ? names.song(withoutExt(selectedTrack.name)) : tr('Choose a track, or play music in another app');
         renderBackingNow();
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
@@ -646,7 +648,7 @@
         const name = selectedTrack.name;
         const track = (await fetchBackingTracks()).find(bt => bt.name === name);
         if (!track) {
-            throw new Error(withoutExt(name) + ' is no longer there');
+            throw new Error(tr('{name} is no longer there', { name: withoutExt(name) }));
         }
         await postJSON('/api/backingtracks/settings', Object.assign({ name }, track.settings, change(track.settings)));
         await loadBackingTracks();
@@ -666,7 +668,7 @@
                 loopList.keep(name, settings); // not lost by the choice
                 const chosen = loopList.settingsOf(name, settings, value);
                 if (!chosen) {
-                    throw new Error('This loop is no longer there');
+                    throw new Error(tr('This loop is no longer there'));
                 }
                 return chosen;
             });
@@ -711,8 +713,8 @@
         const found = foundTracks();
         const labels = names.distinct(found.map(bt => bt.name), file => names.song(withoutExt(file)));
         $('backing-list').innerHTML = !backingTracks.length
-            ? '<div class="row sub">No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link</div>'
-            : !found.length ? '<div class="row sub">No match</div>'
+            ? `<div class="row sub">${tr('No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link')}</div>`
+            : !found.length ? `<div class="row sub">${tr('No match')}</div>`
                 : found.map((bt, i) => `<div class="row sub" data-select="${escapeHtml(bt.name)}" title="${escapeHtml(bt.name)}"><a>${escapeHtml(labels[i])}</a>` +
                     `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
     }
@@ -756,7 +758,7 @@
         linkRunning = true;
         linkMine = true;
         showLinkError('');
-        $('link-text').textContent = 'Downloading…';
+        $('link-text').textContent = tr('Downloading…');
         renderLink();
         try {
             await postJSON('/api/backingtracks/link', { url });
@@ -779,7 +781,7 @@
             return;
         }
         if (link.running) {
-            $('link-text').textContent = link.percent >= 100 ? 'Preparing the track…' : `Downloading… ${link.percent} %`;
+            $('link-text').textContent = link.percent >= 100 ? tr('Preparing the track…') : `${tr('Downloading…')} ${link.percent} %`;
             setTimeout(followLink, LINK_POLL_MS);
             return;
         }
@@ -787,7 +789,7 @@
         renderLink();
         try {
             if (link.error) {
-                throw new Error('Could not add the track: ' + link.error);
+                throw new Error(tr('Could not add the track: {why}', { why: tr.message(link.error) }));
             }
             if (link.file) {
                 await linkAdded(link.file);
@@ -805,7 +807,7 @@
             openBackingList(false);
         }
         await loadBackingTracks();
-        showNote(linkMine && atRest ? currentText() : withoutExt(file) + ' added to the backing tracks');
+        showNote(linkMine && atRest ? currentText() : tr('{name} added to the backing tracks', { name: withoutExt(file) }));
     }
 
     async function cancelLink() {
@@ -850,7 +852,7 @@
     }
 
     function currentText() {
-        return selectedTrack ? 'REC will play ' + names.song(withoutExt(selectedTrack.name)) : 'No track selected';
+        return selectedTrack ? tr('REC will play {name}', { name: names.song(withoutExt(selectedTrack.name)) }) : tr('No track selected');
     }
 
     // Copies the mix to the backing tracks; REC plays it from now on.
@@ -869,7 +871,7 @@
         stopIfPlaying([track && track.stream_url]);
         await postJSON('/api/backingtracks/trash', { name: file });
         await loadBackingTracks();
-        showNote(wasCurrent ? currentText() : names.song(withoutExt(file)) + ' removed from the backing tracks');
+        showNote(wasCurrent ? currentText() : tr('{name} removed from the backing tracks', { name: names.song(withoutExt(file)) }));
     }
 
     async function deleteTake(name) {
@@ -877,7 +879,7 @@
         stopIfPlaying(gone.map(r => '/api/recording/' + encodeURIComponent(r.mixed || r.mkv)));
         await postJSON('/api/recordings/delete', { name });
         await loadLatest();
-        showNote(`Moved ${names.song(name)} to the trash`);
+        showNote(tr('Moved {name} to the trash', { name: names.song(name) }));
     }
 
     // ===== backing apps playing (at rest and READY) =====
@@ -888,8 +890,8 @@
     // another app: the backing track section says the rest.
     function renderBackingNow() {
         $('backing-now').textContent = !appsPlaying ? ''
-            : appsPlaying.length ? `Backing: ${appsPlaying.join(', ')} playing`
-                : isOn($('backing-switch')) ? '' : 'Play music in another app: it is recorded too';
+            : appsPlaying.length ? tr('Backing: {names} playing', { names: appsPlaying.join(', ') })
+                : isOn($('backing-switch')) ? '' : tr('Play music in another app: it is recorded too');
     }
 
     async function pollBackingApps() {
@@ -950,7 +952,7 @@
                 keep_full: autoTakes && isOn($('keep-full')) ? 'true' : 'false',
             });
             if (data.success === false) {
-                throw new Error(data.error || 'Could not change auto takes');
+                throw new Error(tr.message(data.error) || tr('Could not change auto takes'));
             }
         } catch (e) {
             showError(e.message);
@@ -1004,7 +1006,7 @@
     function renderLatest() {
         const list = $('latest-list');
         if (!latestFiles.length) {
-            list.innerHTML = '<div class="row sub">No recording yet</div>';
+            list.innerHTML = `<div class="row sub">${tr('No recording yet')}</div>`;
             return;
         }
         const backing = new Set(backingTracks.map(bt => bt.name));
@@ -1013,15 +1015,15 @@
             const name = file.replace(/\.[^.]+$/, '');
             if (renaming && renaming.name === name) {
                 return '<div class="row sub"><input class="field rename" id="rename-input" maxlength="100" autocomplete="off" ' +
-                    `spellcheck="false" aria-label="New song name" value="${escapeHtml(renaming.value)}">` +
-                    '<span class="acts"><a data-rename-save="1">save</a><a data-rename-cancel="1">cancel</a></span></div>';
+                    `spellcheck="false" aria-label="${tr('New song name')}" value="${escapeHtml(renaming.value)}">` +
+                    `<span class="acts"><a data-rename-save="1">${tr('save')}</a><a data-rename-cancel="1">${tr('cancel')}</a></span></div>`;
             }
             const recording = recordings.find(r => r.name === name);
             const icons = recording
                 ? `<span class="acts">${window.JCIcons.actions(recording, { backing, remixLink: true })}</span>` : '';
             return `<div class="row sub"><span><button type="button" class="play" data-file="${escapeHtml(file)}" ` +
-                `data-url="${escapeHtml(url)}" aria-label="Play">▶</button> ` +
-                `<a class="name" data-rename="${escapeHtml(name)}" title="Rename the song and its takes">${escapeHtml(names.song(name))}</a></span>` +
+                `data-url="${escapeHtml(url)}" aria-label="${tr('Play')}">▶</button> ` +
+                `<a class="name" data-rename="${escapeHtml(name)}" title="${tr('Rename the song and its takes')}">${escapeHtml(names.song(name))}</a></span>` +
                 `<span class="v" data-duration="${escapeHtml(url)}"></span>${icons}</div>`;
         }).join('');
         // Keep the probes referenced until they answer, or the browser may drop them.
@@ -1097,7 +1099,7 @@
         });
         const data = await response.json();
         if (!data.success) {
-            throw new Error(data.error || 'Could not rename ' + song);
+            throw new Error(tr.message(data.error) || tr('Could not rename {name}', { name: song }));
         }
     }
 
@@ -1127,7 +1129,7 @@
                 `<span class="v">${p === active.active_profile ? '✓' : ''}</span></div>`).join('');
             list.classList.remove('hidden');
         } catch (e) {
-            showError('Could not list the profiles');
+            showError(tr('Could not list the profiles'));
         }
     }
 
@@ -1135,7 +1137,7 @@
         try {
             const data = await postForm('/config/select', { profile: name });
             if (!data.success) {
-                throw new Error(data.error || 'Could not change the profile');
+                throw new Error(tr.message(data.error) || tr('Could not change the profile'));
             }
             $('profile-list').classList.add('hidden');
             lastError = '';
@@ -1198,7 +1200,7 @@
             const file = target.closest('[data-backing-off]').dataset.backingOff;
             change(() => backingOff(file));
         } else if (target.closest('[data-backing-nomix]')) {
-            showNote('Mix this take first');
+            showNote(tr('Mix this take first'));
         } else if (target.closest('[data-delete]')) {
             const name = target.closest('[data-delete]').dataset.delete;
             change(() => deleteTake(name));

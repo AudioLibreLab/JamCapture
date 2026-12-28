@@ -84,6 +84,7 @@ context.SignalsmithStretch = async (c, o) => {
     if (slowEngine) await slowEngine;
     return makeNode();
 };
+vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);
 
 const player = context.JCPlayer(audio);

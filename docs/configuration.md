@@ -166,6 +166,9 @@ line.
 `song_name` is the name suggested for the next take, written by the **Record** page when you
 type one (none: `Jam`). Only this line of the file changes; your comments are kept.
 
+`language` is the language of the web pages (`en` or `fr`), written by the **Settings** page. Without it, the pages
+follow the language of the computer, or English when it is not available.
+
 ## Files
 
 - **Recordings**: `~/Audio/JamCapture/Recordings/{song}.mkv` (multi-track)

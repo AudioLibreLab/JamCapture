@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JamCapture · Settings</title>
+    <script src="/static/lang-fr.js"></script>
+    <script src="/static/i18n.js"></script>
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/jc.css">
 </head>
@@ -50,12 +52,19 @@
         <div class="row"><span class="small" id="source-hint"></span><button type="button" class="primary" id="add-source">Add</button></div>
     </div>
 
+    <div class="label">Language</div>
+    <div class="group">
+        <div class="row"><label for="language">Language of the pages</label>
+            <select id="language" class="field"></select></div>
+    </div>
+
     <div class="label">Folders</div>
     <div class="group">
         <div id="folders"></div>
     </div>
     <div class="note about"><a href="/about">JamCapture {{version}}</a></div>
 </div>
+<script>window.JCText.page();</script>
 <script src="/static/names.js"></script>
 <script src="/static/settings.js"></script>
 <script src="/static/nav.js"></script>

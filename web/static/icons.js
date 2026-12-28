@@ -5,6 +5,8 @@
 window.JCIcons = (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const svg = shapes => '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' + shapes + '</svg>';
     const DOWNLOAD = svg('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15"/>');
     const REMIX = svg('<path d="M6 4v9M6 17v3M12 4v3M12 11v9M18 4v7M18 15v5"/>' +
@@ -29,27 +31,27 @@ window.JCIcons = (function () {
     // options.mixing: its mixer is open.
     function actions(r, options) {
         const file = r.mixed || r.mkv;
-        let html = file ? link('/api/files/download/' + encodeURIComponent(file), 'Download', DOWNLOAD, ' download') : '';
+        let html = file ? link('/api/files/download/' + encodeURIComponent(file), tr('Download'), DOWNLOAD, ' download') : '';
         if (r.mkv) {
             html += options.remixLink
-                ? link('/recordings?remix=' + encodeURIComponent(r.mkv), 'Remix', REMIX)
-                : button('remix', r.mkv, options.mixing ? 'Close the mixer' : 'Remix', REMIX, options.mixing ? ' on' : '',
+                ? link('/recordings?remix=' + encodeURIComponent(r.mkv), tr('Remix'), REMIX)
+                : button('remix', r.mkv, options.mixing ? tr('Close the mixer') : tr('Remix'), REMIX, options.mixing ? ' on' : '',
                     ` aria-expanded="${options.mixing ? 'true' : 'false'}"`);
         }
         if (r.mixed && options.backing.has(r.mixed)) {
-            html += button('backing-off', r.mixed, 'Remove from backing tracks', VINYL, ' on', ' aria-pressed="true"');
+            html += button('backing-off', r.mixed, tr('Remove from backing tracks'), VINYL, ' on', ' aria-pressed="true"');
         } else if (file) {
             html += button(r.mixed ? 'backing-on' : 'backing-nomix', r.mixed || r.name,
-                'Use as backing track', VINYL, '', ' aria-pressed="false"');
+                tr('Use as backing track'), VINYL, '', ' aria-pressed="false"');
         }
-        return html + button('delete', r.name, 'Delete', DELETE, ' del');
+        return html + button('delete', r.name, tr('Delete'), DELETE, ' del');
     }
 
     // A file put by hand in the backing tracks folder: a backing track until deleted.
     function addedActions(bt) {
-        return link('/api/backingtracks/download/' + encodeURIComponent(bt.name), 'Download', DOWNLOAD, ' download') +
-            `<span class="icon on" title="Added to the backing tracks folder">${VINYL}</span>` +
-            button('trash-backing', bt.name, 'Delete', DELETE, ' del');
+        return link('/api/backingtracks/download/' + encodeURIComponent(bt.name), tr('Download'), DOWNLOAD, ' download') +
+            `<span class="icon on" title="${tr('Added to the backing tracks folder')}">${VINYL}</span>` +
+            button('trash-backing', bt.name, tr('Delete'), DELETE, ' del');
     }
 
     return { actions, addedActions };

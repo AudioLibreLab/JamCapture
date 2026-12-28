@@ -198,6 +198,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else if (scenario === 'backing-no-mix') {
         recordings = [song('Raw', 20, { mixed: '' })];
     }
+    vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'icons.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(path.join(path.dirname(scriptPath), 'names.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), context);

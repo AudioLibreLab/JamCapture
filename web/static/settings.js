@@ -3,6 +3,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const $ = id => document.getElementById(id);
     const NOTE_MS = 6000;
 
@@ -38,7 +40,7 @@
             const response = await fetch(url, { method: 'POST', body: new URLSearchParams(fields) });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Request failed');
+                throw new Error(tr.message(data.error) || tr('Request failed'));
             }
             return data;
         } catch (e) {
@@ -60,14 +62,14 @@
             profiles = await Promise.all(names.map(async name => {
                 try {
                     const data = await getJSON('/config/details/' + encodeURIComponent(name));
-                    return data.config ? { name, config: data.config } : { name, error: data.error || 'Cannot read this profile' };
+                    return data.config ? { name, config: data.config } : { name, error: tr.message(data.error) || tr('Cannot read this profile') };
                 } catch (e) {
                     return { name, error: e.message };
                 }
             }));
         } catch (e) {
             profiles = [];
-            showNote('Cannot load the profiles: ' + e.message);
+            showNote(tr('Cannot load the profiles: {why}', { why: e.message }));
         }
         renderProfiles();
     }
@@ -95,10 +97,10 @@
         let from;
         let full; // HTML
         if (c.role === 'backing') {
-            from = 'backing sources';
+            from = tr('backing sources');
             full = escapeHtml(from);
         } else if (Array.isArray(c.match) && c.match.length) {
-            from = 'app: ' + c.match.join(', ');
+            from = tr('app: {names}', { names: c.match.join(', ') });
             full = escapeHtml(from);
         } else {
             const ports = Array.isArray(c.sources) ? c.sources : [];
@@ -119,18 +121,18 @@
         return `<details class="chan"><summary><span class="chan-name" title="${escapeHtml(c.name)}">${escapeHtml(label)}</span>` +
             `<span class="chan-from">${escapeHtml(from)}</span></summary>` +
             '<div class="chan-info">' +
-            (label === c.name ? '' : `<span>Name</span><span>${escapeHtml(c.name)}</span>`) +
-            `<span>Input</span><span class="chan-full">${full}</span>` +
-            `<span>Volume</span><span>${escapeHtml(c.volume)}</span>` +
-            `<span>Delay</span><span>${escapeHtml(c.delay || 0)} ms</span>` +
-            `<span>Role</span><span>${escapeHtml(c.role || c.type)}</span></div></details>`;
+            (label === c.name ? '' : `<span>${tr('Name')}</span><span>${escapeHtml(c.name)}</span>`) +
+            `<span>${tr('Input')}</span><span class="chan-full">${full}</span>` +
+            `<span>${tr('Volume')}</span><span>${escapeHtml(c.volume)}</span>` +
+            `<span>${tr('Delay')}</span><span>${escapeHtml(c.delay || 0)} ms</span>` +
+            `<span>${tr('Role')}</span><span>${escapeHtml(tr(c.role || c.type))}</span></div></details>`;
     }
 
     function profileHtml(p) {
         const isActive = p.name === activeProfile;
         const action = isActive
-            ? '<span class="ok">✓ active</span>'
-            : `<a data-activate="${escapeHtml(p.name)}">activate</a>`;
+            ? `<span class="ok">✓ ${tr('active')}</span>`
+            : `<a data-activate="${escapeHtml(p.name)}">${tr('activate')}</a>`;
         let detail = '';
         if (p.error) {
             detail = `<div class="row sub detail-row err">${escapeHtml(p.error)}</div>`;
@@ -140,7 +142,7 @@
             detail = `<div class="row sub detail-row"><div class="chans">${channels.map((c, i) => channelRow(c, labels[i])).join('')}</div></div>`;
         }
         const n = p.config ? (p.config.channels || []).length : 0;
-        const count = p.config ? ` <span class="date">${n} channel${n === 1 ? '' : 's'}</span>` : '';
+        const count = p.config ? ` <span class="date">${n === 1 ? tr('{n} channel', { n }) : tr('{n} channels', { n })}</span>` : '';
         return `<div class="row"><span><a data-details="${escapeHtml(p.name)}">${escapeHtml(p.name)}</a>${count}</span>` +
             `<span class="acts">${action}</span></div>${detail}`;
     }
@@ -150,15 +152,15 @@
             (b.name === activeProfile) - (a.name === activeProfile) || a.name.localeCompare(b.name));
         $('profiles').innerHTML = list.length
             ? list.map(profileHtml).join('')
-            : '<div class="row sub">No profile found</div>';
+            : `<div class="row sub">${tr('No profile found')}</div>`;
         const shown = list.find(p => p.config && p.name === openProfile) || list.find(p => p.config);
         $('format').textContent = shown
-            ? `${shown.config.format} · ${shown.config.sample_rate} Hz · into ${shown.config.output_dir}` : '';
+            ? `${shown.config.format} · ${shown.config.sample_rate} Hz · ${tr('into {folder}', { folder: shown.config.output_dir })}` : '';
     }
 
     async function activate(name) {
         if (await postForm('/config/select', { profile: name })) {
-            showNote('Profile ' + name + ' active');
+            showNote(tr('Profile {name} active', { name }));
             await loadProfiles();
         }
     }
@@ -170,7 +172,7 @@
         try {
             const data = await getJSON('/api/backing-sources');
             if (data.success === false) {
-                throw new Error(data.error || 'Cannot list the backing sources');
+                throw new Error(tr.message(data.error) || tr('Cannot list the backing sources'));
             }
             sources = data.sources || [];
         } catch (e) {
@@ -183,12 +185,12 @@
             : sources.length
             ? sources.map(s => `<div class="row sub"><label><input type="checkbox" data-source="${escapeHtml(s.id)}"` +
                 `${s.enabled ? ' checked' : ''}> ${escapeHtml(s.name)}${sourceLabel(s)}</label>` +
-                `${s.playing ? '<span class="ok">playing</span>' : ''}</div>`).join('')
-            : '<div class="row sub">No backing source</div>';
+                `${s.playing ? `<span class="ok">${tr('playing')}</span>` : ''}</div>`).join('')
+            : `<div class="row sub">${tr('No backing source')}</div>`;
     }
 
     function sourceLabel(s) {
-        return s.custom ? ' <span class="date">custom</span>' : '';
+        return s.custom ? ` <span class="date">${tr('custom')}</span>` : '';
     }
 
     // Saves what the box shows (the browser has already flipped it); the box
@@ -211,8 +213,8 @@
         }
         $('source-pick').innerHTML = playing.length
             ? playing.map((p, i) => `<option value="${i}">${p.running ? '● ' : ''}${escapeHtml(p.name)}` +
-                `${p.known_as ? ' (already: ' + escapeHtml(p.known_as) + ')' : ''}</option>`).join('')
-            : '<option value="">No app playing: start it, then refresh</option>';
+                `${p.known_as ? ' ' + escapeHtml(tr('(already: {name})', { name: p.known_as })) : ''}</option>`).join('')
+            : `<option value="">${tr('No app playing: start it, then refresh')}</option>`;
         $('source-pick').value = playing.length ? '0' : '';
         $('add-source').disabled = !playing.length;
         pickChanged();
@@ -226,7 +228,7 @@
     function pickChanged() {
         const source = picked();
         $('source-name').value = source ? source.name : '';
-        $('source-hint').textContent = source ? 'Recognised by ' + source.suggested_match : '';
+        $('source-hint').textContent = source ? tr('Recognised by {match}', { match: source.suggested_match }) : '';
         $('source-hint').classList.remove('err');
         // A JACK client is usually an instrument (Carla), an app a backing source
         $('source-role').value = source && source.jack ? 'instrument' : 'backing';
@@ -240,7 +242,7 @@
     async function addSource() {
         const source = picked();
         if (!source) {
-            showNote('Start the app, refresh the list and pick it.');
+            showNote(tr('Start the app, refresh the list and pick it.'));
             return;
         }
         const role = $('source-role').value;
@@ -252,9 +254,9 @@
             add_to_profile: role === 'instrument' && $('source-to-profile').checked ? 'true' : 'false',
         });
         if (data) {
-            showNote(name + ' added');
+            showNote(tr('{name} added', { name }));
             await Promise.all([loadSources(), loadPlaying(), loadProfiles()]);
-            $('source-hint').textContent = name + ' added';
+            $('source-hint').textContent = tr('{name} added', { name });
         } else {
             // The note is at the top of the page: say it next to Add too.
             $('source-hint').textContent = $('note').textContent;
@@ -268,10 +270,33 @@
         try {
             const data = await getJSON('/api/config/globals');
             $('folders').innerHTML =
-                `<div class="row sub"><span>Recordings folder</span><code class="path">${escapeHtml(data.recordings_directory)}</code></div>` +
-                `<div class="row sub"><span>Backing tracks folder</span><code>${escapeHtml(data.backingtracks_directory)}</code></div>`;
+                `<div class="row sub"><span>${tr('Recordings folder')}</span><code class="path">${escapeHtml(data.recordings_directory)}</code></div>` +
+                `<div class="row sub"><span>${tr('Backing tracks folder')}</span><code class="path">${escapeHtml(data.backingtracks_directory)}</code></div>`;
         } catch (e) {
             $('folders').innerHTML = '';
+        }
+    }
+
+    // ===== language =====
+
+    async function loadLanguage() {
+        try {
+            const data = await getJSON('/api/language');
+            const system = data.languages.find(l => l.code === data.system);
+            $('language').innerHTML = [{ code: '', name: tr('As the computer ({name})', { name: system.name }) }].concat(data.languages)
+                .map(l => `<option value="${escapeHtml(l.code)}">${escapeHtml(l.name)}</option>`).join('');
+            $('language').value = data.language;
+        } catch (e) {
+            $('language').disabled = true;
+        }
+    }
+
+    // Saved by the server: the same the next time, and on the phone.
+    async function chooseLanguage() {
+        if (await postForm('/api/language', { language: $('language').value })) {
+            window.location.reload();
+        } else {
+            loadLanguage(); // shows the one that is kept
         }
     }
 
@@ -307,6 +332,8 @@
     document.addEventListener('click', onClick);
     $('source-pick').addEventListener('change', pickChanged);
     $('source-role').addEventListener('change', roleChanged);
+    $('language').addEventListener('change', chooseLanguage);
+    loadLanguage();
     loadProfiles();
     loadSources();
     loadPlaying();

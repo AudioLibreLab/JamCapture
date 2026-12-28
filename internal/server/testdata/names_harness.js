@@ -5,6 +5,7 @@ const fs = require('fs');
 const vm = require('vm');
 const context = {};
 context.window = context;
+vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(process.argv[2]), 'i18n.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(process.argv[2], 'utf8'), context);
 const { song, stamp, inputs } = context.JCNames;
 

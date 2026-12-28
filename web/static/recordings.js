@@ -6,6 +6,8 @@
 (function () {
     'use strict';
 
+    const tr = window.JCText;
+
     const SEARCH_FROM = 11; // search and sort only past 10 songs
     const NOTE_MS = 6000;
     const BACKING_ON_KEY = 'jamcapture-backing-on'; // the switch of the Record page
@@ -63,7 +65,7 @@
             const response = await fetch('/api/recordings', { cache: 'no-store' });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Cannot list the recordings');
+                throw new Error(tr.message(data.error) || tr('Cannot list the recordings'));
             }
             recordings = data.recordings || [];
             return true;
@@ -79,7 +81,7 @@
             const response = await fetch('/api/backingtracks', { cache: 'no-store' });
             const data = await response.json();
             if (data.success === false) {
-                throw new Error(data.error || 'Cannot list the backing tracks');
+                throw new Error(tr.message(data.error) || tr('Cannot list the backing tracks'));
             }
             backingTracks = data.backingtracks || [];
             return true;
@@ -133,15 +135,15 @@
     // The take's label: "take 2" for "<song>-take02".
     function takeLabel(name) {
         const m = name.match(/-take(\d+)$/);
-        return m ? 'take ' + Number(m[1]) : name;
+        return m ? tr('take {n}', { n: Number(m[1]) }) : name;
     }
 
-    const CURRENT = ' <span class="current">current</span>';
+    const CURRENT = ` <span class="current">${tr('current')}</span>`;
 
     // The checkbox of a row, while selecting.
     function tickHtml(key, name) {
         return `<input type="checkbox" class="tick" data-tick="${escapeHtml(key)}"${selection.keys.has(key) ? ' checked' : ''}` +
-            `${selection.busy ? ' disabled' : ''} aria-label="Select ${escapeHtml(name)}"> `;
+            `${selection.busy ? ' disabled' : ''} aria-label="${escapeHtml(tr('Select {name}', { name }))}"> `;
     }
 
     const songName = name => window.JCNames.song(name);
@@ -150,16 +152,16 @@
     function rowHtml(r, label, sub) {
         const file = r.mixed || r.mkv;
         const play = file
-            ? `<button type="button" class="play" data-play="${escapeHtml(file)}" aria-label="Play">▶</button> `
+            ? `<button type="button" class="play" data-play="${escapeHtml(file)}" aria-label="${tr('Play')}">▶</button> `
             : '';
         if (!sub && renaming && renaming.name === r.name) {
             return '<div class="row"><input class="field rename" id="rename-input" maxlength="100" autocomplete="off" ' +
-                `spellcheck="false" aria-label="New name" value="${escapeHtml(renaming.value)}">` +
-                '<span class="acts"><a data-rename-save="1">save</a><a data-rename-cancel="1">cancel</a></span></div>';
+                `spellcheck="false" aria-label="${tr('New name')}" value="${escapeHtml(renaming.value)}">` +
+                `<span class="acts"><a data-rename-save="1">${tr('save')}</a><a data-rename-cancel="1">${tr('cancel')}</a></span></div>`;
         }
         // A take keeps its number and follows its song.
         const name = sub ? `<span>${escapeHtml(label)}</span>`
-            : `<a class="name" data-rename="${escapeHtml(r.name)}" title="Rename the song and its takes">${escapeHtml(label)}</a>`;
+            : `<a class="name" data-rename="${escapeHtml(r.name)}" title="${tr('Rename the song and its takes')}">${escapeHtml(label)}</a>`;
         if (selection) {
             return `<div class="row${sub ? ' sub' : ''}"><label class="pick">${tickHtml('r:' + r.name, r.name)}<span>${escapeHtml(label)}` +
                 (sub ? '' : ` <span class="date">${escapeHtml(formatDate(r.mod_time))}</span>`) + `</span></label>${play}</div>`;
@@ -179,10 +181,10 @@
         if (selection) {
             return `<div class="row"><label class="pick">${tickHtml('b:' + bt.name, r.name)}<span>${escapeHtml(songName(r.name))} ` +
                 `<span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span></label>` +
-                `<button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button></div>`;
+                `<button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="${tr('Play')}">▶</button></div>`;
         }
         return `<div class="row"><span><button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" ` +
-            `data-url="${escapeHtml(bt.stream_url)}" aria-label="Play">▶</button> <span>${escapeHtml(songName(r.name))}</span>` +
+            `data-url="${escapeHtml(bt.stream_url)}" aria-label="${tr('Play')}">▶</button> <span>${escapeHtml(songName(r.name))}</span>` +
             `${bt.is_selected ? CURRENT : ''} <span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span>` +
             `<span class="acts">${window.JCIcons.addedActions(bt)}</span></div>`;
     }
@@ -201,7 +203,7 @@
         $('list').innerHTML = list.length
             ? list.map(r => '<div class="group">' + (r.added ? addedRowHtml(r) : rowHtml(r, songName(r.name), false)) +
                 (r.takes || []).map(t => rowHtml(t, takeLabel(t.name), true)).join('') + '</div>').join('')
-            : '<div class="group"><div class="row sub">No recording yet</div></div>';
+            : `<div class="group"><div class="row sub">${tr('No recording yet')}</div></div>`;
         renderSelection();
         if (box !== undefined) { // ticked with the keyboard: go on from there
             const same = [...document.querySelectorAll('[data-tick]')].find(el => el.dataset.tick === box);
@@ -240,7 +242,7 @@
             }
             const on = current && !player.paused;
             btn.textContent = on ? '❚❚' : '▶';
-            btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+            btn.setAttribute('aria-label', on ? tr('Pause') : tr('Play'));
         });
         progress.show(row);
     }
@@ -259,7 +261,7 @@
                 player.src = url || '/api/recording/' + encodeURIComponent(file);
                 playing = file;
             }
-            player.play().catch(e => showNote('Could not play: ' + e.message));
+            player.play().catch(e => showNote(tr('Could not play: {why}', { why: e.message })));
         }
         renderPlayButtons();
     }
@@ -297,14 +299,14 @@
             });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Could not delete ' + name);
+                throw new Error(tr.message(data.error) || tr('Could not delete {name}', { name }));
             }
             if (remix && files.includes(remix.file)) {
                 remix = null;
             }
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
-            showNote(`Moved ${songName(name)} to the trash${folder ? ' (' + folder + ')' : ''}`);
+            showNote(tr('Moved {name} to the trash', { name: songName(name) }) + (folder ? ' (' + folder + ')' : ''));
             await load();
         } catch (e) {
             showNote(e.message);
@@ -435,22 +437,22 @@
         const n = selection.keys.size;
         const shown = shownKeys();
         if (selection.busy) {
-            bar.innerHTML = '<span>Moving to the trash…</span>';
+            bar.innerHTML = `<span>${tr('Moving to the trash…')}</span>`;
         } else if (selection.asking) {
             const hidden = [...selection.keys].filter(k => !shown.includes(k)).length;
-            bar.innerHTML = `<span>Move ${n} to the trash?` +
-                (hidden ? ` ${hidden} ${hidden > 1 ? 'are' : 'is'} hidden by the search` : '') + '</span>' +
-                '<span class="acts"><button type="button" class="danger" data-select-confirm="1">Move to trash</button>' +
-                '<button type="button" data-select-keep="1">Keep</button></span>';
+            bar.innerHTML = `<span>${tr('Move {n} to the trash?', { n })}` +
+                (hidden ? ' ' + (hidden > 1 ? tr('{n} are hidden by the search', { n: hidden }) : tr('{n} is hidden by the search', { n: hidden })) : '') + '</span>' +
+                `<span class="acts"><button type="button" class="danger" data-select-confirm="1">${tr('Move to trash')}</button>` +
+                `<button type="button" data-select-keep="1">${tr('Keep')}</button></span>`;
         } else {
             const all = shown.length > 0 && shown.every(k => selection.keys.has(k));
-            bar.innerHTML = `<span role="status">${n} selected</span><span class="acts">` +
-                `<button type="button" data-select-all="1">${all ? 'none' : 'all'}</button>` +
-                (n ? `<a href="${escapeHtml(downloadUrl())}" download>Download</a>` +
-                    '<button type="button" class="danger" data-select-delete="1">Delete</button>' : '') +
-                '<button type="button" data-select-cancel="1">Cancel</button></span>' +
+            bar.innerHTML = `<span role="status">${tr('{n} selected', { n })}</span><span class="acts">` +
+                `<button type="button" data-select-all="1">${all ? tr('none') : tr('all')}</button>` +
+                (n ? `<a href="${escapeHtml(downloadUrl())}" download>${tr('Download')}</a>` +
+                    `<button type="button" class="danger" data-select-delete="1">${tr('Delete')}</button>` : '') +
+                `<button type="button" data-select-cancel="1">${tr('Cancel')}</button></span>` +
                 (tickedRecordings().some(x => x.mixed && x.mkv)
-                    ? '<span class="hint">Downloads the mix only; the separate tracks stay in the Recordings folder</span>' : '');
+                    ? `<span class="hint">${tr('Downloads the mix only; the separate tracks stay in the Recordings folder')}</span>` : '');
         }
     }
 
@@ -487,7 +489,7 @@
                 });
                 const data = await response.json();
                 if (!data.success) {
-                    throw new Error(data.error || 'refused');
+                    throw new Error(tr.message(data.error) || tr('refused'));
                 }
                 moved += job.keys.length;
                 job.keys.forEach(k => mine.keys.delete(k));
@@ -501,7 +503,7 @@
             selection = null;
         }
         if (await load() || refused.length) {
-            showNote([`Moved ${moved} to the trash`].concat(refused).join('. '));
+            showNote([tr('Moved {n} to the trash', { n: moved })].concat(refused).join('. '));
         }
     }
 
@@ -529,7 +531,7 @@
             const response = await fetch('/api/mix/analyze/' + encodeURIComponent(file), { cache: 'no-store' });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Cannot read the tracks of ' + file);
+                throw new Error(tr.message(data.error) || tr('Cannot read the tracks of {name}', { name: file }));
             }
             if (remixAsked !== file) {
                 return; // another click since
@@ -568,23 +570,23 @@
 
     function sliderRow(label, attr, value, max) {
         return `<div class="row sub"><span>${escapeHtml(label)}</span>` +
-            `<input type="range" min="0" max="${max}" step="0.1" value="${value}" ${attr} aria-label="${escapeHtml(label)} volume">` +
+            `<input type="range" min="0" max="${max}" step="0.1" value="${value}" ${attr} aria-label="${escapeHtml(tr('{name} volume', { name: label }))}">` +
             `<span class="v">${percent(value)}</span></div>`;
     }
 
     function remixHtml() {
         const labels = window.JCNames.inputs(remix.tracks.map(trackKey));
-        return `<div class="mixer" id="remix"><div class="row"><b>Remix ${escapeHtml(remix.label)}</b>` +
-            '<span class="acts"><a data-remix-reset="1" title="Back to the default volumes">reset</a>' +
-            '<a data-remix-close="1">close</a></span></div>' +
+        return `<div class="mixer" id="remix"><div class="row"><b>${tr('Remix')} ${escapeHtml(remix.label)}</b>` +
+            `<span class="acts"><a data-remix-reset="1" title="${tr('Back to the default volumes')}">${tr('reset')}</a>` +
+            `<a data-remix-close="1">${tr('close')}</a></span></div>` +
             remix.tracks.map((t, i) => {
                 const key = trackKey(t, i);
                 return sliderRow(labels[i], `data-vol="${escapeHtml(key)}"`, remix.volumes[key], 2);
             }).join('') +
-            sliderRow('Overall', 'data-global="1"', remix.global, 3) +
-            '<div class="row"><span class="small">Replaces the mix of this recording</span>' +
+            sliderRow(tr('Overall'), 'data-global="1"', remix.global, 3) +
+            `<div class="row"><span class="small">${tr('Replaces the mix of this recording')}</span>` +
             `<button type="button" class="primary" data-render="1"${remix.saving ? ' disabled' : ''}>` +
-            `${remix.saving ? 'Saving…' : 'Save mix'}</button></div></div>`;
+            `${remix.saving ? tr('Saving…') : tr('Save mix')}</button></div></div>`;
     }
 
     function onInput(event) {
@@ -626,7 +628,7 @@
             render(); // the note says why
             return;
         }
-        showNote('Mix saved: ' + data.output_file);
+        showNote(tr('Mix saved: {file}', { file: data.output_file }));
         playing = null; // mixed again: load the new file, do not pause
         togglePlay('mix:' + data.output_file, data.stream_url + '?t=' + Date.now());
         await load();
@@ -652,7 +654,7 @@
             });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Request failed');
+                throw new Error(tr.message(data.error) || tr('Request failed'));
             }
             return data;
         } catch (e) {
@@ -664,7 +666,7 @@
     // Says which track REC plays now.
     function currentText() {
         const current = currentBacking();
-        return current ? 'REC will play ' + withoutExt(current.name) : 'No track selected';
+        return current ? tr('REC will play {name}', { name: withoutExt(current.name) }) : tr('No track selected');
     }
 
     // Runs one change of the backing tracks at a time: a second click while
@@ -713,10 +715,10 @@
         if (added) {
             const first = (data.files || [])[0] || '';
             const folder = first.slice(0, first.lastIndexOf('/'));
-            showNote(`Moved ${songName(name)} to the trash${folder ? ' (' + folder + ')' : ''}` +
+            showNote(tr('Moved {name} to the trash', { name: songName(name) }) + (folder ? ' (' + folder + ')' : '') +
                 (wasCurrent ? '. ' + currentText() : ''));
         } else {
-            showNote(wasCurrent ? currentText() : withoutExt(name) + ' removed from the backing tracks');
+            showNote(wasCurrent ? currentText() : tr('{name} removed from the backing tracks', { name: withoutExt(name) }));
         }
     }
 
@@ -728,11 +730,11 @@
             const response = await fetch('/api/upload-local-file', { method: 'POST', body: form });
             const data = await response.json();
             if (!data.success) {
-                throw new Error(data.error || 'Upload failed');
+                throw new Error(tr.message(data.error) || tr('Upload failed'));
             }
             togglePlay('local:' + data.file_name, '/api/backingtrack/' + encodeURIComponent(data.file_name));
         } catch (e) {
-            showNote('Could not play the file: ' + e.message);
+            showNote(tr('Could not play the file: {why}', { why: e.message }));
         }
     }
 
@@ -803,7 +805,7 @@
             return;
         }
         if (target.closest('[data-backing-nomix]')) {
-            showNote('Mix this take first');
+            showNote(tr('Mix this take first'));
             return;
         }
         const rename = target.closest('[data-rename]');

@@ -53,6 +53,8 @@ if (scenario === 'style-no-storage') {
     Object.defineProperty(page, 'localStorage', { get() { throw new Error('SecurityError'); } });
 }
 try {
+    page.window = page;
+    vm.runInNewContext(fs.readFileSync(require('path').join(require('path').dirname(scriptPath), 'i18n.js'), 'utf8'), page);
     vm.runInNewContext(fs.readFileSync(scriptPath, 'utf8'), page);
 } catch (e) {
     fail('theme.js threw: ' + e.message);
