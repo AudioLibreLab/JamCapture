@@ -165,6 +165,12 @@
 
     // ===== status =====
 
+    // JamCapture no longer answers during a take: since when (0: it answers).
+    // A short silence is only a busy computer.
+    const GONE_MS = 2000;
+    let silentSince = 0;
+    const gone = () => silentSince > 0 && Date.now() - silentSince >= GONE_MS && (status === 'READY' || status === 'RECORDING');
+
     let statusInFlight = false; // a slow answer must not pile up requests
     let statusAgain = false;    // asked while in flight: poll again after it
 
@@ -176,6 +182,7 @@
         statusInFlight = true;
         try {
             const data = await getJSON('/status');
+            silentSince = 0;
             const previous = status;
             status = data.status || 'STANDBY';
             session = data.session || null;
@@ -224,6 +231,8 @@
             render();
         } catch (e) {
             // Server restarting: keep the last state, try again next tick.
+            silentSince = silentSince || Date.now();
+            render();
         } finally {
             statusInFlight = false;
         }
@@ -255,6 +264,9 @@
     }
 
     function stateText() {
+        if (gone()) {
+            return tr('JamCapture does not answer');
+        }
         switch (status) {
         case 'READY': {
             const waiting = session && session.waiting_for;
@@ -272,17 +284,21 @@
     function render() {
         const active = status === 'READY' || status === 'RECORDING';
         const card = $('card');
-        card.classList.toggle('ready', status === 'READY');
-        card.classList.toggle('rec', status === 'RECORDING');
-        card.classList.toggle('error', status === 'ERROR' || (!active && !!lastError));
+        const lost = gone();
+        card.classList.toggle('ready', status === 'READY' && !lost);
+        card.classList.toggle('rec', status === 'RECORDING' && !lost);
+        card.classList.toggle('error', lost || status === 'ERROR' || (!active && !!lastError));
         $('state').textContent = stateText();
         $('rec').setAttribute('aria-label', active ? tr('Stop') : tr('Record'));
         $('rec').disabled = busy;
 
-        $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
+        if (!lost) { // else, the time of the last answer
+            $('timer').textContent = formatTime(recordingSince ? (Date.now() - recordingSince) / 1000 : 0);
+        }
 
         const detail = $('detail');
-        detail.textContent = !active && lastError ? lastError : takeWarning();
+        detail.textContent = lost ? tr('Start it again, unless it comes back by itself. What was recorded is kept.')
+            : !active && lastError ? lastError : takeWarning();
         detail.classList.toggle('hidden', !detail.textContent);
 
         // Something is missing: the musician decides. Plugged in, it starts by itself.
@@ -361,7 +377,7 @@
     }
 
     function tickTimer() {
-        if (recordingSince) {
+        if (recordingSince && !gone()) {
             $('timer').textContent = formatTime((Date.now() - recordingSince) / 1000);
         }
     }

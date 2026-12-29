@@ -74,6 +74,9 @@ The computer does not go to sleep by itself during a recording. Closing the lid 
 If a recording stops by itself (a full disk, a crash), the page says so at once, keeps and mixes what was
 recorded, and waits for you to press REC again.
 
+If JamCapture itself crashes, the page says that it does not answer. Start it again: what was recorded until
+then is kept, without a mix. *Remix*, on the Recordings page, makes one.
+
 One light per track shows its state: grey, input not found (interface unplugged, no
 backing app playing); blue, input found; green, sound coming in (while recording). A track
 that stays blue while you play: check the cable, the gain or the app volume.

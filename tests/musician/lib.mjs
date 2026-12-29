@@ -110,6 +110,14 @@ export function fileOf(song, ending) {
   return `${RECORDINGS}/${found[0]}`;
 }
 
+// JamCapture dies at once, as in a crash; then it is started again.
+export const killJamCapture = () => process.kill(Number(process.env.SERVER_PID), 'SIGKILL');
+export async function startJamCapture() {
+  const server = spawn(process.env.JAMCAPTURE, ['serve', '--no-tray', '--port', process.env.PORT, '--config', `${WORK}/config.yaml`], { stdio: 'ignore' });
+  players.push(server); // closed at the end, with them
+  await until('JamCapture to answer', 10, () => fetch(`${base}/status`).then(r => r.ok, () => false));
+}
+
 // ===== JamCapture without the page: to prepare or to check =====
 
 export async function get(path) {

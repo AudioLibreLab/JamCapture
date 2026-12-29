@@ -75,6 +75,7 @@ player.removeAttribute = k => { if (k === 'src') player.src = ''; };
 // ----- fake server -----
 let state = { status: 'STANDBY', session: null };
 let statusCalls = 0;
+let down = false; // JamCapture is no longer there
 let holdStatus = false;
 const held = [];
 let holdStop = false;        // /stop answers once the mix is written
@@ -161,6 +162,7 @@ const routes = {
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
 };
 function fetch(url, options) {
+    if (down) return Promise.reject(new TypeError('Failed to fetch'));
     const path = url.split('?')[0];
     const route = routes[path];
     if (options && options.method === 'POST') posts.push(path + '?' + options.body);
@@ -879,6 +881,30 @@ async function pressRec() {
         await advance(2500);
         await pressRec();
         if (player.src !== '/bt/Phone.flac') fail('REC plays ' + player.src);
+    } else if (scenario === 'server-gone') {
+        // JamCapture dies during a take: the page must not go on saying that it records.
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(5000);
+        down = true;
+        await advance(1000);
+        if (el('state').textContent !== 'Recording') fail('a short silence is not worth a word: ' + el('state').textContent);
+        await advance(3000);
+        const at = el('timer').textContent;
+        if (el('state').textContent !== 'JamCapture does not answer') fail('state: ' + el('state').textContent);
+        if (!el('detail').textContent.includes('Start it again') || el('detail').classList.contains('hidden')) fail('detail: ' + el('detail').textContent);
+        if (!el('card').classList.contains('error') || el('card').classList.contains('rec')) fail('still looks like a recording');
+        await advance(5000);
+        if (el('timer').textContent !== at) fail('the time goes on: ' + at + ' to ' + el('timer').textContent);
+        // It was only frozen: the recording is still there.
+        down = false;
+        await advance(1000);
+        if (el('state').textContent !== 'Recording' || el('detail').textContent) fail('back: ' + el('state').textContent + ', ' + el('detail').textContent);
+        down = true;
+        await advance(4000);
+        down = false; // started again
+        state = { status: 'STANDBY', session: null };
+        await advance(1000);
+        if (el('state').textContent !== 'Ready to record' || el('detail').textContent) fail('again: ' + el('state').textContent + ', ' + el('detail').textContent);
     } else if (scenario === 'backing-list-error') {
         // A list that cannot be read is not an empty one.
         backingFails = true;

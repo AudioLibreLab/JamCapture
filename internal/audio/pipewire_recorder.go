@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -600,8 +601,6 @@ func (r *PipeWireRecorder) buildAndStartFFmpeg(channels []config.Channel, output
 
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env
-	// Ctrl+C or a closed terminal reach JamCapture only, which ends the take in order.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return r.startFFmpeg(cmd)
 }
 
@@ -616,6 +615,9 @@ type ffmpegProcess struct {
 }
 
 // startFFmpeg starts the process, reads its output and waits for its end.
+// Ctrl+C or a closed terminal reach JamCapture only, which ends the take in
+// order. If JamCapture dies, the system stops FFmpeg as STOP does: the file is
+// complete, and nothing goes on recording unseen.
 func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -626,7 +628,24 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 		return fmt.Errorf("failed to create stderr pipe: %w", err)
 	}
 
-	if err := cmd.Start(); err != nil {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGINT}
+	p := &ffmpegProcess{cmd: cmd, done: make(chan struct{}), read: make(chan struct{})}
+	started := make(chan error)
+	go func() {
+		// Pdeathsig is about the thread that starts FFmpeg, not the whole of
+		// JamCapture: that thread is kept until FFmpeg ends.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		err := cmd.Start()
+		started <- err
+		if err != nil {
+			return
+		}
+		// Not cmd.Wait, which would close the pipes on the last messages.
+		p.state, p.err = cmd.Process.Wait()
+		close(p.done)
+	}()
+	if err := <-started; err != nil {
 		return fmt.Errorf("failed to start FFmpeg: %w", err)
 	}
 
@@ -635,7 +654,6 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	r.stdoutBuf.Reset()
 	r.stderrBuf.Reset()
 	r.outputMu.Unlock()
-	p := &ffmpegProcess{cmd: cmd, done: make(chan struct{}), read: make(chan struct{})}
 	r.ffmpeg = p
 	var readers sync.WaitGroup
 	readers.Add(2)
@@ -650,11 +668,6 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	go func() {
 		readers.Wait()
 		close(p.read)
-	}()
-	go func() {
-		// Not cmd.Wait, which would close the pipes on the last messages.
-		p.state, p.err = cmd.Process.Wait()
-		close(p.done)
 	}()
 	return nil
 }

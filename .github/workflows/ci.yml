@@ -144,8 +144,8 @@ jobs:
       with:
         node-version: 22
 
-    - name: A simulated musician records, plays over a take and practises a loop
-      run: JOBS=2 ./tests/musician.sh takes loops
+    - name: A simulated musician records, plays over a take, practises a loop, survives a crash
+      run: JOBS=2 ./tests/musician.sh takes loops trouble
 
     - name: Keep the pictures and logs of a failure
       if: failure()

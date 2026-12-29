@@ -49,7 +49,7 @@ Needs a running PipeWire (with WirePlumber), `pw-cli`, `pw-link`, `pw-play`, `pw
 
 ```bash
 ./tests/musician.sh                  # every scenario, three at a time, about two minutes
-./tests/musician.sh takes loops      # some of them; the CI runs these two
+./tests/musician.sh takes loops      # some of them; the CI runs these two and trouble
 JAMCAPTURE=~/go/bin/jamcapture ./tests/musician.sh   # an installed program, not this folder
 ```
 
@@ -63,7 +63,7 @@ sound card, the apps and the recordings of the computer are not touched, and not
 | `loops` | sets A and B, saves loops, listens, records over one, on a phone too |
 | `recordings` | listens, renames, remixes, makes backing tracks, downloads and deletes several songs |
 | `apps` | adds a player in Settings, records two songs with auto takes, changes the language |
-| `trouble` | wrong names and links, a computer that freezes, a folder that cannot be written |
+| `trouble` | wrong names and links, a computer that freezes, a folder that cannot be written, JamCapture crashes during a take |
 
 A scenario that fails says where its folder is: pictures of the pages, logs, recordings.
 Needs what `e2e.sh` needs, with `pipewire-pulse`, `dbus-run-session`, Chrome and Node 22+.
