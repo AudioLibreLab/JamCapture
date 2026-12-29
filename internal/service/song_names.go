@@ -118,7 +118,7 @@ func songOf(name string) string {
 // mixing marks a song (or the song of a take) as being mixed, until the
 // returned function is called.
 func (s *JamCaptureService) mixing(name string) func() {
-	song := songOf(util.CleanFileName(name)) // the file the mixer opens
+	song := songOf(util.SongName(s.GetConfig().Output.Directory, name, ".mkv")) // the file the mixer opens
 	s.songMu.Lock()
 	defer s.songMu.Unlock()
 	if s.mixes == nil {

@@ -3,6 +3,8 @@ package util
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 )
@@ -23,6 +25,17 @@ func CleanFileName(name string) string {
 		}
 	}
 	return strings.TrimSpace(result.String())
+}
+
+// SongName returns the name of the files of a song in dir. A file copied by hand
+// may have a name that JamCapture would not give: it is used as it is.
+func SongName(dir, song, ext string) string {
+	if song != "" && song == filepath.Base(song) {
+		if info, err := os.Stat(filepath.Join(dir, song+ext)); err == nil && info.Mode().IsRegular() {
+			return song
+		}
+	}
+	return CleanFileName(song)
 }
 
 // FormatBytes formats a byte count in human readable form (e.g. "1.5 MB").

@@ -11,6 +11,7 @@ import (
 	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/testutil"
+	"github.com/audiolibrelab/jamcapture/internal/util"
 )
 
 func TestMixVolumesRemembered(t *testing.T) {
@@ -129,5 +130,38 @@ func TestRemixRefusesSongInSession(t *testing.T) {
 		if err := mix("Other.mkv"); err == nil || errors.Is(err, ErrSongInSession) {
 			t.Errorf("%s, another song: %v, want only that it is not there", name, err)
 		}
+	}
+}
+
+// A file copied by hand keeps its name: the remix is of that one, not of the
+// song whose name is the same once cleaned.
+func TestRemixOfAFileWithSpecialCharacters(t *testing.T) {
+	for _, song := range []string{"Blues #2", "50% off", `L'été "live"`, "A+B & C?"} {
+		t.Run(song, func(t *testing.T) {
+			s, cfg, _ := newSessionServiceRec(t)
+			dir := cfg.Output.Directory
+			tracks := testutil.BackingMKV(t, t.TempDir(), testutil.TwoSongs)
+			data, err := os.ReadFile(tracks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			twin := util.CleanFileName(song)
+			for _, name := range []string{song + ".mkv", twin + ".mkv"} {
+				if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFile(t, dir, twin+".flac")
+			before, _ := os.ReadFile(filepath.Join(dir, twin+".flac"))
+			if err := s.MixWithTrackAndGlobalVolumes(song+".mkv", map[string]float64{"guitar": 1}, 1); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(filepath.Join(dir, song+".flac")); err != nil || info.Size() < 1000 {
+				t.Errorf("its mix: %v, %v", info, err)
+			}
+			if after, _ := os.ReadFile(filepath.Join(dir, twin+".flac")); string(after) != string(before) {
+				t.Errorf("the mix of %q was replaced", twin)
+			}
+		})
 	}
 }

@@ -64,6 +64,16 @@ await use('remix without the mic', async () => {
   await page.click('[data-remix-close]');
 });
 
+await use('remix a file copied by hand, with special characters', async () => {
+  const song = "L'été #1 & <b>";
+  await page.click('[data-remix]', { row: song });
+  await page.choose('[data-vol=mic]', '0');
+  await page.click('[data-render]');
+  await page.says('#note', `Mix saved: ${song}`, 15);
+  check(level(`${RECORDINGS}/${song}.flac`, 0, MIC) < QUIET, 'the mic is gone');
+  await page.click('[data-remix-close]');
+});
+
 await use('remix with another profile than the one of the recording', async () => {
   const settings = await open('/config');
   const profile = async name => {
