@@ -541,6 +541,7 @@ type TrackInfo struct {
 	Name     string `json:"name"`
 	Title    string `json:"title"`
 	Channels int    `json:"channels"`
+	Untitled bool   `json:"-"` // the file gives no name, Title is made up
 }
 
 // MKVAnalysis represents the analysis results of an MKV file (imported from mix package)
@@ -556,33 +557,13 @@ func (c *Config) BuildMixFilterForFile(analysis *MKVAnalysis) (filter string, ou
 		return "", 0
 	}
 
-	// Get enabled channels from configuration
-	enabledChannels := c.getEnabledChannels()
-	if len(enabledChannels) == 0 {
-		return "", 0
-	}
-
-	// Limit to actual tracks available in the file
-	availableTracks := len(analysis.Tracks)
-	if len(enabledChannels) > availableTracks {
-		slog.Warn("Configuration has more channels than available tracks in file",
-			"config_channels", len(enabledChannels),
-			"file_tracks", availableTracks,
-			"filename", analysis.Filename)
-		enabledChannels = enabledChannels[:availableTracks]
-	}
-
 	var filterParts []string
 	var inputChannels []string
 
-	// Process each channel individually with its own volume and delay
-	for i, channel := range enabledChannels {
-		if i >= availableTracks {
-			break // Safety check
-		}
-
-		track := analysis.Tracks[i]
-		channelRef := fmt.Sprintf("[ch_%s]", channel.Name)
+	// Process each track individually with the volume and delay of its channel
+	for i, track := range analysis.Tracks {
+		channel := c.channelOfTrack(track, i)
+		channelRef := fmt.Sprintf("[ch%d]", i)
 
 		// For stereo channels, the input stream already contains 2 channels
 		// For mono channels, the input stream contains 1 channel
@@ -612,8 +593,7 @@ func (c *Config) BuildMixFilterForFile(analysis *MKVAnalysis) (filter string, ou
 	if len(inputChannels) == 1 {
 		// Single track - remove intermediate labels for direct output
 		// Remove the channel reference from the filter part to make it direct
-		singleChannelRef := fmt.Sprintf("[ch_%s]", enabledChannels[0].Name)
-		filter = strings.ReplaceAll(filterParts[0], singleChannelRef, "")
+		filter = strings.TrimSuffix(filterParts[0], inputChannels[0])
 		outputChannels = 2 // Always output stereo
 	} else {
 		// Mix multiple tracks
@@ -657,6 +637,24 @@ func (c *Config) BuildMixFilterForFileWithGlobalVolume(analysis *MKVAnalysis, gl
 	}
 
 	return baseFilter, channels
+}
+
+// channelOfTrack returns the channel a track was recorded from, found by the
+// name of the track: the active profile may have other channels, or another
+// order, than the one of the recording. A track without a name takes the
+// channel at its place; one the profile does not know, the default volume.
+func (c *Config) channelOfTrack(track TrackInfo, i int) Channel {
+	for _, ch := range c.Channels {
+		if ch.Name == track.Title {
+			return ch
+		}
+	}
+	if track.Untitled {
+		if enabled := c.getEnabledChannels(); i < len(enabled) {
+			return enabled[i]
+		}
+	}
+	return Channel{Name: track.Title, Volume: c.GetChannelVolume(track.Title)}
 }
 
 // getEnabledChannels returns channels that are not disabled

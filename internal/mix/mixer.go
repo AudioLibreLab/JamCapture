@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,11 +83,18 @@ func withOverrides(channels []config.Channel, guitarVol, backingVol float64, del
 }
 
 // withVolumes returns a copy of channels with the volumes given by channel name.
+// A name the profile does not have is a track recorded with another one: it gets
+// a channel of its own.
 func withVolumes(channels []config.Channel, volumes map[string]float64) []config.Channel {
 	out := append([]config.Channel(nil), channels...)
 	for i, channel := range out {
 		if vol, exists := volumes[channel.Name]; exists {
 			out[i].Volume = vol
+		}
+	}
+	for name, vol := range volumes {
+		if !slices.ContainsFunc(channels, func(c config.Channel) bool { return c.Name == name }) {
+			out = append(out, config.Channel{Name: name, Volume: vol})
 		}
 	}
 	return out
@@ -254,6 +262,7 @@ func AnalyzeMKVFile(filePath string) (*config.MKVAnalysis, error) {
 
 		track := config.TrackInfo{
 			Index:    stream.Index,
+			Untitled: stream.Tags["title"] == "" && stream.Tags["TITLE"] == "",
 			Name:     fmt.Sprintf("track_%d", stream.Index),
 			Title:    title,
 			Channels: stream.Channels,

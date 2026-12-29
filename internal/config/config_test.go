@@ -165,3 +165,18 @@ func TestMixFilterIncludesLiveMatchedChannels(t *testing.T) {
 		}
 	}
 }
+
+// A file whose tracks have no name was not made by JamCapture: they take the
+// channels in their order, and one too many is mixed all the same.
+func TestMixFilterOfTracksWithoutNames(t *testing.T) {
+	cfg := &Config{Channels: []Channel{{Name: "guitar", Sources: []string{"hw:capture_FR"}, Volume: 4, AudioMode: "mono"}}}
+	filter, _ := cfg.BuildMixFilterForFile(&MKVAnalysis{Tracks: []TrackInfo{
+		{Title: "Track 0", Untitled: true, Channels: 1},
+		{Title: "Track 1", Untitled: true, Channels: 1},
+	}})
+	for _, want := range []string{"[0:0]volume=4.0", "[0:1]volume=1.0", "amix=inputs=2"} {
+		if !strings.Contains(filter, want) {
+			t.Errorf("mix filter misses %q: %s", want, filter)
+		}
+	}
+}

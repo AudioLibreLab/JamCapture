@@ -64,6 +64,24 @@ await use('remix without the mic', async () => {
   await page.click('[data-remix-close]');
 });
 
+await use('remix with another profile than the one of the recording', async () => {
+  const settings = await open('/config');
+  const profile = async name => {
+    await settings.click(`[data-activate="${name}"]`);
+    await settings.says('#note', `Profile ${name} active`);
+  };
+  await profile('solo'); // the guitar only
+  await page.click('[data-remix]', { row: 'bravo' });
+  await page.choose('[data-vol=mic]', '0');
+  await page.click('[data-render]');
+  await page.says('#note', 'Mix saved: bravo', 15);
+  check(level(fileOf('bravo', 'flac'), 0, MIC) < QUIET, 'the mic, not in this profile, is gone');
+  check(level(fileOf('bravo', 'flac'), 0, GUITAR) > LOUD, 'the guitar is still there');
+  await page.click('[data-remix-close]');
+  await profile('band');
+  await settings.close();
+});
+
 await use('a backing track keeps its loops: off, on, renamed, and stays without its song', async () => {
   await page.click('[data-backing-on]', { row: 'bravo' });
   await page.says('#note', 'REC will play bravo');
