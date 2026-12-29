@@ -1,7 +1,7 @@
 // When things go wrong: a computer that freezes, a folder that cannot be
 // written, wrong names and links.
-import { chmodSync } from 'node:fs';
-import { check, end, fileOf, files, GUITAR, killJamCapture, level, LOUD, open, pickUp, read, RECORDINGS, same, sleep, startJamCapture, use } from './lib.mjs';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { BACKING, check, chooseBacking, end, fileOf, files, GUITAR, killJamCapture, level, LOUD, open, pickUp, read, RECORDINGS, same, sleep, startJamCapture, use } from './lib.mjs';
 
 const server = Number(process.env.SERVER_PID);
 const page = await open('/');
@@ -75,6 +75,20 @@ await use('JamCapture crashes during a take', async () => {
   await sleep(3);
   await page.stop();
   check(level(fileOf('Again', 'mkv'), 0, GUITAR) > LOUD, 'REC works again');
+});
+
+await use('a damaged backing track', async () => {
+  writeFileSync(`${BACKING}/Damaged.mp3`, 'not music');
+  await chooseBacking('Damaged.mp3');
+  await page.go('/');
+  await page.says('#backing-name', 'Damaged');
+  await page.type('#song', 'Alone');
+  await page.rec();
+  await page.says('#detail', 'Could not play the backing track');
+  same(await page.text('#state'), 'Recording', 'the take goes on');
+  await sleep(1);
+  await page.stop();
+  check(level(fileOf('Alone', 'mkv'), 0, GUITAR) > LOUD, 'and has the guitar');
 });
 
 await end();
