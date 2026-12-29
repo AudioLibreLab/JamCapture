@@ -1,10 +1,14 @@
 package audio
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -195,12 +199,43 @@ func parsePwDump() ([]map[string]interface{}, bool) {
 		slog.Debug("pw-dump failed", "error", err)
 		return nil, false
 	}
-	var objects []map[string]interface{}
-	if err := json.Unmarshal(output, &objects); err != nil {
-		slog.Debug("pw-dump parse failed", "error", err)
+	objects, err := parseDump(output)
+	if err != nil {
+		slog.Warn("Cannot read the list of apps and inputs from pw-dump", "error", err)
 		return nil, false
 	}
 	return objects, true
+}
+
+// parseDump reads what pw-dump printed: a list of objects, and one more list
+// for each change that came while it ran, before or after. There, an object
+// without info is gone.
+func parseDump(output []byte) ([]map[string]interface{}, error) {
+	var objects []map[string]interface{}
+	place := map[int]int{} // of each id in objects
+	lists := json.NewDecoder(bytes.NewReader(output))
+	for {
+		var list []map[string]interface{}
+		if err := lists.Decode(&list); errors.Is(err, io.EOF) {
+			return slices.DeleteFunc(objects, func(o map[string]interface{}) bool { return o == nil }), nil
+		} else if err != nil {
+			return nil, err
+		}
+		for _, obj := range list {
+			id, known := objID(obj)
+			at, seen := place[id]
+			switch gone := obj["type"] == nil && obj["info"] == nil; {
+			case known && seen && gone:
+				objects[at] = nil
+				delete(place, id)
+			case known && seen:
+				objects[at] = obj
+			case !gone:
+				place[id] = len(objects)
+				objects = append(objects, obj)
+			}
+		}
+	}
 }
 
 // isPortNodeRunning returns true only when the node hosting the port is actively processing audio.
