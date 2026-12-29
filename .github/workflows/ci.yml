@@ -105,7 +105,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
-          pipewire pipewire-bin pipewire-jack wireplumber dbus dbus-user-session \
+          pipewire pipewire-bin pipewire-jack pipewire-pulse wireplumber dbus dbus-user-session \
           ffmpeg bc python3 curl
 
     - name: End-to-end tests
@@ -118,6 +118,24 @@ jobs:
           echo "PipeWire sinks:"; pw-link -i | head -20
           timeout 900 ./tests/e2e.sh 1
         '
+
+    - name: Set up Node.js (built-in WebSocket, to drive Chrome)
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: A simulated musician records, plays over a take and practises a loop
+      run: JOBS=2 ./tests/musician.sh takes loops
+
+    - name: Keep the pictures and logs of a failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: musician
+        path: |
+          /tmp/jc-*/*.png
+          /tmp/jc-*/*.log
+        if-no-files-found: ignore
 
   phone:
     # Every page of the web UI fits a phone screen (headless Chrome, no audio)

@@ -43,6 +43,7 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `./jamcapture serve --port 8080` | Start the web server |
 | `JAMCAPTURE_WEB_DIR=web go run . serve` | Same, reading the pages from the folder at each request, to edit them; without it, a program shows its own pages |
 | `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |
+| `./tests/musician.sh [scenario...]` | A simulated musician in a real Chrome, in private PipeWire sessions; CI runs `takes` and `loops` |
 | `./tests/phone.sh` | Every web page fits a phone screen (headless Chrome, Node 22+); run in CI |
 
 CI (`.github/workflows/ci.yml`) runs vet, `go test -race` (with FFmpeg) and the `nosystray`
