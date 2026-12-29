@@ -179,11 +179,15 @@ export async function open(path, { phone } = {}) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const tell = (method, params) => send(method, params, sessionId);
-  const page = { path, broken: [] };
+  const page = { path, broken: [], stays: false, asked: 0 }; // stays: the answer to "Leave this page?"
   listeners.push(msg => {
     if (msg.sessionId === sessionId && msg.method === 'Runtime.exceptionThrown') {
       const { exception, text } = msg.params.exceptionDetails;
       page.broken.push((exception && exception.description) || text);
+    }
+    if (msg.sessionId === sessionId && msg.method === 'Page.javascriptDialogOpening') {
+      page.asked++;
+      tell('Page.handleJavaScriptDialog', { accept: !page.stays });
     }
   });
   await tell('Page.enable');

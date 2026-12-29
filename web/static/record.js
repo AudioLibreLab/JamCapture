@@ -1394,6 +1394,12 @@
                 refreshBackingTracks();
             }
         });
+        // Leaving the page would cut the backing track of the take: the browser asks.
+        window.addEventListener('beforeunload', e => {
+            if (backingRun) {
+                e.preventDefault();
+            }
+        });
         // Back from the Practice page, this page may come as it was left.
         window.addEventListener('pageshow', e => {
             if (e.persisted) {

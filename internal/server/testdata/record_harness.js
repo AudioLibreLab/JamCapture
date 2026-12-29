@@ -925,6 +925,22 @@ async function pressRec() {
         await flush();
         if (asks() || !apps.find(a => a.id === id).enabled) fail('one click is enough');
         if (apps.filter(a => a.enabled).length !== 1) fail('the others are not ticked');
+    } else if (scenario === 'leaving-during-a-take') {
+        // The browser that leaves the page stops playing: it asks before.
+        const asks = () => { let asked = false; if (pageOn.beforeunload) pageOn.beforeunload({ preventDefault: () => { asked = true; } }); return asked; };
+        if (asks()) fail('asks at rest');
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3000);
+        if (!asks()) fail('leaves without asking');
+        state = { status: 'STANDBY' };
+        await advance(1000);
+        if (asks()) fail('asks after STOP');
+        clickId('backing-switch');
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3000);
+        if (asks()) fail('asks without a backing track');
     } else if (scenario === 'backing-cannot-play') {
         // A damaged file: said during the take, which goes on.
         const play = player.play;
