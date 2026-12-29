@@ -259,3 +259,27 @@ func TestUniqueSongNameSkipsNamesWithLaterTakeOnly(t *testing.T) {
 		t.Fatalf("uniqueSongName = %q, want a new name while song-take02.mkv exists", got)
 	}
 }
+
+// STOP before anything was recorded: the session is over, without an error.
+func TestStopSessionNothingRecorded(t *testing.T) {
+	jcs, _, rec := newSessionServiceRec(t)
+	jcs.SetTakesMode(true, false)
+	if _, err := jcs.StartReady("Blues"); err != nil {
+		t.Fatal(err)
+	}
+	rec.stopErr = audio.ErrNothingRecorded
+	if _, err := jcs.StopSession(); !errors.Is(err, audio.ErrNothingRecorded) {
+		t.Errorf("StopSession = %v", err)
+	}
+	if got := jcs.GetLastError(); got != "" {
+		t.Errorf("says %q", got)
+	}
+	jcs.takesMu.Lock()
+	defer jcs.takesMu.Unlock()
+	if jcs.armedAuto {
+		t.Error("the mode of the session is kept, as if it went on")
+	}
+	if jcs.currentSong != "" {
+		t.Errorf("current song %q", jcs.currentSong)
+	}
+}

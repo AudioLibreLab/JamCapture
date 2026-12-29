@@ -4,6 +4,7 @@ package systray
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -151,6 +152,10 @@ func (st *SystemTray) handleStop() {
 
 	// The service splits the recording if the session was armed for auto takes
 	res, err := st.service.StopSession()
+	if errors.Is(err, service.ErrNothingRecorded) {
+		st.showNotification("Recording Stopped", "Nothing was recorded")
+		return
+	}
 	if err != nil {
 		slog.Error("Failed to stop recording", "error", err)
 		st.showNotification("Stop Failed", fmt.Sprintf("Failed to stop recording: %v", err))

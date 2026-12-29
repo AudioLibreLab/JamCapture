@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,4 +146,36 @@ func TestStopIsNotABreak(t *testing.T) {
 	if _, err := os.Stat(file); err != nil {
 		t.Error(err)
 	}
+}
+
+// STOP before FFmpeg has written anything: not a failure, there is no take.
+func TestStopRightAfterTheStart(t *testing.T) {
+	for name, script := range map[string]string{
+		"no file":     `trap 'exit 255' INT; while :; do sleep 0.05; done`,
+		"empty file":  `: > "$out"; trap 'exit 255' INT; while :; do sleep 0.05; done`,
+		"not started": `exec sleep 5`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _, file := recordWith(t, script)
+			time.Sleep(200 * time.Millisecond)
+			if err := r.Stop(); !errors.Is(err, ErrNothingRecorded) {
+				t.Errorf("Stop = %v", err)
+			}
+			if status, session := r.GetStatus(); status != StatusStandby || session != nil {
+				t.Errorf("status %s, session %v", status, session)
+			}
+			if _, err := os.Stat(file); err == nil {
+				t.Error("an empty file is left: it would be listed as a song")
+			}
+		})
+	}
+	t.Run("after a while", func(t *testing.T) {
+		r, _, _ := recordWith(t, `trap 'exit 255' INT; while :; do sleep 0.05; done`)
+		r.mutex.Lock()
+		r.startedAt = r.startedAt.Add(-time.Minute)
+		r.mutex.Unlock()
+		if err := r.Stop(); err == nil || errors.Is(err, ErrNothingRecorded) {
+			t.Errorf("a minute is lost, Stop = %v", err)
+		}
+	})
 }
