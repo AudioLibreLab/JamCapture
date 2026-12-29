@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -468,6 +469,10 @@ func (s *JamCaptureService) TakesMode() (bool, bool) {
 	return s.modeAuto, s.modeKeepFull
 }
 
+// ErrNothingRecorded is returned by a STOP right after the start: the session
+// is over, without a take.
+var ErrNothingRecorded = audio.ErrNothingRecorded
+
 // StopSession implements Service.
 func (s *JamCaptureService) StopSession() (StopResult, error) {
 	res := StopResult{Song: s.CurrentSongName()}
@@ -485,7 +490,9 @@ func (s *JamCaptureService) StopSession() (StopResult, error) {
 	armed, keepFull := s.armedAuto, s.armedKeepFull
 	s.armedAuto, s.armedKeepFull = false, false
 	s.takesMu.Unlock()
-	if err := s.StopRecording(); err != nil {
+	if err := s.StopRecording(); errors.Is(err, ErrNothingRecorded) {
+		return res, err
+	} else if err != nil {
 		// Still recording: the session keeps its mode
 		s.takesMu.Lock()
 		s.armedAuto, s.armedKeepFull = armed, keepFull
@@ -530,7 +537,7 @@ func (s *JamCaptureService) FinishSession() {
 // StopRecording stops the current recording session
 func (s *JamCaptureService) StopRecording() error {
 	err := s.getRecorder().Stop()
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNothingRecorded) {
 		s.setLastError(fmt.Sprintf("Failed to stop recording: %v", err))
 	} else {
 		s.clearLastError()

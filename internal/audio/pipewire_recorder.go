@@ -3,6 +3,7 @@ package audio
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -72,6 +73,7 @@ type PipeWireRecorder struct {
 
 	// Source monitoring
 	sourceMonitorStop chan struct{}
+	startedAt         time.Time     // of the recording
 	recordAnyway      chan struct{} // tells it not to wait for the missing instruments
 
 	// Channel status cache, guarded by its own mutex (not r.mutex) so that
@@ -223,7 +225,8 @@ func (r *PipeWireRecorder) StartRecording() error {
 	// Start background goroutine to monitor FFmpeg and handle connections
 	r.stopChan = make(chan struct{})
 	go r.recordingWorker(enabledChannels, r.stopChan)
-	go r.watchFFmpeg(r.ffmpeg, time.Now())
+	r.startedAt = time.Now()
+	go r.watchFFmpeg(r.ffmpeg, r.startedAt)
 	r.letSleep = keepAwake()
 
 	return nil
@@ -246,6 +249,13 @@ func (r *PipeWireRecorder) recordingWorker(enabledChannels []config.Channel, sto
 	// Wait for recording to be stopped
 	<-stop
 }
+
+// ErrNothingRecorded is returned by a STOP that came before the first sound
+// was written: the session is over, without a take.
+var ErrNothingRecorded = errors.New("nothing was recorded yet")
+
+// atOnce is how soon a STOP finds no file yet, on a slow computer too.
+const atOnce = 3 * time.Second
 
 // giveUp ends a take that records nothing: watchFFmpeg then sees it broken.
 func (r *PipeWireRecorder) giveUp(reason string, stop <-chan struct{}) {
@@ -380,6 +390,12 @@ func (r *PipeWireRecorder) Stop() error {
 
 	// Validate output file
 	if err := r.validateOutputFile(); err != nil {
+		if time.Since(r.startedAt) < atOnce {
+			os.Remove(r.session.OutputFile) // empty: it would be listed as a song
+			r.status = StatusStandby
+			r.session = nil
+			return ErrNothingRecorded
+		}
 		r.status = StatusError
 		return err
 	}

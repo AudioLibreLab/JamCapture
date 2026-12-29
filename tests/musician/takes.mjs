@@ -49,6 +49,26 @@ await use('a double click on REC, then on STOP', async () => {
   same(files(RECORDINGS).length, before + 2, 'one take: its tracks and its mix');
 });
 
+await use('STOP as soon as it records', async () => {
+  for (let i = 0; i < 3; i++) {
+    // Faster than a hand: the click comes with the word.
+    await page.js(() => {
+      const state = document.getElementById('state');
+      new MutationObserver((_, me) => {
+        if (state.textContent !== 'Recording') return;
+        me.disconnect();
+        const stop = setInterval(() => {
+          const rec = document.getElementById('rec');
+          if (!rec.disabled) { clearInterval(stop); rec.click(); }
+        }, 5);
+      }).observe(state, { childList: true, characterData: true, subtree: true });
+    });
+    await page.click('#rec');
+    await sleep(3);
+    same([await page.text('#state'), await page.text('#detail')], ['Ready to record', ''], 'no error');
+  }
+});
+
 await use('the page is loaded again, another tab stops', async () => {
   await page.type('#song', 'Tabs');
   await page.rec();

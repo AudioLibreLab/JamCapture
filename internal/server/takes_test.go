@@ -26,6 +26,7 @@ type takesFakeService struct {
 	song               string
 	modeAuto, modeKeep bool
 	stopRet            service.StopResult
+	stopErr            error
 	stops              int
 	mixed              []string
 	single             bool
@@ -69,7 +70,7 @@ func (f *takesFakeService) StopSession() (service.StopResult, error) {
 	f.stops++
 	res := f.stopRet
 	res.Song = f.song
-	return res, nil
+	return res, f.stopErr
 }
 
 func (f *takesFakeService) Mix(song string) error {
@@ -302,5 +303,18 @@ func TestLatestRecordingAfterFormatChange(t *testing.T) {
 		if got := strings.Join(latestFiles(t, s), ","); got != "new"+ext {
 			t.Errorf("files = %s, want new%s", got, ext)
 		}
+	}
+}
+
+// STOP before anything was recorded: no error, and nothing to mix.
+func TestStopWithNothingRecorded(t *testing.T) {
+	f := &takesFakeService{stopErr: service.ErrNothingRecorded}
+	s := newTakesServer(f)
+	s.cfg.AutoMix = true
+	if body := post(t, s, "/stop", nil, s.handleStopRecording); body["success"] != true || body["error"] != nil {
+		t.Errorf("answer %v", body)
+	}
+	if len(f.mixed) != 0 {
+		t.Errorf("mixed %v", f.mixed)
 	}
 }

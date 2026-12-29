@@ -671,6 +671,11 @@ func (s *Server) handleStopRecording(w http.ResponseWriter, r *http.Request) {
 
 	// Stop recording; the service splits it if the session was armed for auto takes
 	res, err := s.service.StopSession()
+	if errors.Is(err, service.ErrNothingRecorded) { // STOP right after REC: no take, nothing to mix
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "message": "Nothing was recorded"})
+		return
+	}
 	if err != nil {
 		s.sendErrorResponse(w, http.StatusInternalServerError,
 			fmt.Sprintf("Failed to stop recording: %v", err),
