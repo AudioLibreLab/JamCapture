@@ -191,6 +191,12 @@ export async function open(path, { phone } = {}) {
   await tell('Emulation.setDeviceMetricsOverride', phone ? { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }
     : { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
 
+  // Headless Chrome gives itself another name.
+  const { userAgent } = await send('Browser.getVersion');
+  const version = userAgent.match(/Chrome\/(\d+)/)[1];
+  await tell('Emulation.setUserAgentOverride', { userAgent: userAgent.replace('HeadlessChrome', 'Chrome'), userAgentMetadata: {
+    brands: ['Google Chrome', 'Chromium'].map(brand => ({ brand, version })), platform: 'Linux', platformVersion: '', architecture: 'x86', model: '', mobile: !!phone } });
+
   page.js = async (f, ...args) => {
     const expression = `(${f})(...${JSON.stringify(args)})`;
     const r = await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
