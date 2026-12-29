@@ -1,5 +1,5 @@
 // Recording: a first take, playing over it, two tabs, a cable that comes out.
-import { check, end, fileOf, files, get, GUITAR, level, LOUD, MIC, open, pickUp, plug, QUIET, read, RECORDINGS, same, sleep, until, unplug, use } from './lib.mjs';
+import { BACKING, check, chooseBacking, end, fileOf, files, get, GUITAR, level, LOUD, makeSound, MIC, open, pickUp, plug, QUIET, read, RECORDINGS, same, sleep, tone, until, unplug, use } from './lib.mjs';
 
 const page = await open('/');
 let guitar = pickUp('guitar');
@@ -34,6 +34,23 @@ await use('playing over the first take', async () => {
   check(level(over, 2, GUITAR) > LOUD, 'the first take is on the backing track');
   check(level(over, 1, MIC) > LOUD, 'the mic is on its track');
   check(level(over, 0, GUITAR) < QUIET, 'the guitar, silent, has nothing');
+});
+
+await use('a click on Recordings during a take with a backing track', async () => {
+  makeSound(`${BACKING}/Long.wav`, tone(900), 30);
+  await chooseBacking('Long.wav');
+  await page.go('/');
+  await page.type('#song', 'Stay');
+  await page.rec();
+  await sleep(5);
+  page.stays = true;
+  await page.click('.nav a[href="/recordings"]');
+  await sleep(4);
+  same(page.asked, 1, 'asked once');
+  await page.stop();
+  page.stays = false;
+  const take = fileOf('Stay', 'mkv');
+  check(level(take, 2, 900, read(take).seconds - 2, 1.5) > LOUD, 'staying, the backing track goes on');
   await page.click('#backing-switch'); // the next takes are without it
 });
 
