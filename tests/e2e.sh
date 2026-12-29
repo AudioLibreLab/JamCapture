@@ -18,6 +18,9 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RANDOM_RUNS=${1:-3}
+PART=${JAMCAPTURE_E2E_PART:-all} # session, takes or random: the CI runs them side by side
+case "$PART" in all | session | takes | random) ;; *) echo "no part named $PART"; exit 2 ;; esac
+part() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 PORT=${JAMCAPTURE_E2E_PORT:-8099}
 WORK=$(mktemp -d)
 OUT="$WORK/out"
@@ -220,6 +223,7 @@ web_session() {
     check "$name" "$pattern" "$(take_durations "$name")" "$keep" "$want" "$tol"
 }
 
+if part session; then # -------------------------------------------------------
 # Plain recording (no auto takes): one MKV with both tracks, auto-mixed
 make_audio plain "s1 m8 s1"
 curl -s --max-time 30 -X POST -d "profile=e2e_takes&song=plain" "localhost:$PORT/ready" > /dev/null
@@ -354,6 +358,9 @@ else
 fi
 curl -s --max-time 30 -X POST -d "profile=e2e_takes" "localhost:$PORT/config/select" > /dev/null
 
+fi
+
+if part takes; then # ---------------------------------------------------------
 # Scenarios are kept short (real time) but clear of the limits: songs >= 11 s
 # vs 10 s, gaps >= 6.5 s and breaks <= 4 s vs 5 s. Keep full, a single song
 # and take boundaries are covered by Go tests (internal/takes, service).
@@ -374,6 +381,9 @@ fi
 # between songs (dropped): 2 takes, 2 + 15 + 5 = 22 s and 2 + 12 + 5 = 19 s.
 web_session traps "s6 m6 s3 m6 s7 m4 s7 m12 s6" false
 
+fi
+
+if part random; then # --------------------------------------------------------
 # Two backing apps in one session: song 1 from jc_backing, song 2 from
 # jc_backing2, both summed on the backing track: 2 takes of 2 + 12 + 5 s.
 make_audio two_apps_1 "s6 m12 s4"
@@ -414,6 +424,9 @@ EOF
     web_session "random$seed" "$pattern" false
 done
 
+fi
+
+if part session; then # -------------------------------------------------------
 # JamCapture is closed during a take, by a log out (TERM) or a closed terminal
 # (HUP): the take is ended and mixed, nothing is left recording
 for sig in TERM HUP; do
@@ -452,10 +465,11 @@ if kill -0 "$cli_pid" 2>/dev/null; then
 fi
 wait "$cli_pid" 2>/dev/null || true
 check cli "$pattern" "$(take_durations cli)" false
+fi
 
 echo
 if [ "$FAILURES" -gt 0 ]; then
     echo "❌ $FAILURES e2e check(s) failed"
     exit 1
 fi
-echo "✅ all e2e checks passed"
+echo "✅ all e2e checks passed ($PART)"
