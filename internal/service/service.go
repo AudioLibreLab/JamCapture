@@ -1264,6 +1264,9 @@ func (s *JamCaptureService) AnalyzeMKVFile(filename string) (*MKVAnalysis, error
 func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes map[string]float64) error {
 	// Remove .mkv extension to get the song name
 	songName := strings.TrimSuffix(filename, ".mkv")
+	if s.songInSession(songName) { // its file is not finished
+		return ErrSongInSession
+	}
 	defer s.mixing(songName)()
 
 	// Create mixer with current config
@@ -1287,6 +1290,9 @@ func (s *JamCaptureService) MixWithTrackVolumes(filename string, trackVolumes ma
 func (s *JamCaptureService) MixWithTrackAndGlobalVolumes(filename string, trackVolumes map[string]float64, globalVolume float64) error {
 	// Remove .mkv extension to get the song name
 	songName := strings.TrimSuffix(filename, ".mkv")
+	if s.songInSession(songName) { // its file is not finished
+		return ErrSongInSession
+	}
 	defer s.mixing(songName)()
 
 	// Create mixer with current config

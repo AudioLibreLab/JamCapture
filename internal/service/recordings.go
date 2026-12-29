@@ -177,7 +177,7 @@ func moveToTrash(dir, file string) (string, error) {
 	return dest, nil
 }
 
-// ErrSongInSession is returned when deleting the song being recorded, or
+// ErrSongInSession is returned when deleting or remixing the song being recorded, or
 // being split into takes after STOP.
 var ErrSongInSession = errors.New("this song is being recorded: stop the recording first")
 

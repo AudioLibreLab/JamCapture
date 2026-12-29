@@ -100,7 +100,7 @@ await use('a backing track keeps its loops: off, on, renamed, and stays without 
   same((await backingTracks()).map(t => t.name), ['Charlie.flac'], 'the song is gone, its backing track stays');
 });
 
-await use('the song being recorded cannot be renamed or deleted', async () => {
+await use('the song being recorded cannot be renamed, deleted or remixed', async () => {
   pickUp('guitar');
   const record = await open('/');
   await record.type('#song', 'Live');
@@ -110,6 +110,12 @@ await use('the song being recorded cannot be renamed or deleted', async () => {
   await page.click('[data-delete]', { row: 'Live' });
   await page.says('#note', 'being recorded');
   check((await rename('Live', 'Dead')).includes('being recorded'), 'not renamed');
+  await page.click('[data-remix]', { row: 'Live' });
+  await page.click('[data-render]');
+  await sleep(2);
+  check((await page.text('#note')).includes('stop the recording first'), 'not remixed', await page.text('#note'));
+  same(files(RECORDINGS).filter(f => f.startsWith('Live') && f.endsWith('.flac')), [], 'no mix of an unfinished file');
+  await page.click('[data-remix-close]');
   await record.front();
   await record.stop();
   await record.close();
