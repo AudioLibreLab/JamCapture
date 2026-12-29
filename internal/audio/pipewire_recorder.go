@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -616,8 +615,7 @@ type ffmpegProcess struct {
 
 // startFFmpeg starts the process, reads its output and waits for its end.
 // Ctrl+C or a closed terminal reach JamCapture only, which ends the take in
-// order. If JamCapture dies, the system stops FFmpeg as STOP does: the file is
-// complete, and nothing goes on recording unseen.
+// order. If JamCapture dies, stopWithJamCapture ends the take instead.
 func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -628,24 +626,8 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 		return fmt.Errorf("failed to create stderr pipe: %w", err)
 	}
 
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGINT}
-	p := &ffmpegProcess{cmd: cmd, done: make(chan struct{}), read: make(chan struct{})}
-	started := make(chan error)
-	go func() {
-		// Pdeathsig is about the thread that starts FFmpeg, not the whole of
-		// JamCapture: that thread is kept until FFmpeg ends.
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		err := cmd.Start()
-		started <- err
-		if err != nil {
-			return
-		}
-		// Not cmd.Wait, which would close the pipes on the last messages.
-		p.state, p.err = cmd.Process.Wait()
-		close(p.done)
-	}()
-	if err := <-started; err != nil {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to start FFmpeg: %w", err)
 	}
 
@@ -654,7 +636,9 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 	r.stdoutBuf.Reset()
 	r.stderrBuf.Reset()
 	r.outputMu.Unlock()
+	p := &ffmpegProcess{cmd: cmd, done: make(chan struct{}), read: make(chan struct{})}
 	r.ffmpeg = p
+	stopWithJamCapture(p)
 	var readers sync.WaitGroup
 	readers.Add(2)
 	go func() {
@@ -669,7 +653,35 @@ func (r *PipeWireRecorder) startFFmpeg(cmd *exec.Cmd) error {
 		readers.Wait()
 		close(p.read)
 	}()
+	go func() {
+		// Not cmd.Wait, which would close the pipes on the last messages.
+		p.state, p.err = cmd.Process.Wait()
+		close(p.done)
+	}()
 	return nil
+}
+
+// stopWithJamCapture has FFmpeg stopped as STOP does if JamCapture dies, even
+// by a crash: the file is complete, and nothing goes on recording unseen. A
+// small shell waits for the end of its input, which only JamCapture holds.
+// Not Pdeathsig: it can send several signals, one for each thread that ends,
+// and from the second one FFmpeg leaves the file unfinished.
+func stopWithJamCapture(p *ffmpegProcess) {
+	watch := exec.Command("sh", "-c", `read -r _; kill -INT "$1"`, "sh", strconv.Itoa(p.cmd.Process.Pid))
+	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	_, err := watch.StdinPipe()
+	if err == nil {
+		err = watch.Start()
+	}
+	if err != nil {
+		slog.Warn("The recording would go on after a crash of JamCapture", "error", err)
+		return
+	}
+	go func() {
+		<-p.done
+		watch.Process.Kill() // before its input is closed: the number of FFmpeg may be taken again
+		watch.Wait()
+	}()
 }
 
 // recordingArgs builds the FFmpeg command line of a recording: one JACK client
