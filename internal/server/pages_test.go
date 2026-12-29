@@ -350,9 +350,10 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"nothing-to-play", // says what to do
 		"one-profile",     // nothing to choose: no card
 		"profile-card-from-two",
-		"plain-names",              // without the date of the file name, kept by a rename
-		"backing-restarts",         // a track that ended in READY plays again on RECORDING
-		"latest-actions",           // the icons of the Recordings page
+		"plain-names",      // without the date of the file name, kept by a rename
+		"backing-restarts", // a track that ended in READY plays again on RECORDING
+		"latest-actions",   // the icons of the Recordings page
+		"latest-other-page-stops",
 		"latest-backing-on",        // copied, current, switch on, REC plays it
 		"latest-backing-off",       // the next one takes over, the player stops
 		"latest-backing-off-loops", // they are kept

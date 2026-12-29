@@ -18,12 +18,9 @@
     const progress = window.JCProgress(player);
 
     let status = 'STANDBY';
-    const BROKEN_RELOAD_MS = 3000;
-    const BROKEN_RELOADS = 40; // two minutes, for the mix of a long recording
-    let brokenPolls = 0;
+    let mixes = null;           // made since JamCapture started: one more, a new take to list
     const NO_SOUND_MS = 15000; // time to pick up the guitar
     let heard = false;         // an instrument, since REC
-    let brokenLoad = 0;
     let session = null;
     let channelNames = [];
     let suggestedSong = '';
@@ -226,16 +223,11 @@
             } else if (previous === 'STANDBY' && status !== 'STANDBY' && !busy && !backingRun) {
                 lastError = ''; // started from another page
             }
-            if (previous === 'RECORDING' && status !== 'RECORDING') {
-                loadLatest();
-                // Broken: the server mixes what was kept, and nobody waits for /stop.
-                brokenPolls = status === 'ERROR' ? BROKEN_RELOADS : 0;
-            } else if (status !== 'ERROR') {
-                brokenPolls = 0;
-            }
-            if (brokenPolls > 0 && Date.now() - brokenLoad >= BROKEN_RELOAD_MS) {
-                brokenPolls--;
-                brokenLoad = Date.now();
+            // The mix comes after the end of the take, which another page, the
+            // tray or a failure may have ended.
+            const mixed = mixes !== null && mixes !== data.mixes;
+            mixes = data.mixes;
+            if (mixed || (previous === 'RECORDING' && status !== 'RECORDING')) {
                 loadLatest();
             }
             if (status === 'STANDBY' && previous !== 'STANDBY') {

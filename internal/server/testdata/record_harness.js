@@ -75,6 +75,7 @@ player.removeAttribute = k => { if (k === 'src') player.src = ''; };
 // ----- fake server -----
 let state = { status: 'STANDBY', session: null };
 let statusCalls = 0;
+let mixes = 0; // done since JamCapture started
 let down = false; // JamCapture is no longer there
 let holdStatus = false;
 const held = [];
@@ -82,6 +83,7 @@ let holdStop = false;        // /stop answers once the mix is written
 const heldStop = [];
 let latestFile = '';
 let recordings = [];
+let recordingsRead = 0;
 const plain = { loop: { enabled: false, start: 0, end: 0 }, speed: 100 };
 const track = name => ({ name, stream_url: '/bt/' + name, is_selected: false, settings: plain });
 let takesMode = { auto_takes: false, keep_full: false };
@@ -100,7 +102,7 @@ let linkRefused = '';
 let suggested = 'Jam';
 const posts = [];
 const routes = {
-    '/status': () => ({ status: state.status, session: state.session, message: state.message, suggested_song: suggested,
+    '/status': () => ({ status: state.status, session: state.session, message: state.message, suggested_song: suggested, mixes,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
     '/api/backingtracks': () => (backingFails ? { success: false, error: 'disk' } : { backingtracks: backing }),
     '/api/backingtracks/select': body => { select(JSON.parse(body).name); return { success: true }; },
@@ -154,7 +156,7 @@ const routes = {
     '/record-anyway': () => { state = { status: 'RECORDING', session: { song_name: 'Blues', not_connected: ['mic'] } }; return { success: true }; },
     '/cancel': () => { state = { status: 'STANDBY', session: null }; return { success: true }; },
     '/api/takes-mode': () => takesMode,
-    '/api/recordings': () => ({ success: true, recordings }),
+    '/api/recordings': () => { recordingsRead++; return { success: true, recordings }; },
     '/api/latest-recording': () => (latestFile ? { success: true, file_name: latestFile } : { success: false }),
     '/config/active': () => ({ active_profile: activeProfile }),
     '/config/profiles': () => ({ profiles }),
@@ -775,6 +777,20 @@ async function pressRec() {
         hear({ guitar: false, mic: false, backingtrack: false });
         await advance(1200);
         if (el('detail').textContent !== text) fail('the sound of the last take counts: ' + el('detail').textContent);
+    } else if (scenario === 'latest-other-page-stops') {
+        // STOP from another tab, or from the tray: the mix comes after STANDBY.
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(2000);
+        state = { status: 'STANDBY', session: null };
+        await advance(3000);
+        latestFile = 'New.flac';
+        mixes++;
+        await advance(1000);
+        if (!latest().includes('New')) fail('the new take is missing: ' + latest());
+        const reads = () => recordingsRead;
+        const before = reads();
+        await advance(5000);
+        if (reads() !== before) fail('the list is read again for nothing');
     } else if (scenario === 'recording-breaks') {
         await pressRec();
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };
@@ -787,7 +803,8 @@ async function pressRec() {
         if (el('rec')['attr_aria-label'] === 'Stop') fail('STOP still offered');
         // The mix of what was kept comes later.
         latestFile = 'Kept.flac';
-        await advance(6000);
+        mixes++;
+        await advance(1000);
         if (!latest().includes('Kept')) fail('what was kept is not listed: ' + latest());
         if (el('detail').textContent !== text) fail('the warning went away by itself');
         // REC again: the page asks for the status once more before the session is ready.

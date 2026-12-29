@@ -81,6 +81,7 @@ await use('the page is loaded again, another tab stops', async () => {
   await other.close();
   await page.front();
   await page.says('#state', 'Ready to record');
+  await page.says('#latest-list', 'Tabs');
   check(level(fileOf('Tabs', 'flac'), 0, GUITAR) < QUIET, 'the take is there, the guitar was silent');
 });
 

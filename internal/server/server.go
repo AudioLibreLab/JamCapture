@@ -67,6 +67,7 @@ type StatusResponse struct {
 	Config        *ResolvedConfigInfo       `json:"resolved_config"`
 	ActiveProfile string                    `json:"active_profile"`
 	SuggestedSong string                    `json:"suggested_song"`
+	Mixes         int64                     `json:"mixes"` // made since the start: one more, a new take to list
 }
 
 // ResolvedConfigInfo contains configuration information for the UI
@@ -774,6 +775,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Config:        resolvedConfig,
 		ActiveProfile: s.currentProfile(),
 		SuggestedSong: s.service.SuggestedSongName(),
+		Mixes:         s.service.MixCount(),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
