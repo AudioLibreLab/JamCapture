@@ -27,8 +27,8 @@ var nonBlockingPlayers = map[string]bool{
 }
 
 func (p *Player) Play(songName string) error {
-	cleanName := util.CleanFileName(songName)
-	audioFile := filepath.Join(p.cfg.Output.Directory, cleanName+"."+p.cfg.Output.Format)
+	ext := "." + p.cfg.Output.Format
+	audioFile := filepath.Join(p.cfg.Output.Directory, util.SongName(p.cfg.Output.Directory, songName, ext)+ext)
 
 	if _, err := os.Stat(audioFile); err != nil {
 		return fmt.Errorf("audio file not found: %s", audioFile)

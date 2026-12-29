@@ -1290,8 +1290,8 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 			ModTime:      info.ModTime(),
 			ModTimeHuman: modTimeHuman,
 			Extension:    ext,
-			StreamURL:    fmt.Sprintf("/api/files/stream/%s", file.Name()),
-			DownloadURL:  fmt.Sprintf("/api/files/download/%s", file.Name()),
+			StreamURL:    "/api/files/stream/" + url.PathEscape(file.Name()),
+			DownloadURL:  "/api/files/download/" + url.PathEscape(file.Name()),
 		}
 
 		audioFiles = append(audioFiles, fileInfo)
@@ -3002,7 +3002,7 @@ func (s *Server) handleMixRender(w http.ResponseWriter, r *http.Request) {
 		"success":     true,
 		"message":     fmt.Sprintf("Mix created successfully for %s", req.Filename),
 		"output_file": outputFile,
-		"stream_url":  fmt.Sprintf("/api/mix/stream/%s", outputFile),
+		"stream_url":  "/api/mix/stream/" + url.PathEscape(outputFile),
 	})
 }
 

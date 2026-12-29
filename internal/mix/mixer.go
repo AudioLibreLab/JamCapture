@@ -40,9 +40,9 @@ func encoder(format string) string {
 }
 
 func (m *Mixer) Mix(songName string) error {
-	cleanName := util.CleanFileName(songName)
-	inputFile := filepath.Join(m.cfg.Output.Directory, cleanName+".mkv")
-	outputFile := filepath.Join(m.cfg.Output.Directory, cleanName+"."+m.cfg.Output.Format)
+	name := util.SongName(m.cfg.Output.Directory, songName, ".mkv")
+	inputFile := filepath.Join(m.cfg.Output.Directory, name+".mkv")
+	outputFile := filepath.Join(m.cfg.Output.Directory, name+"."+m.cfg.Output.Format)
 
 	// Check if input file exists
 	if _, err := os.Stat(inputFile); err != nil {
@@ -126,11 +126,11 @@ func (m *Mixer) MixWithChannelAndGlobalVolumes(songName string, channelVolumes m
 
 // mixWithGlobalVolume performs the actual mixing with global volume control
 func (m *Mixer) mixWithGlobalVolume(songName string, globalVolume float64) error {
-	cleanName := util.CleanFileName(songName)
+	name := util.SongName(m.cfg.Output.Directory, songName, ".mkv")
 
 	// Build file paths
-	inputFile := filepath.Join(m.cfg.Output.Directory, fmt.Sprintf("%s.mkv", cleanName))
-	outputFile := filepath.Join(m.cfg.Output.Directory, fmt.Sprintf("%s.%s", cleanName, m.cfg.Output.Format))
+	inputFile := filepath.Join(m.cfg.Output.Directory, fmt.Sprintf("%s.mkv", name))
+	outputFile := filepath.Join(m.cfg.Output.Directory, fmt.Sprintf("%s.%s", name, m.cfg.Output.Format))
 
 	// Check if input file exists
 	if _, err := os.Stat(inputFile); os.IsNotExist(err) {

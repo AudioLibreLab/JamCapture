@@ -651,7 +651,7 @@ func (s *JamCaptureService) GetRecordingStatus() (RecordingStatus, *RecordingSes
 // mixed follows every successful mix of a song: its file is the last one mixed,
 // and the backing track copied from the song becomes the new mix.
 func (s *JamCaptureService) mixed(songName string) {
-	file := songName + "." + s.getOutputExtension()
+	file := util.SongName(s.GetConfig().Output.Directory, songName, ".mkv") + "." + s.getOutputExtension()
 	if err := s.updateLastMixedFile(file); err != nil {
 		slog.Error("Failed to update last mixed file", "error", err, "filename", file)
 	}
@@ -1232,7 +1232,7 @@ func (s *JamCaptureService) ListMKVFiles() ([]MKVFileInfo, error) {
 			ModTime:      info.ModTime(),
 			ModTimeHuman: info.ModTime().Format("2006-01-02 15:04:05"),
 			StreamURL:    "/api/backingtracks/stream/" + url.PathEscape(file.Name()),
-			AnalyzeURL:   fmt.Sprintf("/api/mix/analyze/%s", file.Name()),
+			AnalyzeURL:   "/api/mix/analyze/" + url.PathEscape(file.Name()),
 			DownloadURL:  "/api/files/download/" + url.PathEscape(file.Name()),
 		}
 
