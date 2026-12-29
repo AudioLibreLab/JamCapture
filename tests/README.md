@@ -44,3 +44,27 @@ It covers:
 Needs a running PipeWire (with WirePlumber), `pw-cli`, `pw-link`, `pw-play`, `pw-jack`,
 `ffmpeg`, `ffprobe`, `python3`, `curl` and `bc`. CI runs it on a headless PipeWire
 (`.github/workflows/ci.yml`, job `e2e`).
+
+## A simulated musician
+
+```bash
+./tests/musician.sh                  # every scenario, three at a time, about two minutes
+./tests/musician.sh takes loops      # some of them; the CI runs these two
+JAMCAPTURE=~/go/bin/jamcapture ./tests/musician.sh   # an installed program, not this folder
+```
+
+Real clicks and keys in a real Chrome (headless), a fake guitar and mic, real recordings whose
+sound is measured. Each scenario (`musician/*.mjs`) has its own PipeWire session and folders: the
+sound card, the apps and the recordings of the computer are not touched, and nothing is heard.
+
+| Scenario | What the musician does |
+|---|---|
+| `takes` | records, plays over a take, double clicks, uses two tabs, loses the cable of the guitar |
+| `loops` | sets A and B, saves loops, listens, records over one, on a phone too |
+| `recordings` | listens, renames, remixes, makes backing tracks, downloads and deletes several songs |
+| `apps` | adds a player in Settings, records two songs with auto takes, changes the language |
+| `trouble` | wrong names and links, a computer that freezes, a folder that cannot be written |
+
+A scenario that fails says where its folder is: pictures of the pages, logs, recordings.
+Needs what `e2e.sh` needs, with `pipewire-pulse`, `dbus-run-session`, Chrome and Node 22+.
+Not covered: a real sound card, a real phone, a recording of an hour.
