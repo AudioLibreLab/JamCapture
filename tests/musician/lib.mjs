@@ -29,7 +29,7 @@ let shoot = async () => {};
 
 export function check(good, name, seen) {
   if (!good) failures++;
-  console.log(`${good ? '✅' : '❌'} ${name}${good ? '' : `: ${JSON.stringify(seen)}`}`);
+  console.log(`${good ? '✅' : '❌'} ${name}${good || seen === undefined ? '' : `: ${JSON.stringify(seen)}`}`);
 }
 
 export const same = (seen, wanted, name) => check(isDeepStrictEqual(seen, wanted), name, { seen, wanted });

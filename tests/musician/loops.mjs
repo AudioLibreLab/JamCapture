@@ -1,6 +1,6 @@
 // Practising a passage, then REC over it. The song: 300 Hz, 600 Hz from 10 s
 // to 14 s (the passage), then 1200 Hz.
-import { BACKING, backingTracks, check, chooseBacking, end, fileOf, level, LOUD, makeSound, open, QUIET, read, same, sleep, use } from './lib.mjs';
+import { BACKING, backingTracks, check, chooseBacking, end, fileOf, level, LOUD, makeSound, open, read, same, sleep, use } from './lib.mjs';
 
 makeSound(`${BACKING}/Song.flac`, '0.4*sin(2*PI*t*if(lt(t,10),300,if(lt(t,14),600,1200)))', 24);
 makeSound(`${BACKING}/Other.flac`, '0.4*sin(2*PI*700*t)', 12);
@@ -77,7 +77,8 @@ await use('REC plays the loop', async () => {
   const seconds = read(take).seconds - 5; // the count-in, then more than one pass
   check(seconds > 4.5, 'more than one pass', seconds);
   const [before, passage, after] = [300, 600, 1200].map(hertz => level(take, 2, hertz, 4, seconds));
-  check(passage > LOUD && before < QUIET && after < QUIET, 'the take has the passage, and only it', { before, passage, after });
+  // Compared with the passage: a slow computer clicks, and a click has every note.
+  check(passage > LOUD && Math.max(before, after) < passage - 25, 'the take has the passage, and only it', { before, passage, after });
   same((await settings()).loops.find(l => l.name === 'Solo').speed, 100, 'the saved loop keeps its speed');
   await record.close();
 });
