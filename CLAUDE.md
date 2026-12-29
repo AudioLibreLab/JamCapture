@@ -47,7 +47,7 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `./tests/phone.sh` | Every web page fits a phone screen (headless Chrome, Node 22+); run in CI |
 
 CI (`.github/workflows/ci.yml`) runs vet, `go test -race` (with FFmpeg) and the `nosystray`
-build, plus `tests/e2e.sh` on a headless PipeWire (job `e2e`, ~5 min) and `tests/phone.sh` (job `phone`), on every push and pull request. Never report tests as passing without having run them.
+build, plus `tests/e2e.sh` on a headless PipeWire (job `e2e`, ~5 min), `tests/musician.sh takes loops` (job `musician`) and `tests/phone.sh` (job `phone`), on every push and pull request. Never report tests as passing without having run them.
 
 ## Recording rules (do not break)
 

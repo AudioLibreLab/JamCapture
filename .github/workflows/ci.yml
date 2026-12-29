@@ -105,7 +105,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
-          pipewire pipewire-bin pipewire-jack pipewire-pulse wireplumber dbus dbus-user-session \
+          pipewire pipewire-bin pipewire-jack wireplumber dbus dbus-user-session \
           ffmpeg bc python3 curl
 
     - name: End-to-end tests
@@ -118,6 +118,26 @@ jobs:
           echo "PipeWire sinks:"; pw-link -i | head -20
           timeout 900 ./tests/e2e.sh 1
         '
+
+  musician:
+    # Real clicks in Chrome, fake instruments, recordings that are measured
+    name: A simulated musician
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Install PipeWire and FFmpeg
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          pipewire pipewire-bin pipewire-jack pipewire-pulse wireplumber dbus dbus-user-session \
+          ffmpeg python3 curl
 
     - name: Set up Node.js (built-in WebSocket, to drive Chrome)
       uses: actions/setup-node@v4
