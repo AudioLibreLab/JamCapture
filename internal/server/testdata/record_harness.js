@@ -881,6 +881,26 @@ async function pressRec() {
         await advance(2500);
         await pressRec();
         if (player.src !== '/bt/Phone.flac') fail('REC plays ' + player.src);
+    } else if (scenario === 'backing-cannot-play') {
+        // A damaged file: said during the take, which goes on.
+        const play = player.play;
+        player.play = () => Promise.reject(new Error('no supported source'));
+        await pressRec();
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3000);
+        const detail = () => (el('detail').classList.contains('hidden') ? '' : el('detail').textContent);
+        if (!detail().includes('Could not play the backing track')) fail('during the take: ' + detail());
+        if (!el('card').classList.contains('rec') || el('card').classList.contains('error')) fail('the take goes on');
+        state.session.not_connected = ['guitar'];
+        await advance(1000);
+        if (!detail().includes('Could not play') || !detail().includes('guitar: not connected')) fail('both: ' + detail());
+        // The next take, started from another page, has nothing to do with it.
+        await pressRec();
+        player.play = play;
+        await advance(1000);
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(1000);
+        if (detail()) fail('the next take: ' + detail());
     } else if (scenario === 'server-gone') {
         // JamCapture dies during a take: the page must not go on saying that it records.
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };

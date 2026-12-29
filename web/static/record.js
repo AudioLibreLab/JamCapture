@@ -211,6 +211,8 @@
                 lastError = tr.message(data.message) || tr('Recording error');
             } else if (previous === 'ERROR') {
                 lastError = ''; // a new session: that failure is over
+            } else if (previous === 'STANDBY' && status !== 'STANDBY' && !busy && !backingRun) {
+                lastError = ''; // started from another page
             }
             if (previous === 'RECORDING' && status !== 'RECORDING') {
                 loadLatest();
@@ -298,7 +300,7 @@
 
         const detail = $('detail');
         detail.textContent = lost ? tr('Start it again, unless it comes back by itself. What was recorded is kept.')
-            : !active && lastError ? lastError : takeWarning();
+            : [lastError, takeWarning()].filter(Boolean).join(' · ');
         detail.classList.toggle('hidden', !detail.textContent);
 
         // Something is missing: the musician decides. Plugged in, it starts by itself.
