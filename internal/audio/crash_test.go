@@ -30,6 +30,16 @@ func TestFFmpegEndsWithJamCapture(t *testing.T) {
 		os.Exit(1)
 	}
 	testutil.RequireFFmpeg(t)
+	// Several times: how the threads of JamCapture die is never the same.
+	for i := range 8 {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			crash(t)
+		})
+	}
+}
+
+func crash(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "take.mkv")
 	jamcapture := exec.Command(os.Args[0], "-test.run", "^TestFFmpegEndsWithJamCapture$")
 	jamcapture.Env = append(os.Environ(), "JAMCAPTURE_TEST_RECORD_TO="+file)
