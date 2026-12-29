@@ -390,6 +390,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"computer-only",      // a name for a musician
 		"not-connected",      // during the take, until it is back
 		"no-sound-at-all",    // from any instrument; one silent input is normal
+		"server-gone",        // during a take: says it, the time stops
 		"recording-breaks",   // says it, and shows what was kept once mixed
 		"rec-dates-the-name", // REC asks for a date, the track's name is not kept
 	} {

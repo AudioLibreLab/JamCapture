@@ -1,7 +1,7 @@
 // When things go wrong: a computer that freezes, a folder that cannot be
 // written, wrong names and links.
 import { chmodSync } from 'node:fs';
-import { check, end, fileOf, files, open, pickUp, read, RECORDINGS, same, sleep, use } from './lib.mjs';
+import { check, end, fileOf, files, GUITAR, killJamCapture, level, LOUD, open, pickUp, read, RECORDINGS, same, sleep, startJamCapture, use } from './lib.mjs';
 
 const server = Number(process.env.SERVER_PID);
 const page = await open('/');
@@ -57,6 +57,24 @@ await use('wrong links', async () => {
     await page.type('#link-url', link);
     await page.says('#link-error', why);
   }
+});
+
+await use('JamCapture crashes during a take', async () => {
+  await page.go('/');
+  await page.type('#song', 'Crash');
+  await page.rec();
+  await sleep(4);
+  killJamCapture();
+  await page.says('#state', 'JamCapture does not answer', 8);
+  await startJamCapture();
+  await page.says('#state', 'Ready to record', 8);
+  const crash = fileOf('Crash', 'mkv');
+  check(read(crash).seconds > 3 && level(crash, 0, GUITAR) > LOUD, 'what was played before is kept');
+  await page.type('#song', 'Again');
+  await page.rec();
+  await sleep(3);
+  await page.stop();
+  check(level(fileOf('Again', 'mkv'), 0, GUITAR) > LOUD, 'REC works again');
 });
 
 await end();
