@@ -322,8 +322,8 @@ func TestRecordPageLightStates(t *testing.T) {
 		{"recording", `{status: 'RECORDING', sources: {guitar: 'available', mic: 'available'}, backingApps: ['chrome'],
 			signal: {guitar: true, mic: false, backingtrack: false}}`,
 			`{"guitar":"sound","mic":"found","backingtrack":"found"}`},
-		{"recording, backing playing", `{status: 'RECORDING', sources: {guitar: 'available', mic: 'unavailable'}, backingApps: [],
-			signal: {backingtrack: true}}`,
+		{"recording, backing playing", `{status: 'RECORDING', sources: {guitar: 'unavailable', mic: 'available'}, backingApps: [],
+			notConnected: ['mic'], signal: {backingtrack: true}}`, // the sources are those of the start
 			`{"guitar":"found","mic":"missing","backingtrack":"sound"}`},
 	}
 	for _, c := range cases {

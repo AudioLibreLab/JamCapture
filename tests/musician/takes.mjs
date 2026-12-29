@@ -92,6 +92,7 @@ await use('the cable of the guitar comes out, and back', async () => {
   unplug('guitar');
   guitar.kill();
   await page.says('#detail', 'guitar: not connected', 10);
+  same(await page.light('guitar'), 'grey', 'its light goes out');
   plug('guitar');
   await sleep(0.5);
   guitar = pickUp('guitar');

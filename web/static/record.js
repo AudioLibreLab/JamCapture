@@ -349,6 +349,8 @@
             let found;
             if (name === ctx.backingName) {
                 found = ctx.status === 'RECORDING' ? (ctx.backingApps || []).length > 0 : !!ctx.backingPlaying;
+            } else if (ctx.status === 'RECORDING') {
+                found = !(ctx.notConnected || []).includes(name); // the sources are not looked for again
             } else {
                 found = (ctx.sources || {})[name] === 'available' && !waiting.includes(name);
             }
@@ -360,7 +362,7 @@
     function renderLights() {
         const states = lightStates({
             status, names: channelNames, backingName, sources: sourceStatus, backingPlaying,
-            waitingFor: session && session.waiting_for, backingApps: session && session.backing_apps,
+            waitingFor: session && session.waiting_for, notConnected: session && session.not_connected, backingApps: session && session.backing_apps,
             signal: session && session.signal,
         });
         const lights = $('lights');
