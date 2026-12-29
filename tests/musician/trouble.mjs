@@ -77,6 +77,16 @@ await use('JamCapture crashes during a take', async () => {
   check(level(fileOf('Again', 'mkv'), 0, GUITAR) > LOUD, 'REC works again');
 });
 
+await use('JamCapture is closed, its page is not', async () => {
+  killJamCapture();
+  await page.says('#state', 'JamCapture does not answer', 8);
+  await page.click('#rec');
+  await sleep(1);
+  check(!(await page.text('#card')).includes('fetch'), 'REC says nothing of the browser', await page.text('#card'));
+  await startJamCapture();
+  await page.says('#state', 'Ready to record', 8);
+});
+
 await use('a damaged backing track', async () => {
   writeFileSync(`${BACKING}/Damaged.mp3`, 'not music');
   await chooseBacking('Damaged.mp3');

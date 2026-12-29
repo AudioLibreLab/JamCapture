@@ -142,6 +142,7 @@
         'Song name must be 100 characters or less': 'Le nom du morceau est limité à 100 caractères',
         'Invalid character {c} in the song name': 'Caractère {c} interdit dans le nom du morceau',
         'JamCapture does not answer': 'JamCapture ne répond plus',
+        'Start it again, unless it comes back by itself.': 'Relancez-le, sauf s’il revient de lui-même.',
         'Start it again, unless it comes back by itself. What was recorded is kept.': 'Relancez-le, sauf s’il revient de lui-même. Ce qui a été enregistré est gardé.',
         'Recording error': 'Erreur d’enregistrement',
         '{names}: not connected, not recorded. Check the cable or the app.': '{names} : non connecté, non enregistré. Vérifiez le câble ou l’appli.',

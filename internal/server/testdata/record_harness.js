@@ -901,6 +901,18 @@ async function pressRec() {
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };
         await advance(1000);
         if (detail()) fail('the next take: ' + detail());
+    } else if (scenario === 'server-closed') {
+        // JamCapture is closed, its page is still there: REC cannot work.
+        await advance(1000);
+        down = true;
+        await pressRec();
+        if (el('detail').textContent !== 'JamCapture does not answer') fail('REC says: ' + el('detail').textContent);
+        await advance(3500);
+        if (el('state').textContent !== 'JamCapture does not answer') fail('state: ' + el('state').textContent);
+        if (el('detail').textContent !== 'Start it again, unless it comes back by itself.') fail('detail: ' + el('detail').textContent);
+        down = false;
+        await advance(1000);
+        if (el('state').textContent !== 'Ready to record' || el('detail').textContent) fail('back: ' + el('state').textContent + ', ' + el('detail').textContent);
     } else if (scenario === 'server-gone') {
         // JamCapture dies during a take: the page must not go on saying that it records.
         state = { status: 'RECORDING', session: { song_name: 'Blues' } };

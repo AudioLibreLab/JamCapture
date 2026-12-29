@@ -100,8 +100,17 @@
         }
     }
 
+    // The browser's own words for "nobody answers" mean nothing to a musician.
+    async function send(url, options) {
+        try {
+            return await fetch(url, options);
+        } catch (e) {
+            throw new Error(tr('JamCapture does not answer'));
+        }
+    }
+
     async function postForm(url, fields) {
-        const response = await fetch(url, {
+        const response = await send(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams(fields || {}),
@@ -124,7 +133,7 @@
     }
 
     async function postJSON(url, body) {
-        const response = await fetch(url, {
+        const response = await send(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
@@ -165,11 +174,11 @@
 
     // ===== status =====
 
-    // JamCapture no longer answers during a take: since when (0: it answers).
+    // JamCapture no longer answers: since when (0: it answers).
     // A short silence is only a busy computer.
     const GONE_MS = 2000;
     let silentSince = 0;
-    const gone = () => silentSince > 0 && Date.now() - silentSince >= GONE_MS && (status === 'READY' || status === 'RECORDING');
+    const gone = () => silentSince > 0 && Date.now() - silentSince >= GONE_MS;
 
     let statusInFlight = false; // a slow answer must not pile up requests
     let statusAgain = false;    // asked while in flight: poll again after it
@@ -183,6 +192,9 @@
         try {
             const data = await getJSON('/status');
             silentSince = 0;
+            if (lastError === tr('JamCapture does not answer')) {
+                lastError = '';
+            }
             const previous = status;
             status = data.status || 'STANDBY';
             session = data.session || null;
@@ -299,7 +311,8 @@
         }
 
         const detail = $('detail');
-        detail.textContent = lost ? tr('Start it again, unless it comes back by itself. What was recorded is kept.')
+        detail.textContent = lost ? (active ? tr('Start it again, unless it comes back by itself. What was recorded is kept.')
+                : tr('Start it again, unless it comes back by itself.'))
             : [lastError, takeWarning()].filter(Boolean).join(' · ');
         detail.classList.toggle('hidden', !detail.textContent);
 

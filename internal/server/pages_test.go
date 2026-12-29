@@ -391,6 +391,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"not-connected",       // during the take, until it is back
 		"no-sound-at-all",     // from any instrument; one silent input is normal
 		"backing-cannot-play", // said during the take
+		"server-closed",       // at rest
 		"server-gone",         // during a take: says it, the time stops
 		"recording-breaks",    // says it, and shows what was kept once mixed
 		"rec-dates-the-name",  // REC asks for a date, the track's name is not kept
