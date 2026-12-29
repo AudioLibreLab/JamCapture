@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -70,6 +71,8 @@ type Service interface {
 	// Mixing operations
 	Mix(songName string) error
 	MixWithOptions(songName string, guitarVolume, backingVolume float64, delay int) error
+	// MixCount is how many mixes were made since JamCapture started.
+	MixCount() int64
 
 	// Playback operations
 	Play(songName string) error
@@ -266,6 +269,8 @@ type JamCaptureService struct {
 	savedSong string
 	// saveSongMu serializes SetSongName; taken before songMu.
 	saveSongMu sync.Mutex
+	// mixCount is how many mixes were made since the start.
+	mixCount atomic.Int64
 	// mixes counts the mixes running, per song.
 	mixes map[string]int
 }
@@ -658,7 +663,11 @@ func (s *JamCaptureService) mixed(songName string) {
 	if err := s.refreshBackingCopy(file); err != nil {
 		slog.Warn("Cannot update the backing track with the new mix", "error", err, "filename", file)
 	}
+	s.mixCount.Add(1) // last: the pages then read what is above
 }
+
+// MixCount implements Service.
+func (s *JamCaptureService) MixCount() int64 { return s.mixCount.Load() }
 
 // Mix mixes recorded tracks using configuration defaults
 func (s *JamCaptureService) Mix(songName string) error {
