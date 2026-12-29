@@ -1222,11 +1222,12 @@ func (r *PipeWireRecorder) connectionMonitor(connections []portLink, misses []in
 		case <-stop:
 			return
 		case <-ticker.C:
-			if slices.ContainsFunc(connections, func(c portLink) bool { return c.source == "" }) {
-				// Same channels, same inputs: only the ports found are new.
+			if slices.ContainsFunc(misses, func(n int) bool { return n > 0 }) {
+				// Same channels, same inputs: only the ports found are new. An
+				// app that restarts may come back with other port names.
 				channels, _ := r.matchInstruments(r.sessionChannels())
 				for i, found := range r.buildConnectionMap(channels) {
-					if connections[i].source == "" {
+					if misses[i] > 0 && found.source != "" {
 						connections[i] = found
 					}
 				}

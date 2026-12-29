@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,4 +148,48 @@ func TestAppOpenedDuringTheTakeJoinsIt(t *testing.T) {
 	set("Carla:out1\nCarla:out2")
 	close(opened)
 	notConnected("guitar")
+}
+
+// Carla restarted during the take comes back with other port names: its new
+// ports are linked, in its own inputs.
+func TestAppRestartedDuringTheTakeJoinsItAgain(t *testing.T) {
+	set := patchbay(t)
+	set("Carla:out1\nCarla:out2")
+	carla := config.Channel{Name: "carla", Type: "software", AudioMode: "stereo", Match: []string{"jack:^Carla"}, Role: "instrument"}
+	r := NewPipeWireRecorder(&config.Config{Channels: []config.Channel{guitar, carla}}, nil)
+	r.monitorInterval = 20 * time.Millisecond
+	var name atomic.Value
+	name.Store("Carla")
+	r.listNodes = func() ([]OutputNode, error) {
+		n := name.Load().(string)
+		if n == "" {
+			return nil, nil
+		}
+		return []OutputNode{{ID: 49, Name: n, JACK: true, Running: true, Ports: []string{n + ":out1", n + ":out2"}}}, nil
+	}
+	r.status, r.session = StatusRecording, &SessionInfo{NotConnected: []string{"guitar"}}
+	channels, _ := r.resolveInstruments()
+	stop := make(chan struct{})
+	defer close(stop)
+	go r.linkInstruments(r.buildConnectionMap(channels), stop)
+	notConnected := func(when string, want ...string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			_, s := r.GetStatus()
+			if reflect.DeepEqual(s.NotConnected, want) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: not connected %v, want %v", when, s.NotConnected, want)
+			}
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	notConnected("at first", "guitar")
+	name.Store("")
+	set("")
+	notConnected("closed", "guitar", "carla")
+	set("Carla-01:out1\nCarla-01:out2")
+	name.Store("Carla-01")
+	notConnected("back under another name", "guitar")
 }
