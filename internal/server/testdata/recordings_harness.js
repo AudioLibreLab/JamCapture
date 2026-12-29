@@ -123,9 +123,6 @@ function fetch(url, options) {
         backing.forEach(b => { b.is_selected = false; });
         backing.push({ name, is_selected: true, mod_time: '2026-12-10T10:00:00Z', stream_url: '/api/backingtracks/stream/' + name });
         body = { success: true, message: 'converted' };
-    } else if (url === '/api/upload-local-file') {
-        posts.push('upload ' + options.body.get('audio_file').name);
-        body = { success: true, file_name: 'mine.mp3' };
     }
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 }
@@ -140,8 +137,9 @@ const slowAnalyze = {}; // file -> promise that holds the answer
 let slowRender = null;
 const refused = {}; // recording -> why it cannot be deleted
 const savedMix = {}; // file -> the volumes of its last mix
+const freed = []; // the files of this device that the browser let go
 const context = {
-    FormData: function () { const m = {}; this.append = (k, v) => { m[k] = v; }; this.get = k => m[k]; },
+    URL: { createObjectURL: file => 'blob:' + file.name, revokeObjectURL: url => { freed.push(url); } },
     decodeURIComponent,
     document, fetch, console, JSON, Promise, Object, Array, String, Math, Date, isFinite, encodeURIComponent,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
@@ -330,8 +328,12 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         input.files = [{ name: 'mine.mp3' }];
         input.fire('change', { target: input });
         await flush();
-        if (!posts.includes('upload mine.mp3')) fail('upload not posted: ' + posts);
-        if (!player.src.includes('/api/backingtrack/mine.mp3') || player.paused) fail('uploaded file not playing: ' + player.src);
+        if (posts.length) fail('sent: ' + posts);
+        if (player.src !== 'blob:mine.mp3' || player.paused) fail('not playing: ' + player.src);
+        input.files = [{ name: 'other.mp3' }];
+        input.fire('change', { target: input });
+        if (player.src !== 'blob:other.mp3' || player.paused) fail('the second one: ' + player.src);
+        if (String(freed) !== 'blob:mine.mp3') fail('the first one stays in memory: ' + freed);
     } else if (scenario === 'remix-opens-panel') {
         clickOn('remix', 'Blues.mkv');
         await flush();

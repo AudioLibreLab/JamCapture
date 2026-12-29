@@ -135,8 +135,6 @@
         'REC will play {name}': 'REC jouera {name}',
         'No track selected': 'Aucun morceau choisi',
         '{name} removed from the backing tracks': '{name} est retiré des accompagnements',
-        'Upload failed': 'L’envoi a échoué',
-        'Could not play the file: {why}': 'Impossible de lire le fichier : {why}',
         'Mix this take first': 'Mixez d’abord cette prise',
         'Enter a song name': 'Entrez un nom de morceau',
         'Song name must be 100 characters or less': 'Le nom du morceau est limité à 100 caractères',

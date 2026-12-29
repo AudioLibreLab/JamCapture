@@ -53,10 +53,6 @@ type Server struct {
 	httpServer *http.Server
 	ctx        context.Context
 	cancel     context.CancelFunc
-
-	// Last local file storage
-	lastLocalFile string
-	fileLock      sync.RWMutex
 }
 
 // StatusResponse represents the JSON response for status endpoint
@@ -309,10 +305,6 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/sources/playing", s.handlePlayingSources)
 	mux.HandleFunc("/api/sources/add", s.handleAddSource)
 	mux.HandleFunc("/api/recording/", s.handleRecordingStream)
-	mux.HandleFunc("/api/set-local-file", s.handleSetLocalFile)
-	mux.HandleFunc("/api/get-local-file", s.handleGetLocalFile)
-	mux.HandleFunc("/api/upload-local-file", s.handleUploadLocalFile)
-	mux.HandleFunc("/api/backingtrack/", s.handleBackingtrackStream)
 	// Backing tracks API
 	mux.HandleFunc("/api/backingtracks", s.handleBackingtracks)
 	mux.HandleFunc("/api/backingtracks/selected", s.handleSelectedBackingtrack)
@@ -320,7 +312,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/backingtracks/settings", s.handleBackingtrackSettings)
 	mux.HandleFunc("/api/backingtracks/convert", s.handleConvertToBackingtrack)
 	mux.HandleFunc("/api/backingtracks/link", s.handleBackingLink)
-	mux.HandleFunc("/api/backingtracks/stream/", s.handleBackingtrackStreamNew)
+	mux.HandleFunc("/api/backingtracks/stream/", s.handleBackingtrackStream)
 	mux.HandleFunc("/api/backingtracks/download/", s.handleBackingtrackDownload)
 	mux.HandleFunc("/api/backingtracks/delete/", s.handleDeleteBackingtrack)
 	// Mix API
@@ -1863,23 +1855,6 @@ func sessionFiles(latestFile string) []string {
 	return files
 }
 
-// LocalFileInfo represents information about the last local file
-type LocalFileInfo struct {
-	Success  bool   `json:"success"`
-	FileName string `json:"file_name"`
-	Message  string `json:"message,omitempty"`
-	Error    string `json:"error,omitempty"`
-}
-
-// UploadFileResponse represents the response for file upload
-type UploadFileResponse struct {
-	Success  bool   `json:"success"`
-	FileName string `json:"file_name"`
-	FileSize int64  `json:"file_size"`
-	Message  string `json:"message,omitempty"`
-	Error    string `json:"error,omitempty"`
-}
-
 // handleLatestRecording returns information about the latest recording
 func (s *Server) handleLatestRecording(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -2028,295 +2003,6 @@ func (s *Server) handleRecordingStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
-
-	// Serve the file
-	http.ServeFile(w, r, filePath)
-}
-
-// handleSetLocalFile saves the name of the last local file selected by the user
-func (s *Server) handleSetLocalFile(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(LocalFileInfo{
-			Success: false,
-			Error:   "Method not allowed",
-		})
-		return
-	}
-
-	// Parse form data
-	if err := r.ParseForm(); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(LocalFileInfo{
-			Success: false,
-			Error:   "Failed to parse form",
-		})
-		return
-	}
-
-	fileName := r.FormValue("filename")
-	if fileName == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(LocalFileInfo{
-			Success: false,
-			Error:   "Filename is required",
-		})
-		return
-	}
-
-	// Store the filename (thread-safe)
-	s.fileLock.Lock()
-	s.lastLocalFile = fileName
-	s.fileLock.Unlock()
-
-	slog.Debug("Saved last local file", "filename", fileName)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(LocalFileInfo{
-		Success:  true,
-		FileName: fileName,
-		Message:  "Local file preference saved",
-	})
-}
-
-// handleGetLocalFile returns the name of the last local file selected by the user
-func (s *Server) handleGetLocalFile(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(LocalFileInfo{
-			Success: false,
-			Error:   "Method not allowed",
-		})
-		return
-	}
-
-	// Get the filename (thread-safe)
-	s.fileLock.RLock()
-	fileName := s.lastLocalFile
-	s.fileLock.RUnlock()
-
-	if fileName == "" {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(LocalFileInfo{
-			Success: false,
-			Error:   "No local file preference saved",
-		})
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(LocalFileInfo{
-		Success:  true,
-		FileName: fileName,
-		Message:  "Local file preference retrieved",
-	})
-}
-
-// handleUploadLocalFile handles file upload for local audio files
-func (s *Server) handleUploadLocalFile(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Method not allowed",
-		})
-		return
-	}
-
-	// Parse multipart form (32MB max)
-	err := r.ParseMultipartForm(32 << 20)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Failed to parse multipart form",
-		})
-		return
-	}
-
-	// Get the uploaded file
-	file, handler, err := r.FormFile("audio_file")
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "No audio file provided",
-		})
-		return
-	}
-	defer file.Close()
-
-	// Validate file type by extension
-	ext := strings.ToLower(filepath.Ext(handler.Filename))
-	validExts := []string{".flac", ".wav", ".mp3", ".m4a", ".ogg"}
-	isValid := false
-	for _, validExt := range validExts {
-		if ext == validExt {
-			isValid = true
-			break
-		}
-	}
-
-	if !isValid {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Invalid audio file format. Supported: FLAC, WAV, MP3, M4A, OGG",
-		})
-		return
-	}
-
-	// Use temporary uploads directory for user-uploaded files
-	tempDir := filepath.Join(os.TempDir(), "jamcapture_uploads")
-	if err := os.MkdirAll(tempDir, 0755); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Failed to create upload directory",
-		})
-		return
-	}
-
-	// Create safe filename to prevent path traversal
-	safeFilename := filepath.Base(handler.Filename)
-	destPath := filepath.Join(tempDir, safeFilename)
-
-	// If file already exists, add timestamp to make it unique
-	if _, err := os.Stat(destPath); err == nil {
-		name := strings.TrimSuffix(safeFilename, ext)
-		timestamp := time.Now().Format("20060102_150405")
-		safeFilename = fmt.Sprintf("%s_%s%s", name, timestamp, ext)
-		destPath = filepath.Join(tempDir, safeFilename)
-	}
-
-	// Create destination file
-	destFile, err := os.Create(destPath)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Failed to create destination file",
-		})
-		return
-	}
-	defer destFile.Close()
-
-	// Copy file content
-	fileSize, err := io.Copy(destFile, file)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(UploadFileResponse{
-			Success: false,
-			Error:   "Failed to save file",
-		})
-		return
-	}
-
-	// Save this as the last local file
-	s.fileLock.Lock()
-	s.lastLocalFile = safeFilename
-	s.fileLock.Unlock()
-
-	slog.Info("File uploaded successfully", "filename", safeFilename, "size", fileSize)
-
-	// Return success response
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(UploadFileResponse{
-		Success:  true,
-		FileName: safeFilename,
-		FileSize: fileSize,
-		Message:  "File uploaded successfully to temporary directory",
-	})
-}
-
-// handleBackingtrackStream serves temporary uploaded audio files (backing tracks)
-func (s *Server) handleBackingtrackStream(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	// Extract filename from URL path
-	path := strings.TrimPrefix(r.URL.Path, "/api/backingtrack/")
-	if path == "" {
-		http.Error(w, "Filename required", http.StatusBadRequest)
-		return
-	}
-
-	// URL decode the filename
-	fileName, err := url.QueryUnescape(path)
-	if err != nil {
-		http.Error(w, "Invalid filename encoding", http.StatusBadRequest)
-		return
-	}
-
-	// Use temporary uploads directory
-	tempDir := filepath.Join(os.TempDir(), "jamcapture_uploads")
-	filePath := filepath.Join(tempDir, fileName)
-
-	// Security check: ensure the file is within the temp directory
-	cleanPath, err := filepath.Abs(filePath)
-	if err != nil {
-		http.Error(w, "Invalid file path", http.StatusBadRequest)
-		return
-	}
-
-	cleanTempDir, err := filepath.Abs(tempDir)
-	if err != nil {
-		http.Error(w, "Invalid temp directory", http.StatusInternalServerError)
-		return
-	}
-
-	if !isPathWithinDir(cleanPath, cleanTempDir) {
-		http.Error(w, "Access denied", http.StatusForbidden)
-		return
-	}
-
-	// Check if file exists
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		http.Error(w, "Backingtrack file not found", http.StatusNotFound)
-		return
-	}
-
-	// Determine content type
-	ext := strings.ToLower(filepath.Ext(fileName))
-	contentType := mime.TypeByExtension(ext)
-
-	// Handle specific audio formats
-	switch ext {
-	case ".flac":
-		contentType = "audio/flac"
-	case ".wav":
-		contentType = "audio/wav"
-	case ".mp3":
-		contentType = "audio/mpeg"
-	case ".m4a":
-		contentType = "audio/mp4"
-	case ".ogg":
-		contentType = "audio/ogg"
-	case ".mkv":
-		contentType = "video/x-matroska"
-	}
-
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
-	// Set headers for audio streaming
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Cache-Control", "public, max-age=3600") // 1 hour cache for backing tracks
 
 	// Serve the file
 	http.ServeFile(w, r, filePath)
@@ -2541,8 +2227,8 @@ func (s *Server) handleConvertToBackingtrack(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-// handleBackingtrackStreamNew streams a backing track file from the backingtracks directory
-func (s *Server) handleBackingtrackStreamNew(w http.ResponseWriter, r *http.Request) {
+// handleBackingtrackStream streams a backing track file from the backingtracks directory
+func (s *Server) handleBackingtrackStream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

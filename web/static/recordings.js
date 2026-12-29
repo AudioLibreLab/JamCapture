@@ -724,19 +724,15 @@
         }
     }
 
-    // Plays a file from this device: uploaded to the server's temp folder.
-    async function playLocalFile(file) {
-        const form = new FormData();
-        form.append('audio_file', file);
-        try {
-            const response = await fetch('/api/upload-local-file', { method: 'POST', body: form });
-            const data = await response.json();
-            if (!data.success) {
-                throw new Error(tr.message(data.error) || tr('Upload failed'));
-            }
-            togglePlay('local:' + data.file_name, '/api/backingtrack/' + encodeURIComponent(data.file_name));
-        } catch (e) {
-            showNote(tr('Could not play the file: {why}', { why: e.message }));
+    // Plays a file from this device: here, without sending it to the server.
+    let localUrl = '';
+
+    function playLocalFile(file) {
+        const before = localUrl;
+        localUrl = URL.createObjectURL(file);
+        togglePlay('local:' + localUrl, localUrl);
+        if (before) {
+            URL.revokeObjectURL(before);
         }
     }
 

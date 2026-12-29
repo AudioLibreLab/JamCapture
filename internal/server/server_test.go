@@ -124,13 +124,13 @@ func TestHandleMixStreamRejectsPathTraversal(t *testing.T) {
 	}
 }
 
-func TestHandleBackingtrackStreamNewRejectsPathTraversal(t *testing.T) {
+func TestHandleBackingtrackStreamRejectsPathTraversal(t *testing.T) {
 	srv := newTestServer(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/backingtracks/stream/..%2F..%2Fetc%2Fpasswd", nil)
 	rr := httptest.NewRecorder()
 
-	srv.handleBackingtrackStreamNew(rr, req)
+	srv.handleBackingtrackStream(rr, req)
 
 	if rr.Code != http.StatusForbidden {
 		t.Errorf("expected status %d, got %d: %s", http.StatusForbidden, rr.Code, rr.Body.String())
