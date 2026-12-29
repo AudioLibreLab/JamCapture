@@ -313,6 +313,10 @@ if [ -n "$joined" ]; then
     echo "✅ the source that appears joins the take"
 else
     fail "late source: not linked to the running take"
+    # Seen once in CI (2026-12-29), never reproduced: keep what tells why
+    curl -s --max-time 10 "localhost:$PORT/status" | head -c 600; echo
+    pw-link -l | grep -A2 -E '^(jc_late|jamcapture_rec)' || true
+    tail -25 "$WORK/serve.log" | cut -c1-250
 fi
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 
