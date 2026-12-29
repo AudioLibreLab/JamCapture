@@ -2975,29 +2975,22 @@ func (s *Server) handleMixRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Perform the mix with global volume if provided
+	slog.Debug("Received mix request", "filename", req.Filename, "global_volume", req.GlobalVolume, "track_volumes", req.TrackVolumes)
+	var err error
 	if req.GlobalVolume != nil {
-		slog.Debug("Received mix request with global volume", "filename", req.Filename, "global_volume", *req.GlobalVolume, "track_volumes", req.TrackVolumes)
-		if err := s.service.MixWithTrackAndGlobalVolumes(req.Filename, req.TrackVolumes, *req.GlobalVolume); err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(GenericResponse{
-				Success: false,
-				Error:   fmt.Sprintf("Failed to create mix: %v", err),
-			})
-			return
-		}
+		err = s.service.MixWithTrackAndGlobalVolumes(req.Filename, req.TrackVolumes, *req.GlobalVolume)
 	} else {
-		// Fallback to original method if no global volume specified
-		if err := s.service.MixWithTrackVolumes(req.Filename, req.TrackVolumes); err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(GenericResponse{
-				Success: false,
-				Error:   fmt.Sprintf("Failed to create mix: %v", err),
-			})
-			return
+		err = s.service.MixWithTrackVolumes(req.Filename, req.TrackVolumes)
+	}
+	if err != nil {
+		code, text := http.StatusInternalServerError, fmt.Sprintf("Failed to create mix: %v", err)
+		if errors.Is(err, service.ErrSongInSession) {
+			code, text = http.StatusConflict, err.Error()
 		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(GenericResponse{Success: false, Error: text})
+		return
 	}
 
 	// Return success with information about the generated file

@@ -1,12 +1,14 @@
 package service
 
 import (
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/audiolibrelab/jamcapture/internal/audio"
 	"github.com/audiolibrelab/jamcapture/internal/config"
 	"github.com/audiolibrelab/jamcapture/internal/testutil"
 )
@@ -105,5 +107,27 @@ func TestNoMixSettingsFileForNothing(t *testing.T) {
 	}
 	if got := listDir(t, cfg.Output.Directory); got != "Slow.mkv" {
 		t.Errorf("files = %s", got)
+	}
+}
+
+// The file of the song being recorded is not finished: no mix of it.
+func TestRemixRefusesSongInSession(t *testing.T) {
+	jcs, _, rec := newSessionServiceRec(t)
+	song, err := jcs.StartReady("Blues")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.status = audio.StatusRecording
+	volumes := map[string]float64{"guitar": 1}
+	for name, mix := range map[string]func(string) error{
+		"with a global volume":    func(f string) error { return jcs.MixWithTrackAndGlobalVolumes(f, volumes, 1) },
+		"without a global volume": func(f string) error { return jcs.MixWithTrackVolumes(f, volumes) },
+	} {
+		if err := mix(song + ".mkv"); !errors.Is(err, ErrSongInSession) {
+			t.Errorf("%s: %v, want ErrSongInSession", name, err)
+		}
+		if err := mix("Other.mkv"); err == nil || errors.Is(err, ErrSongInSession) {
+			t.Errorf("%s, another song: %v, want only that it is not there", name, err)
+		}
 	}
 }
