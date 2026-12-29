@@ -213,6 +213,11 @@ export async function open(path, { phone } = {}) {
     await sleep(1); // its lists are fetched after the load
   };
   page.front = () => tell('Page.bringToFront');
+  page.pickFile = async (selector, file) => {
+    const { root } = await tell('DOM.getDocument');
+    const { nodeId } = await tell('DOM.querySelector', { nodeId: root.nodeId, selector });
+    await tell('DOM.setFileInputFiles', { nodeId, files: [file] });
+  };
   page.close = () => send('Target.closeTarget', { targetId });
   page.text = selector => page.js(s => { const e = document.querySelector(s); return e ? e.innerText.trim() : null; }, selector);
   page.value = selector => page.js(s => document.querySelector(s).value, selector);

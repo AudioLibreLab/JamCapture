@@ -132,6 +132,14 @@ await use('the song being recorded cannot be renamed, deleted or remixed', async
   check(level(fileOf('Live', 'mkv'), 0, GUITAR) > LOUD, 'the take is complete');
 });
 
+await use('a file from this device', async () => {
+  await page.go('/recordings');
+  await page.pickFile('#local-file', `${WORK}/mix.flac`);
+  await sleep(1.5);
+  const [at, seconds] = await page.js(() => { const p = document.getElementById('player'); return [p.currentTime, p.duration]; });
+  check(at > 0.5 && Math.round(seconds) === 5, 'it plays', { at, seconds });
+});
+
 await use('several at once: one zip, then the trash', async () => {
   await page.go('/recordings');
   await page.click('#select');

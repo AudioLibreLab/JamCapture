@@ -70,8 +70,8 @@ func FuzzEveryAddress(f *testing.F) {
 		"/config/profiles", "/config/active", "/config/details/studio", "/sources", "/api/files", "/api/recordings",
 		"/api/recordings/download?file=song.flac&file=../secret.flac&backing=../secret.flac", "/api/song-name", "/api/files/stream/song.flac",
 		"/api/files/download/..%2Fsecret.flac", "/api/config/globals", "/api/latest-recording", "/api/takes-mode",
-		"/api/backing-sources", "/api/sources/playing", "/api/recording/song.flac", "/api/get-local-file",
-		"/api/backingtrack/track.flac", "/api/backingtracks", "/api/backingtracks/selected",
+		"/api/backing-sources", "/api/sources/playing", "/api/recording/song.flac",
+		"/api/backingtracks", "/api/backingtracks/selected",
 		"/api/backingtracks/link", "/api/backingtracks/stream/track.flac", "/api/backingtracks/download/track.flac",
 		"/api/mix/files", "/api/mix/analyze/song.mkv", "/api/mix/stream/song.flac", "/api/mix/latest-mixed",
 	} {
@@ -85,8 +85,7 @@ func FuzzEveryAddress(f *testing.F) {
 		"/config/select": "profile=studio", "/config/lock": "", "/config/unlock": "",
 		"/api/song-name": "name=jam", "/api/takes-mode": "auto_takes=true&keep_full=true",
 		"/api/backing-sources/toggle": "id=spotify&enabled=false", "/api/config/globals": "audio_player=vlc",
-		"/api/sources/add":    "name=Synth&role=instrument&match=binary:synth&add_to_profile=true",
-		"/api/set-local-file": "filename=../secret.flac",
+		"/api/sources/add": "name=Synth&role=instrument&match=binary:synth&add_to_profile=true",
 	} {
 		f.Add(http.MethodPost, path, form, body)
 	}
@@ -108,8 +107,6 @@ func FuzzEveryAddress(f *testing.F) {
 			`{"name":"../secret.flac","recording_name":"../secret.flac","filename":"../secret.flac","new_name":"new","speed":80}`)
 	}
 	f.Add(http.MethodPut, "/api/config/update/studio", jsonType, `{}`)
-	f.Add(http.MethodPost, "/api/upload-local-file", "multipart/form-data; boundary=x",
-		"--x\r\nContent-Disposition: form-data; name=\"audio_file\"; filename=\"../secret.flac\"\r\n\r\ndata\r\n--x--\r\n")
 
 	f.Setenv("PATH", "") // no FFmpeg, PipeWire nor yt-dlp
 	old := slog.Default()
