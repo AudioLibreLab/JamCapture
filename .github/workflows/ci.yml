@@ -70,6 +70,10 @@ jobs:
     # On a failure, the log gives the input: keep it under testdata/fuzz.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [0, 1] # half of the targets each
     steps:
     - uses: actions/checkout@v4
 
@@ -81,8 +85,11 @@ jobs:
     - name: Fuzz each target for 30 seconds
       run: |
         failed=0
+        count=0
         for package in $(grep -rl --include='*_test.go' '^func Fuzz' internal | xargs -n1 dirname | sort -u); do
           for target in $(grep -ho '^func Fuzz[A-Za-z0-9_]*' "$package"/*_test.go | cut -c6-); do
+            count=$((count + 1))
+            [ $((count % 2)) = ${{ matrix.share }} ] || continue
             echo "== $package $target"
             go test "./$package" -run '^$' -fuzz "^$target\$" -fuzztime 30s || failed=1
           done
@@ -93,6 +100,12 @@ jobs:
     # Silent end-to-end tests on a headless PipeWire (null sinks, no hardware)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [session, takes, random]
+    env:
+      JAMCAPTURE_E2E_PART: ${{ matrix.part }}
     steps:
     - uses: actions/checkout@v4
 

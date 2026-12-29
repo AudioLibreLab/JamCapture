@@ -18,6 +18,8 @@ audio hardware.
 ./tests/e2e.sh [number of random auto takes sessions, default 3; CI runs 1]
 ```
 
+`JAMCAPTURE_E2E_PART=session` (or `takes`, `random`) runs one part; the CI runs the three side by side.
+
 `e2e.sh` is silent and self-contained: it creates PipeWire null sinks (`jc_guitar`,
 `jc_backing`, `jc_backing2`, `jc_late`), records their monitors with a temporary
 configuration (`jc_backing*` are custom backing sources, every built-in app is disabled so
