@@ -31,7 +31,7 @@ export LC_ALL=C
 
 cleanup() {
     [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
-    for n in jc_guitar jc_backing jc_backing2 jc_late; do
+    for n in jc_guitar jc_backing jc_backing2 jc_late jc_late-01; do
         id=$(pw-cli ls Node | awk -v n="\"$n\"" '/^\tid/{id=$2} $0 ~ "node.name = " n {print id}' | tr -d ,)
         [ -n "$id" ] && pw-cli destroy "$id" >/dev/null 2>&1 || true
     done
@@ -75,7 +75,7 @@ definitions:
       delay: 0
     - id: jc_late
       type: software
-      match: ["node:^jc_late\$"]
+      match: ["node:^jc_late"]
       audiomode: mono
       volume: 1.0
       delay: 0
@@ -191,7 +191,7 @@ sys.exit(0 if len(e) == len(g) and all(abs(float(a) - float(b)) <= t for a, b in
 status() { curl -s --max-time 10 "localhost:$PORT/status" | grep -o '"status":"[A-Z]*"' | cut -d'"' -f4 || true; }
 
 create_late() {
-    pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=jc_late node.description=jc_late media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" > /dev/null
+    pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=${1:-jc_late} node.description=${1:-jc_late} media.class=Audio/Sink object.linger=true audio.position=[FL FR] }" > /dev/null
 }
 
 wait_status() { # wait_status STATUS SECONDS
@@ -308,12 +308,17 @@ else
 fi
 sleep 2
 create_late
-joined=""
-for _ in $(seq 1 40); do
-    pw-link -l | grep -A1 '^jc_late:monitor' | grep -q 'jamcapture_rec:input_1' && joined=yes && break
-    sleep 0.25
-done
-if [ -n "$joined" ]; then
+joins() { # joins NODE: linked to the take within 10 s
+    for _ in $(seq 1 40); do
+        pw-link -l | grep -A1 "^$1:monitor" | grep -q 'jamcapture_rec:input_1' && return 0
+        sleep 0.25
+    done
+    return 1
+}
+destroy_node() { # destroy_node NODE
+    pw-cli destroy "$(pw-cli ls Node | awk -v name="\"$1\"" '/^\tid/{id=$2} /node.name = /{if ($3 == name) print id}' | tr -d ,)" > /dev/null
+}
+if joins jc_late; then
     echo "✅ the source that appears joins the take"
 else
     fail "late source: not linked to the running take"
@@ -322,11 +327,19 @@ else
     pw-link -l | grep -A2 -E '^(jc_late|jamcapture_rec)' || true
     tail -25 "$WORK/serve.log" | cut -c1-250
 fi
+# It restarts, with other port names
+destroy_node jc_late
+sleep 1
+create_late jc_late-01
+if joins jc_late-01; then
+    echo "✅ the source that restarts under another name joins it again"
+else
+    fail "late source: not linked again after its restart"
+fi
 curl -s --max-time 300 -X POST "localhost:$PORT/stop" > /dev/null
 
 # A missing source keeps the session READY until it appears
-late_id=$(pw-cli ls Node | awk '/^\tid/{id=$2} /node.name = "jc_late"/{print id}' | tr -d ,)
-pw-cli destroy "$late_id" > /dev/null
+destroy_node jc_late-01
 sleep 0.5
 curl -s --max-time 30 -X POST -d "profile=e2e_late&song=late2" "localhost:$PORT/ready" > /dev/null
 sleep 1.5
