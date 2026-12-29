@@ -161,6 +161,7 @@ const routes = {
     '/config/active': () => ({ active_profile: activeProfile }),
     '/config/profiles': () => ({ profiles }),
     '/api/backing-sources': () => ({ sources: apps }),
+    '/api/backing-sources/toggle': body => { apps.find(a => a.id === body.get('id')).enabled = body.get('enabled') === 'true'; return { success: true }; },
     '/sources': () => ({ sources: [{ name: 'guitar', status: 'available' }] }),
 };
 function fetch(url, options) {
@@ -204,6 +205,8 @@ const context = {
     JCProgress: () => ({ show: row => { progressRow = row; } }),
 };
 context.window = context;
+context.location = { hostname: 'localhost' };
+context.navigator = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' };
 const pageOn = {};
 context.addEventListener = (n, f) => { pageOn[n] = f; };
 
@@ -238,6 +241,14 @@ async function pressRec() {
     }
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
     if (scenario === 'nothing-to-play') backing = [];
+    if (scenario.startsWith('browser-')) {
+        apps = ['chrome', 'firefox', 'edge'].map(id => ({ id, name: id, playing: false, enabled: false }));
+        const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+        const brands = (...list) => ({ userAgent: chrome, userAgentData: { brands: list.map(brand => ({ brand })) } });
+        if (scenario === 'browser-chrome-not-ticked') context.navigator = brands('Not?A_Brand', 'Google Chrome', 'Chromium');
+        if (scenario === 'browser-not-recognised') context.navigator = brands('Not?A_Brand', 'Vivaldi', 'Chromium');
+        if (scenario === 'browser-of-a-phone') context.location = { hostname: '192.168.1.20' };
+    }
     if (scenario === 'profile-card-from-two') profiles = ['p', 'q'];
     if (scenario === 'computer-only') { profiles = ['p', 'computer-only']; activeProfile = 'computer-only'; }
     if (scenario === 'plain-names') {
@@ -898,6 +909,22 @@ async function pressRec() {
         await advance(2500);
         await pressRec();
         if (player.src !== '/bt/Phone.flac') fail('REC plays ' + player.src);
+    } else if (scenario === 'browser-not-recognised' || scenario === 'browser-of-a-phone') {
+        await advance(3000);
+        if (!el('browser-ask').classList.contains('hidden')) fail('asks: ' + el('browser-ask-text').textContent);
+    } else if (scenario === 'browser-not-ticked' || scenario === 'browser-chrome-not-ticked') {
+        const id = scenario === 'browser-not-ticked' ? 'firefox' : 'chrome';
+        const asks = () => !el('browser-ask').classList.contains('hidden');
+        await advance(3000);
+        if (!asks() || !el('browser-ask-text').textContent.includes(id)) fail('not told: ' + el('browser-ask-text').textContent);
+        clickId('backing-switch');
+        if (asks()) fail('told without a backing track');
+        clickId('backing-switch');
+        if (!asks()) fail('told again with it');
+        clickId('browser-ask-tick');
+        await flush();
+        if (asks() || !apps.find(a => a.id === id).enabled) fail('one click is enough');
+        if (apps.filter(a => a.enabled).length !== 1) fail('the others are not ticked');
     } else if (scenario === 'backing-cannot-play') {
         // A damaged file: said during the take, which goes on.
         const play = player.play;

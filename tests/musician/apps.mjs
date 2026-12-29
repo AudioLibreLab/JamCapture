@@ -1,6 +1,6 @@
 // Music from another app: add it in Settings, auto takes, what is refused
 // during a take.
-import { check, end, files, makeSound, open, pickUp, play, read, RECORDINGS, same, sleep, tone, until, use, WORK } from './lib.mjs';
+import { BACKING, check, chooseBacking, end, fileOf, files, level, LOUD, makeSound, open, pickUp, play, read, RECORDINGS, same, sleep, tone, until, use, WORK } from './lib.mjs';
 
 makeSound(`${WORK}/long.wav`, tone(700), 60);
 makeSound(`${WORK}/two-songs.wav`, `${tone(500)}*(lt(t,11)+gt(t,17)*lt(t,28))`, 30);
@@ -57,6 +57,25 @@ await use('two songs in one session, Settings refuse to change', async () => {
   check(takes.every(f => { const s = read(`${RECORDINGS}/${f}`).seconds; return s > 12 && s < 20; }), 'each as long as its song', takes.map(f => read(`${RECORDINGS}/${f}`).seconds));
   same(files(RECORDINGS).filter(f => /-take\d\d\.flac$/.test(f)).length, 2, 'both mixed');
   await record.says('#latest-list', 'Session-take02');
+});
+
+await use('the browser is not ticked in Settings', async () => {
+  await settings.front();
+  await settings.click('[data-source=chrome]');
+  await sleep(0.5);
+  makeSound(`${BACKING}/Tune.wav`, tone(900), 20);
+  await chooseBacking('Tune.wav');
+  await record.front();
+  await record.go('/');
+  await record.says('#browser-ask-text', 'The sound of Chrome is not recorded');
+  await record.click('#browser-ask-tick');
+  await sleep(0.5);
+  check(!await record.sees('#browser-ask'), 'one click is enough');
+  await record.type('#song', 'Tick');
+  await record.rec();
+  await sleep(5);
+  await record.stop();
+  check(level(fileOf('Tick', 'mkv'), 2, 900) > LOUD, 'the backing track is recorded');
 });
 
 await use('in French', async () => {

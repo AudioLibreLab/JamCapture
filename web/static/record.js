@@ -677,6 +677,7 @@
         const play = $('backing-play');
         $('backing-name').textContent = selectedTrack ? names.song(withoutExt(selectedTrack.name)) : tr('Choose a track, or play music in another app');
         renderBackingNow();
+        renderBrowser();
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
         if (selectedTrack) {
@@ -937,6 +938,38 @@
         showNote(tr('Moved {name} to the trash', { name: names.song(name) }));
     }
 
+    // ===== this browser, which plays the backing track =====
+
+    // Its id among the backing sources. Empty when it is not recognised, or on
+    // another device, whose sound is not recorded anyway.
+    function browserId() {
+        if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+            return '';
+        }
+        const agent = navigator.userAgent || '';
+        const brands = ((navigator.userAgentData || {}).brands || []).map(b => b.brand);
+        return /Firefox\//.test(agent) ? 'firefox' : /Edg\//.test(agent) ? 'edge' : /OPR\//.test(agent) ? 'opera'
+            : navigator.brave ? 'brave' : brands.includes('Google Chrome') ? 'chrome' : '';
+    }
+
+    let browserOff = null; // the source of this browser when it is not ticked in Settings
+
+    function renderBrowser() {
+        $('browser-ask').classList.toggle('hidden', !browserOff || !playsBacking());
+        if (browserOff) {
+            $('browser-ask-text').textContent = tr('The sound of {name} is not recorded: the backing track would be missing.', { name: browserOff.name });
+        }
+    }
+
+    async function tickBrowser() {
+        const data = await postForm('/api/backing-sources/toggle', { id: browserOff.id, enabled: 'true' });
+        if (!data.success) {
+            throw new Error(tr.message(data.error) || tr('Request failed'));
+        }
+        browserOff = null;
+        renderBrowser();
+    }
+
     // ===== backing apps playing (at rest and READY) =====
 
     let appsPlaying = null; // their names; null: not known
@@ -961,10 +994,12 @@
             const playing = sources.filter(s => s.playing && s.enabled).map(s => s.name);
             backingPlaying = playing.length > 0;
             appsPlaying = playing;
+            browserOff = sources.find(s => s.id === browserId() && !s.enabled) || null;
         } catch (e) {
             appsPlaying = null;
         }
         renderBackingNow();
+        renderBrowser();
         try {
             const data = await getJSON('/sources');
             sourceStatus = {};
@@ -1242,6 +1277,8 @@
             setSwitch(sw, !isOn(sw));
             saveFlag(BACKING_ON_KEY, isOn(sw));
             renderBacking();
+        } else if (target.closest('#browser-ask-tick')) {
+            change(tickBrowser);
         } else if (target.closest('#backing-loop')) {
             if (selectedTrack && !busy && status !== 'READY' && status !== 'RECORDING') {
                 change(toggleLoop);

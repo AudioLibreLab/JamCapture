@@ -387,10 +387,14 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"rename-during-stop",   // the refresh after the mix keeps the field
 		"song-suggestions",     // names of the existing songs, for the song field
 		"rec-track-with-accents",
-		"asks-when-missing",   // before the take: record without it, or cancel
-		"computer-only",       // a name for a musician
-		"not-connected",       // during the take, until it is back
-		"no-sound-at-all",     // from any instrument; one silent input is normal
+		"asks-when-missing",  // before the take: record without it, or cancel
+		"computer-only",      // a name for a musician
+		"not-connected",      // during the take, until it is back
+		"no-sound-at-all",    // from any instrument; one silent input is normal
+		"browser-not-ticked", // it plays the backing track: said before REC
+		"browser-chrome-not-ticked",
+		"browser-not-recognised",
+		"browser-of-a-phone",
 		"backing-cannot-play", // said during the take
 		"server-closed",       // at rest
 		"server-gone",         // during a take: says it, the time stops
