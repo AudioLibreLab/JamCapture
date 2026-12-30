@@ -39,6 +39,7 @@
     let a = null;           // the markers, in seconds; one alone does not loop
     let b = null;
     let loop = false;
+    let songSpeed = 0;      // percent, kept for the whole song; 0: never set
     let transpose = 0;      // semitones
     let loops = [];         // the saved ones, in the order of the song; never changed in place
     let current = null;     // the name of the one that was loaded or saved last
@@ -146,8 +147,10 @@
             loop: both() ? { enabled: loop, start: a, end: b }
                 : { enabled: loop && a === null && b === null, start: 0, end: 0 },
             speed: Number($('speed').value) || 100,
+            song_speed: songSpeed || undefined,
             transpose,
             tune: Number($('tune').value) || 0, // cents
+            volume: Number($('volume').value) || 100, // percent, one for the song and its loops
         };
     }
 
@@ -271,6 +274,8 @@
             loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
             loopList.fill($('speed'), loopList.speeds(played(), current));
         }
+        // A saved loop has its own button, Update.
+        $('speed-save').classList.toggle('hidden', a !== null || b !== null || loopList.savedSpeed(played()) === speed());
         $('loop-row').classList.toggle('hidden', !lit || !both());
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
         $('loop-update').classList.toggle('hidden', !moved);
@@ -554,6 +559,7 @@
         setText($('b-time'), b);
         $('transpose-value').textContent = window.JCFormatSigned(transpose);
         $('tune-value').textContent = window.JCFormatSigned(Number($('tune').value));
+        $('volume-value').textContent = `${$('volume').value} %`;
         ['transpose-minus', 'transpose-value', 'transpose-plus', 'tune', 'tune-value'].forEach(id => { $(id).disabled = !player.exact; });
         $('hear-row').classList.toggle('hidden', a === null);
         $('hear-join').classList.toggle('hidden', !both());
@@ -612,8 +618,10 @@
             current = onScreen ? onScreen.name : null;
         }
         $('speed').value = set.speed;
+        songSpeed = set.song_speed || 0;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
+        $('volume').value = String(set.volume || 100);
         $('track-name').textContent = window.JCNames.song(chosen.name.replace(/\.[^.]+$/, ''));
         $('practice').classList.remove('hidden');
         const other = player.url !== chosen.stream_url;
@@ -700,11 +708,18 @@
             $('speed').blur(); // the keys act again
             apply();
         });
-        $('tune').addEventListener('input', () => {
-            player.setSettings(settings());
-            render();
+        $('speed-save').addEventListener('click', () => {
+            $('speed-save').blur();
+            songSpeed = speed();
+            apply();
         });
-        $('tune').addEventListener('change', apply);
+        ['tune', 'volume'].forEach(id => {
+            $(id).addEventListener('input', () => {
+                player.setSettings(settings());
+                render();
+            });
+            $(id).addEventListener('change', apply);
+        });
         $('tune-value').addEventListener('click', () => {
             $('tune').value = 0;
             apply();

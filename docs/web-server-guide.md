@@ -50,7 +50,11 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    until the recording runs, then restarts from the top after 2 seconds.
    **Plays** chooses what: the whole song, one of the loops you saved, or the passage set on the
    Practice page. A loop comes with its speed; the list beside it, the same on both pages, changes the speed
-   for now, without changing the loop, whose own speed is marked "saved" (**Update**, on the Practice page, gives it the new one). The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
+   for now. The saved speed is marked "saved"; **Save**, beside the list, keeps the new one for the loop or for the whole song,
+   which has its own speed too (on the Practice page, **Update** does it for a loop). The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
+   The backing tracks play at about the same loudness, wherever they come from: JamCapture measures each one when
+   it loads it. **Volume** sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
+   in the recording too; the file is not modified.
    The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
    **B here** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the
@@ -65,7 +69,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    442 Hz); click a value to go back. All of it is saved for each track; the file is not
    modified. REC then starts at A and repeats the passage until STOP, in a single recording.
    From another device over `http://`, the loop comes back a few hundredths of a second late and
-   the track keeps its original key: browsers only allow better on `localhost` or over HTTPS.
+   the track keeps its original key and its own loudness (**Volume** works): browsers only allow better on `localhost` or over HTTPS.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
 

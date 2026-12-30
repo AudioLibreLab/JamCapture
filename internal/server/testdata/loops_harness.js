@@ -28,7 +28,12 @@ expect('a short one', show(set(5.1, 5.4, 100)), 'Whole song | >A–B, not saved 
 // The speed of now, with the one of the loop marked once they differ.
 const speeds = (settings, current) => { const l = L.speeds(settings, current); return l.value + ': ' + l.options.map(o => o.label).join(','); };
 const all = '100 %,95 %,90 %,85 %,80 %,75 %,70 %,65 %,60 %,55 %,50 %';
-expect('speeds', speeds(set(0, 0, 80, [solo])), '80: ' + all);
+expect('speeds', speeds(set(0, 0, 80, [solo])), '80: ' + all.replace('100 %', '100 % · saved'));
+const own = (speed, song_speed, start, end) => Object.assign(set(start || 0, end || 0, speed, [solo]), { song_speed });
+expect('the song, its own speed', speeds(own(80, 80)), '80: ' + all);
+expect('the song, faster for now', speeds(own(90, 80)), '90: ' + all.replace('80 %', '80 % · saved'));
+expect('a passage has no saved speed', speeds(own(90, 80, 5, 9)), '90: ' + all);
+expect('back to the song', JSON.stringify(L.settingsOf('A', own(70, 85, 58.6, 93), 'whole')), '{"loop":{"enabled":false,"start":0,"end":0},"speed":85}');
 expect('its own speed', speeds(set(58.6, 93, 70, [solo])), '70: ' + all);
 expect('slower for now', speeds(set(58.6, 93, 60, [solo])), '60: ' + all.replace('70 %', '70 % · saved'));
 const slow = { name: 'Solo, slow', start: 58.6, end: 93, speed: 50 };
@@ -44,7 +49,7 @@ expect('still the one made from nothing', L.settingsOf('A', set(0, 0, 80), 'pass
 expect('of this track only', L.list('B', set(0, 0, 80)).options.length, 1);
 expect('chosen again', JSON.stringify(L.settingsOf('A', set(0, 0, 80), 'passage')), '{"loop":{"enabled":true,"start":5,"end":9},"speed":80}');
 expect('a loop', JSON.stringify(L.settingsOf('A', set(0, 0, 80, [solo]), 'loop:Solo')), '{"loop":{"enabled":true,"start":58.6,"end":93},"speed":70}');
-expect('whole, repeated', JSON.stringify(L.settingsOf('A', set(5, 9, 80, [], true), 'whole')), '{"loop":{"enabled":true,"start":0,"end":0},"speed":80}');
+expect('whole, repeated', JSON.stringify(L.settingsOf('A', set(5, 9, 80, [], true), 'whole')), '{"loop":{"enabled":true,"start":0,"end":0},"speed":100}');
 expect('whole, once', L.settingsOf('A', set(5, 9, 80, [], false), 'whole').loop.enabled, false);
 expect('a loop that is gone', L.settingsOf('A', set(0, 0, 80, []), 'loop:Solo'), null);
 expect('saved since', show(set(0, 0, 80, [{ name: 'X', start: 5, end: 9, speed: 80 }])), '>Whole song | X · 0:05 – 0:09');

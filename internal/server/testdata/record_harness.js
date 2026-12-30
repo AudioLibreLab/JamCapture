@@ -367,6 +367,54 @@ async function pressRec() {
         await flush();
         if (!player.loop || player.playbackRate !== 1) fail('change of settings not followed');
         if (plays() !== 'Whole song') fail(plays());
+    } else if (scenario === 'backing-volume') {
+        const slider = el('backing-volume');
+        const move = v => { slider.value = v; slider.dispatch('input'); };
+        const drop = async v => { move(v); slider.dispatch('change'); };
+        const settled = async () => { for (let i = 0; i < 10; i++) await advance(20); };
+        if (slider.value !== '100' || el('backing-volume-value').textContent !== '100 %') fail('never set: ' + slider.value);
+        document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url: '/bt/Blues.mp3' } } : null) }, preventDefault() {} });
+        await flush();
+        move('60');
+        if (Math.abs(player.volume - 0.6) > 0.001) fail('not heard at once: ' + player.volume);
+        if (sent('/api/backingtracks/settings').length) fail('saved before it is released');
+        // The arrow keys: each step is a change, faster than the server.
+        drop('55'); drop('50'); drop('45');
+        await settled();
+        if (backing[0].settings.volume !== 45 || slider.value !== '45') fail('last step lost: ' + JSON.stringify(backing[0].settings) + slider.value);
+        if (backing[0].settings.speed !== 100) fail('the rest is lost');
+        player.pause();
+        // REC: muted first, then at the volume of the track, which is recorded.
+        await pressRec();
+        await advance(600);
+        if (player.volume !== 0) fail('REC does not mute: ' + player.volume);
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3100);
+        if (Math.abs(player.volume - 0.45) > 0.001) fail('REC plays at ' + player.volume);
+    } else if (scenario === 'save-speed') {
+        const settle = async () => { for (let i = 0; i < 5; i++) await advance(20); };
+        const pick = async (id, value) => { el(id).value = value; el(id).dispatch('change'); await settle(); };
+        const offered = () => !el('backing-speed-save').classList.contains('hidden');
+        const save = async () => { el('backing-speed-save').dispatch('click'); await settle(); };
+        const loops = [{ name: 'Intro', start: 0, end: 12, speed: 100 }, { name: 'Solo', start: 58.6, end: 93, speed: 70 }];
+        backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100, volume: 60, loops } })];
+        document.on_visibilitychange();
+        await advance(100);
+        if (offered()) fail('offered with nothing to save');
+        await pick('backing-speed', '85');
+        if (!offered()) fail('not offered for the song');
+        await save();
+        if (offered() || backing[0].settings.song_speed !== 85) fail('song: ' + JSON.stringify(backing[0].settings));
+        await pick('backing-plays', 'loop:Solo');
+        if (offered() || el('backing-speed').value !== '70') fail('Solo at ' + el('backing-speed').value);
+        await pick('backing-speed', '60');
+        if (!offered()) fail('not offered for a loop');
+        await save();
+        const kept = backing[0].settings;
+        if (offered() || JSON.stringify(kept.loops.map(l => l.speed)) !== '[100,60]') fail('loops: ' + JSON.stringify(kept.loops));
+        if (kept.song_speed !== 85 || kept.volume !== 60) fail('the rest is lost: ' + JSON.stringify(kept));
+        await pick('backing-plays', 'whole');
+        if (el('backing-speed').value !== '85') fail('the song is back at ' + el('backing-speed').value);
     } else if (scenario === 'choose-loop') {
         const loops = [{ name: 'Intro', start: 0, end: 12, speed: 100 }, { name: 'Solo', start: 58.6, end: 93, speed: 70 }];
         const choose = async value => { el('backing-plays').value = value; el('backing-plays').dispatch('change'); for (let i = 0; i < 5; i++) await advance(20); };
@@ -391,7 +439,7 @@ async function pressRec() {
         await choose('loop:Solo');
         if (now() !== '[{"enabled":true,"start":58.6,"end":93},70]') fail('chosen again, its speed is not back: ' + now());
         await choose('whole');
-        if (now() !== '[{"enabled":true,"start":0,"end":0},70]') fail('whole song: ' + now());
+        if (now() !== '[{"enabled":true,"start":0,"end":0},100]') fail('whole song: ' + now());
         if (!listed()) fail('gone while the whole song plays: ' + el('backing-plays').innerHTML);
         await choose('passage');
         if (now() !== '[{"enabled":true,"start":5,"end":9},80]') fail('the passage is lost: ' + now());

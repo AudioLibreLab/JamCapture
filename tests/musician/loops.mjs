@@ -83,6 +83,25 @@ await use('REC plays the loop', async () => {
   await record.close();
 });
 
+await use('the speed, saved from the Record page', async () => {
+  const record = await open('/');
+  await record.choose('#backing-speed', '80');
+  await record.click('#backing-speed-save');
+  await sleep(0.5);
+  same((await settings()).loops.find(l => l.name === 'Solo').speed, 80, 'for the loop');
+  await record.choose('#backing-plays', 'whole');
+  same(await record.value('#backing-speed'), '100', 'the song has its own');
+  await record.choose('#backing-speed', '90');
+  await record.click('#backing-speed-save');
+  await sleep(0.5);
+  await record.choose('#backing-plays', 'loop:Solo');
+  same(await record.value('#backing-speed'), '80', 'back to the loop');
+  await record.choose('#backing-plays', 'whole');
+  same([await record.value('#backing-speed'), await record.sees('#backing-speed-save')], ['90', false], 'back to the song');
+  await record.close();
+  await page.go('/practice');
+});
+
 await use('two tabs save a loop each', async () => {
   const other = await open('/practice');
   await other.type('#a-time', '5');

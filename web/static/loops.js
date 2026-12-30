@@ -72,13 +72,20 @@ window.JCLoops = (function () {
         return { value: !now ? 'whole' : loop ? 'loop:' + loop.name : changed ? 'changed' : 'passage', options };
     }
 
-    // The speeds, the one of now chosen. The speed saved with the loop is marked
-    // once another one is played: the way back.
-    function speeds(settings, current) {
+    // The speed kept for what is played: a saved loop or the whole song. null: a
+    // passage that is not saved has none.
+    function savedSpeed(settings, current) {
         const loop = playedLoop(settings, current);
+        return loop ? loop.speed : isPassage(settings.loop) ? null : settings.song_speed || 100;
+    }
+
+    // The speeds, the one of now chosen. The saved one is marked once another one
+    // is played: the way back.
+    function speeds(settings, current) {
+        const saved = savedSpeed(settings, current);
         const options = [];
         for (let p = 100; p >= 50; p -= 5) {
-            options.push({ value: String(p), label: `${p} %${loop && loop.speed === p && p !== settings.speed ? ' · ' + tr('saved') : ''}` });
+            options.push({ value: String(p), label: `${p} %${saved === p && p !== settings.speed ? ' · ' + tr('saved') : ''}` });
         }
         return { value: String(settings.speed), options };
     }
@@ -87,7 +94,7 @@ window.JCLoops = (function () {
     // passage is chosen to be repeated; the whole song keeps Loop as it is.
     function settingsOf(track, settings, value) {
         if (value === 'whole') {
-            return { loop: { enabled: settings.loop.enabled, start: 0, end: 0 }, speed: settings.speed };
+            return { loop: { enabled: settings.loop.enabled, start: 0, end: 0 }, speed: settings.song_speed || 100 };
         }
         const p = value === 'passage' ? recall(track) : (settings.loops || []).find(l => 'loop:' + l.name === value);
         return p ? { loop: { enabled: true, start: p.start, end: p.end }, speed: p.speed } : null;
@@ -121,5 +128,5 @@ window.JCLoops = (function () {
         }
     }
 
-    return { list, speeds, playedLoop, settingsOf, keep, fill, forget: track => remember(track, null) };
+    return { list, speeds, savedSpeed, playedLoop, settingsOf, keep, fill, forget: track => remember(track, null) };
 })();

@@ -369,6 +369,8 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-locked",              // no backing change mid-take
 		"backing-passage",             // loop and speed of the Practice page, also with REC
 		"loop-switch",                 // same setting as on the Practice page
+		"backing-volume",              // heard, saved and recorded
+		"save-speed",                  // of a loop or of the song
 		"choose-loop",                 // whole song, saved loop or passage
 		"link-added",                  // a backing track from a link
 		"link-added-while-recording",
@@ -754,6 +756,10 @@ func TestPlayer(t *testing.T) {
 		"hear-a",    // a short part repeats, loop off
 		"hear-join", // the end then the start, through the jump of the engine
 		"hear-on-audio",
+		"volume", // of the track, whatever REC mutes
+		"volume-on-audio",
+		"same-loudness", // whatever the file
+		"louder",        // up to 200 %, without crackling
 	} {
 		out, err := exec.Command(node, "testdata/player_harness.js", "../../web/static/player.js", scenario).CombinedOutput()
 		if err != nil {
@@ -824,6 +830,8 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"drag", // saved once, at the end
 		"undo", // every change of A and B, clear included
 		"speed",
+		"volume", // one for the song and its loops
+		"song-speed",
 		"pitch",
 		"pitch-not-here", // no engine: said, not offered
 		"last-save-wins",
