@@ -34,6 +34,9 @@ type TrackSettings struct {
 	Speed     int       `yaml:"speed" json:"speed"`         // percent
 	Transpose int       `yaml:"transpose" json:"transpose"` // semitones, 0: original key
 	Tune      int       `yaml:"tune" json:"tune"`           // cents, on top of Transpose
+	// Percent, what the whole song comes back to; a loop has its own. 0: 100, and
+	// in a request, as it is.
+	SongSpeed int `yaml:"song_speed,omitempty" json:"song_speed,omitempty"`
 	// Percent, one for the song and all its loops. 0: never set, plays at 100. In a
 	// request, 0 leaves it as it is.
 	Volume int `yaml:"volume,omitempty" json:"volume,omitempty"`
@@ -60,6 +63,11 @@ var defaultTrackSettings = TrackSettings{Speed: 100}
 func (t TrackSettings) validate() error {
 	if err := validateSpeed(t.Speed); err != nil {
 		return err
+	}
+	if t.SongSpeed != 0 {
+		if err := validateSpeed(t.SongSpeed); err != nil {
+			return err
+		}
 	}
 	if t.Transpose < -12 || t.Transpose > 12 {
 		return fmt.Errorf("invalid key: %d semitones, want -12 to 12", t.Transpose)
@@ -135,8 +143,13 @@ func (s *JamCaptureService) SetTrackSettings(name string, set TrackSettings) err
 		if set.Loops == nil && validateSavedLoops(old.Loops) == nil {
 			set.Loops = old.Loops
 		}
-		if set.Volume == 0 && old.validate() == nil {
-			set.Volume = old.Volume
+		if old.validate() == nil {
+			if set.Volume == 0 {
+				set.Volume = old.Volume
+			}
+			if set.SongSpeed == 0 {
+				set.SongSpeed = old.SongSpeed
+			}
 		}
 		c.Tracks[name] = set
 		delete(c.Removed, name)

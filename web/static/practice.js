@@ -39,6 +39,7 @@
     let a = null;           // the markers, in seconds; one alone does not loop
     let b = null;
     let loop = false;
+    let songSpeed = 0;      // percent, kept for the whole song; 0: never set
     let transpose = 0;      // semitones
     let loops = [];         // the saved ones, in the order of the song; never changed in place
     let current = null;     // the name of the one that was loaded or saved last
@@ -146,6 +147,7 @@
             loop: both() ? { enabled: loop, start: a, end: b }
                 : { enabled: loop && a === null && b === null, start: 0, end: 0 },
             speed: Number($('speed').value) || 100,
+            song_speed: songSpeed || undefined,
             transpose,
             tune: Number($('tune').value) || 0, // cents
             volume: Number($('volume').value) || 100, // percent, one for the song and its loops
@@ -272,6 +274,8 @@
             loopList.fill($('loop-choice'), loopList.list(track.name, played(), current));
             loopList.fill($('speed'), loopList.speeds(played(), current));
         }
+        // A saved loop has its own button, Update.
+        $('speed-save').classList.toggle('hidden', a !== null || b !== null || loopList.savedSpeed(played()) === speed());
         $('loop-row').classList.toggle('hidden', !lit || !both());
         const moved = lit && both() && (lit.start !== a || lit.end !== b || lit.speed !== speed());
         $('loop-update').classList.toggle('hidden', !moved);
@@ -614,6 +618,7 @@
             current = onScreen ? onScreen.name : null;
         }
         $('speed').value = set.speed;
+        songSpeed = set.song_speed || 0;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
         $('volume').value = String(set.volume || 100);
@@ -701,6 +706,11 @@
         $('hear-seconds').addEventListener('change', setHearSeconds);
         $('speed').addEventListener('change', () => {
             $('speed').blur(); // the keys act again
+            apply();
+        });
+        $('speed-save').addEventListener('click', () => {
+            $('speed-save').blur();
+            songSpeed = speed();
             apply();
         });
         ['tune', 'volume'].forEach(id => {

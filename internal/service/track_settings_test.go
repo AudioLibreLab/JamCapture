@@ -275,3 +275,20 @@ func TestTrackVolume(t *testing.T) {
 		}
 	}
 }
+
+// The whole song has its own speed, as each loop has.
+func TestSongSpeed(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	backingDir(t, cfg, "A.mp3")
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 70, SongSpeed: 85})
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 60}) // a page that does not know it
+	if got := settingsOf(t, s, "A.mp3"); got.SongSpeed != 85 || got.Speed != 60 {
+		t.Errorf("settings = %+v, want the song at 85 %%, played at 60", got)
+	}
+	for _, speed := range []int{-5, 10, 72, 105} {
+		if err := s.SetTrackSettings("A.mp3", TrackSettings{Speed: 100, SongSpeed: speed}); err == nil {
+			t.Errorf("song speed %d accepted", speed)
+		}
+	}
+}

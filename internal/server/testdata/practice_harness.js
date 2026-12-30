@@ -245,6 +245,23 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (!shown('loop-update')) fail('no way to give it this speed');
         $('loop-update').fire('click');
         expect('its new speed', list(), '55 none');
+    } else if (scenario === 'song-speed') {
+        const last = () => saved[saved.length - 1];
+        if (shown('speed-save')) fail('offered with nothing to save');
+        $('speed').value = '85'; $('speed').fire('change');
+        if (!shown('speed-save')) fail('not offered');
+        $('speed-save').fire('click');
+        await flush();
+        expect('saved', last().song_speed + ' ' + shown('speed-save'), '85 false');
+        type('a-time', '20'); type('b-time', '30');
+        $('speed').value = '60'; $('speed').fire('change');
+        if (shown('speed-save')) fail('offered for a loop: it has Update');
+        keep('Solo');
+        choose('whole');
+        await flush();
+        expect('the song has its speed back', $('speed').value + ' ' + last().song_speed, '85 85');
+        choose('loop:Solo');
+        expect('and the loop its own', $('speed').value, '60');
     } else if (scenario === 'volume') {
         expect('never set', $('volume').value + ' ' + $('volume-value').textContent, '100 100 %');
         $('volume').value = '60'; $('volume').fire('input');

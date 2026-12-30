@@ -687,6 +687,8 @@
             loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
             loopList.fill($('backing-speed'), loopList.speeds(selectedTrack.settings));
             renderVolume();
+            const kept = loopList.savedSpeed(selectedTrack.settings);
+            $('backing-speed-save').classList.toggle('hidden', kept === null || kept === selectedTrack.settings.speed);
             $('backing-pitch').textContent = pitchText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
@@ -754,6 +756,13 @@
         const enabled = !isOn($('backing-loop'));
         return changePlayed(settings => ({ loop: Object.assign({}, settings.loop, { enabled }) }));
     };
+
+    // Gives the speed of now to the loop that is played, or to the whole song.
+    const saveSpeed = () => changePlayed(settings => {
+        const loop = loopList.playedLoop(settings);
+        return loop ? { loops: settings.loops.map(l => (l.name === loop.name ? Object.assign({}, l, { speed: settings.speed }) : l)) }
+            : { song_speed: settings.speed };
+    });
 
     // The whole song, a saved loop, or the passage set on the Practice page.
     async function chooseLoop(value) {
@@ -1458,7 +1467,11 @@
         $('backing-speed').addEventListener('change', () => {
             const speed = Number($('backing-speed').value);
             $('backing-speed').blur();
-            change(() => changePlayed(() => ({ speed }))); // the saved loops keep theirs
+            change(() => changePlayed(() => ({ speed }))); // until it is saved
+        });
+        $('backing-speed-save').addEventListener('click', () => {
+            $('backing-speed-save').blur();
+            change(saveSpeed);
         });
         $('backing-volume').addEventListener('input', moveVolume);
         $('backing-volume').addEventListener('change', () => {

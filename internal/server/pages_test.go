@@ -370,6 +370,7 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"backing-passage",             // loop and speed of the Practice page, also with REC
 		"loop-switch",                 // same setting as on the Practice page
 		"backing-volume",              // heard, saved and recorded
+		"save-speed",                  // of a loop or of the song
 		"choose-loop",                 // whole song, saved loop or passage
 		"link-added",                  // a backing track from a link
 		"link-added-while-recording",
@@ -830,6 +831,7 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"undo", // every change of A and B, clear included
 		"speed",
 		"volume", // one for the song and its loops
+		"song-speed",
 		"pitch",
 		"pitch-not-here", // no engine: said, not offered
 		"last-save-wins",
