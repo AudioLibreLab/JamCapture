@@ -236,6 +236,7 @@
         'Loop': 'Boucle',
         'Plays': 'Joue',
         'Speed': 'Vitesse',
+        'Volume of this track': 'Volume de ce morceau',
         'Speed, for now': 'Vitesse, pour l’instant',
         'Set the loop, speed and key': 'Régler la boucle, la vitesse et la tonalité',
         'Add from a link': 'Ajouter depuis un lien',
@@ -308,7 +309,7 @@
         'cents': 'cents',
         'Fine tuning, in cents': 'Accordage fin, en cents',
         'Back to 0': 'Revenir à 0',
-        'Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.': 'En http:// depuis un autre appareil, la boucle revient un peu en retard et le morceau garde sa tonalité d’origine. Tout est juste sur l’ordinateur qui fait tourner JamCapture.',
+        'Over http:// from another device, the loop comes back a little late, and the track keeps its original key and its own loudness. All are right on the computer that runs JamCapture.': 'En http:// depuis un autre appareil, la boucle revient un peu en retard, et le morceau garde sa tonalité et son niveau sonore d’origine. Tout est juste sur l’ordinateur qui fait tourner JamCapture.',
     },
     messages: {
         'Recording failed: {why}': 'L’enregistrement a échoué : {why}',

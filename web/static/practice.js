@@ -148,6 +148,7 @@
             speed: Number($('speed').value) || 100,
             transpose,
             tune: Number($('tune').value) || 0, // cents
+            volume: Number($('volume').value) || 100, // percent, one for the song and its loops
         };
     }
 
@@ -554,6 +555,7 @@
         setText($('b-time'), b);
         $('transpose-value').textContent = window.JCFormatSigned(transpose);
         $('tune-value').textContent = window.JCFormatSigned(Number($('tune').value));
+        $('volume-value').textContent = `${$('volume').value} %`;
         ['transpose-minus', 'transpose-value', 'transpose-plus', 'tune', 'tune-value'].forEach(id => { $(id).disabled = !player.exact; });
         $('hear-row').classList.toggle('hidden', a === null);
         $('hear-join').classList.toggle('hidden', !both());
@@ -614,6 +616,7 @@
         $('speed').value = set.speed;
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
+        $('volume').value = String(set.volume || 100);
         $('track-name').textContent = window.JCNames.song(chosen.name.replace(/\.[^.]+$/, ''));
         $('practice').classList.remove('hidden');
         const other = player.url !== chosen.stream_url;
@@ -700,11 +703,13 @@
             $('speed').blur(); // the keys act again
             apply();
         });
-        $('tune').addEventListener('input', () => {
-            player.setSettings(settings());
-            render();
+        ['tune', 'volume'].forEach(id => {
+            $(id).addEventListener('input', () => {
+                player.setSettings(settings());
+                render();
+            });
+            $(id).addEventListener('change', apply);
         });
-        $('tune').addEventListener('change', apply);
         $('tune-value').addEventListener('click', () => {
             $('tune').value = 0;
             apply();

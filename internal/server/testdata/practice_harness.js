@@ -16,7 +16,7 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^tune$|^loop-name$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: id === 'tune' ? 'range' : 'text',
+    return { id, tagName: /-time$|^tune$|^volume$|^loop-name$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: /^tune$|^volume$/.test(id) ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
@@ -114,7 +114,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('A and B', loop(), 'on 10.123 14');
         await flush();
         const last = saved[saved.length - 1];
-        expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100,"transpose":0,"tune":0}');
+        expect('saved', JSON.stringify(last), '{"name":"Blues.mp3","loop":{"enabled":true,"start":10.123,"end":14},"speed":100,"transpose":0,"tune":0,"volume":100}');
     } else if (scenario === 'restart') {
         const restart = () => lineDoes.restart();
         expect('no line before it plays', line, null);
@@ -245,6 +245,24 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (!shown('loop-update')) fail('no way to give it this speed');
         $('loop-update').fire('click');
         expect('its new speed', list(), '55 none');
+    } else if (scenario === 'volume') {
+        expect('never set', $('volume').value + ' ' + $('volume-value').textContent, '100 100 %');
+        $('volume').value = '60'; $('volume').fire('input');
+        expect('heard at once, not saved yet', player.set.volume + ' ' + $('volume-value').textContent + ' ' + saved.length, '60 60 % 0');
+        $('volume').fire('change');
+        await flush();
+        expect('saved', saved.map(s => s.volume).join(), '60');
+        type('a-time', '20'); type('b-time', '30');
+        keep('Solo');
+        choose('whole');
+        choose('loop:Solo');
+        await flush();
+        expect('the same for the song and its loops', saved.map(s => s.volume).join().replace(/^(60,)*60$/, 'all 60'), 'all 60');
+        if (saved.some(s => (s.loops || []).some(l => 'volume' in l))) fail('a loop has its own volume');
+        track = Object.assign({}, track, { settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100, volume: 35 } });
+        document.on.visibilitychange();
+        await flush();
+        expect('changed elsewhere', $('volume').value + ' ' + player.set.volume, '35 35');
     } else if (scenario === 'pitch') {
         for (let i = 0; i < 14; i++) $('transpose-plus').fire('click');
         expect('at most an octave', player.set.transpose, 12);

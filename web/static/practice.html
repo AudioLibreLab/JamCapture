@@ -47,7 +47,7 @@
                 <p data-t><b>REC</b>, on the Record page, plays the same loop.</p>
             </div>
             <div class="row">
-                <span class="plays"><span class="pair"><label for="loop-choice">Plays</label> <select id="loop-choice"><option value="whole">Whole song</option></select></span> <span class="pair"><label for="speed">Speed</label> <select id="speed" title="Speed" aria-label="Speed"><option value="100">100 %</option><option value="95">95 %</option><option value="90">90 %</option><option value="85">85 %</option><option value="80">80 %</option><option value="75">75 %</option><option value="70">70 %</option><option value="65">65 %</option><option value="60">60 %</option><option value="55">55 %</option><option value="50">50 %</option></select></span></span>
+                <span class="plays"><span class="pair"><label for="loop-choice">Plays</label> <select id="loop-choice"><option value="whole">Whole song</option></select></span> <span class="pair"><label for="speed">Speed</label> <select id="speed" title="Speed" aria-label="Speed"><option value="100">100 %</option><option value="95">95 %</option><option value="90">90 %</option><option value="85">85 %</option><option value="80">80 %</option><option value="75">75 %</option><option value="70">70 %</option><option value="65">65 %</option><option value="60">60 %</option><option value="55">55 %</option><option value="50">50 %</option></select></span> <span class="pair volume"><label for="volume">Volume</label> <input type="range" id="volume" min="5" max="100" step="5" value="100" title="Volume of this track"> <small id="volume-value">100 %</small></span></span>
             </div>
             <div class="row clear hidden" id="loop-row">
                 <button type="button" class="step hidden" id="loop-update" title="Give this loop the A, B and speed of now">Update</button><button type="button" class="step" id="loop-rename" title="Rename this loop">Rename</button><button type="button" class="step" id="loop-delete" title="Delete this loop">Delete</button>
@@ -89,7 +89,7 @@
                 <span class="speed">Tuning <small>cents</small> <input type="range" id="tune" min="-50" max="50" step="1" value="0" aria-label="Fine tuning, in cents"> <button type="button" id="tune-value" title="Back to 0">0</button></span>
             </div>
         </div>
-        <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late and the track keeps its original key. Both are right on the computer that runs JamCapture.</div>
+        <div class="note hidden" id="approx">Over http:// from another device, the loop comes back a little late, and the track keeps its original key and its own loudness. All are right on the computer that runs JamCapture.</div>
     </div>
     <div class="note flash hidden" id="note" role="status"></div>
     <div class="note about"><a href="/about">JamCapture {{version}}</a></div>

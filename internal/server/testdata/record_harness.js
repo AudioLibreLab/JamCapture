@@ -367,6 +367,30 @@ async function pressRec() {
         await flush();
         if (!player.loop || player.playbackRate !== 1) fail('change of settings not followed');
         if (plays() !== 'Whole song') fail(plays());
+    } else if (scenario === 'backing-volume') {
+        const slider = el('backing-volume');
+        const move = v => { slider.value = v; slider.dispatch('input'); };
+        const drop = async v => { move(v); slider.dispatch('change'); };
+        const settled = async () => { for (let i = 0; i < 10; i++) await advance(20); };
+        if (slider.value !== '100' || el('backing-volume-value').textContent !== '100 %') fail('never set: ' + slider.value);
+        document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url: '/bt/Blues.mp3' } } : null) }, preventDefault() {} });
+        await flush();
+        move('60');
+        if (Math.abs(player.volume - 0.6) > 0.001) fail('not heard at once: ' + player.volume);
+        if (sent('/api/backingtracks/settings').length) fail('saved before it is released');
+        // The arrow keys: each step is a change, faster than the server.
+        drop('55'); drop('50'); drop('45');
+        await settled();
+        if (backing[0].settings.volume !== 45 || slider.value !== '45') fail('last step lost: ' + JSON.stringify(backing[0].settings) + slider.value);
+        if (backing[0].settings.speed !== 100) fail('the rest is lost');
+        player.pause();
+        // REC: muted first, then at the volume of the track, which is recorded.
+        await pressRec();
+        await advance(600);
+        if (player.volume !== 0) fail('REC does not mute: ' + player.volume);
+        state = { status: 'RECORDING', session: { song_name: 'Blues' } };
+        await advance(3100);
+        if (Math.abs(player.volume - 0.45) > 0.001) fail('REC plays at ' + player.volume);
     } else if (scenario === 'choose-loop') {
         const loops = [{ name: 'Intro', start: 0, end: 12, speed: 100 }, { name: 'Solo', start: 58.6, end: 93, speed: 70 }];
         const choose = async value => { el('backing-plays').value = value; el('backing-plays').dispatch('change'); for (let i = 0; i < 5; i++) await advance(20); };

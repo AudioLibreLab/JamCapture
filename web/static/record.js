@@ -31,6 +31,8 @@
     let sourceNames = {};       // backing app id -> display name
     let backingTracks = [];
     let selectedTrack = null;
+    let volumeMoving = null;    // the volume being set, not saved yet: { name, volume }
+    let volumeToSave = null;    // the same, once released
     let backingBusy = false;    // a change of the backing tracks is in flight
     let recordings = [];        // every song and take, for the icons of the latest ones
     let noteTimer = null;
@@ -684,6 +686,7 @@
             setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
             loopList.fill($('backing-speed'), loopList.speeds(selectedTrack.settings));
+            renderVolume();
             $('backing-pitch').textContent = pitchText(selectedTrack.settings);
             if (player.url === selectedTrack.stream_url) {
                 player.load(player.url, selectedTrack.settings); // changed on the Practice page
@@ -698,14 +701,52 @@
 
     // Changes the loop or the speed of the current track. Starts from what is
     // saved: it may have changed on another device.
-    async function changePlayed(change) {
-        const name = selectedTrack.name;
+    async function changePlayed(change, name = selectedTrack.name) {
         const track = (await fetchBackingTracks()).find(bt => bt.name === name);
         if (!track) {
             throw new Error(tr('{name} is no longer there', { name: withoutExt(name) }));
         }
         await postJSON('/api/backingtracks/settings', Object.assign({ name }, track.settings, change(track.settings)));
         await loadBackingTracks();
+    }
+
+    // ----- the volume of the track -----
+
+    function renderVolume() {
+        const mine = volumeMoving && volumeMoving.name === selectedTrack.name ? volumeMoving : null;
+        if (mine) { // a refresh must not move it back under the hand
+            selectedTrack.settings = Object.assign({}, selectedTrack.settings, { volume: mine.volume });
+        }
+        const volume = selectedTrack.settings.volume || 100;
+        $('backing-volume').value = String(volume);
+        $('backing-volume-value').textContent = `${volume} %`;
+    }
+
+    // Heard while it moves, saved once released.
+    function moveVolume() {
+        volumeMoving = { name: selectedTrack.name, volume: Number($('backing-volume').value) };
+        renderVolume();
+        if (player.url === selectedTrack.stream_url) {
+            player.setSettings(selectedTrack.settings);
+        }
+    }
+
+    // The last value counts: the arrow keys are faster than the server.
+    function saveVolume() {
+        if (backingBusy || !volumeToSave) {
+            return; // change() comes back here
+        }
+        const { name, volume } = volumeToSave;
+        volumeToSave = null;
+        change(async () => {
+            try {
+                await changePlayed(() => ({ volume }), name);
+            } finally {
+                if (volumeMoving && volumeMoving.name === name && volumeMoving.volume === volume) {
+                    volumeMoving = null;
+                }
+            }
+        });
     }
 
     // Loop says whether it repeats, not what is played.
@@ -902,6 +943,7 @@
             showError(e.message);
         } finally {
             backingBusy = false;
+            saveVolume(); // released meanwhile
         }
     }
 
@@ -1417,6 +1459,12 @@
             const speed = Number($('backing-speed').value);
             $('backing-speed').blur();
             change(() => changePlayed(() => ({ speed }))); // the saved loops keep theirs
+        });
+        $('backing-volume').addEventListener('input', moveVolume);
+        $('backing-volume').addEventListener('change', () => {
+            moveVolume();
+            volumeToSave = volumeMoving;
+            saveVolume();
         });
         ['play', 'pause', 'ended'].forEach(name => player.addEventListener(name, renderPlayButtons));
 

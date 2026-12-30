@@ -17,6 +17,12 @@
     // transposed; with these, 5, and the attacks are as sharp.
     const ENGINE = { blockMs: 150, intervalMs: 20 };
 
+    // The backing tracks come from anywhere: each one is brought to this
+    // loudness, in LUFS (ITU-R BS.1770), as long as its peaks do not distort. Any
+    // higher, the quiet tracks with strong peaks would stay behind the others.
+    const LOUDNESS = -20;
+    const HIGHEST_PEAK = 0.9;
+
     class Refused extends Error {}
 
     // "1:02.500", for the markers.
@@ -35,12 +41,80 @@
         return [part(transpose, '{n} semitone', '{n} semitones'), part(tune, '{n} cent', '{n} cents')].filter(Boolean).join(' ');
     };
 
+    // The two filters of BS.1770, close to how the ear hears: the highs count
+    // more, the very low end less.
+    function earFilters(rate) {
+        let k = Math.tan(Math.PI * 1681.974450955533 / rate);
+        const q = 0.7071752369554196;
+        const high = Math.pow(10, 3.999843853973347 / 20);
+        const mid = Math.pow(high, 0.4996667741545416);
+        let a0 = 1 + k / q + k * k;
+        const shelf = [(high + mid * k / q + k * k) / a0, 2 * (k * k - high) / a0, (high - mid * k / q + k * k) / a0,
+            2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0];
+        k = Math.tan(Math.PI * 38.13547087602444 / rate);
+        const q2 = 0.5003270373238773;
+        a0 = 1 + k / q2 + k * k;
+        return [shelf, [1, -2, 1, 2 * (k * k - 1) / a0, (1 - k / q2 + k * k) / a0]];
+    }
+
+    // The loudness of a whole track, in LUFS, without its silences and its very
+    // quiet parts. -Infinity: nothing to measure.
+    window.JCLoudness = function (channels, rate) {
+        const step = Math.round(rate / 10); // blocks of 400 ms, one every 100 ms
+        const steps = new Float64Array(Math.floor(channels[0].length / step));
+        const [[b0, b1, b2, a1, a2], [, , , c1, c2]] = earFilters(rate);
+        channels.forEach(samples => {
+            let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+            for (let s = 0, i = 0; s < steps.length; s++) {
+                let sum = 0;
+                for (const end = i + step; i < end; i++) {
+                    const x = samples[i];
+                    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                    const z = y - 2 * y1 + y2 - c1 * z1 - c2 * z2;
+                    x2 = x1; x1 = x;
+                    y2 = y1; y1 = y;
+                    z2 = z1; z1 = z;
+                    sum += z * z;
+                }
+                // A mono track is heard from both speakers.
+                steps[s] += sum / step * (channels.length === 1 ? 2 : 1);
+            }
+        });
+        const blocks = [];
+        for (let s = 3; s < steps.length; s++) {
+            blocks.push((steps[s] + steps[s - 1] + steps[s - 2] + steps[s - 3]) / 4);
+        }
+        const loudness = power => -0.691 + 10 * Math.log10(power);
+        const mean = list => list.reduce((sum, power) => sum + power, 0) / list.length;
+        const heard = blocks.filter(power => loudness(power) > -70);
+        if (!heard.length) {
+            return -Infinity;
+        }
+        const floor = loudness(mean(heard)) - 10;
+        return loudness(mean(heard.filter(power => loudness(power) > floor)));
+    };
+
+    // What brings a track to the common loudness: 1 leaves it as it is.
+    function levelOf(channels, rate) {
+        const loudness = window.JCLoudness(channels, rate);
+        if (!isFinite(loudness)) {
+            return 1;
+        }
+        let peak = 0;
+        channels.forEach(samples => {
+            for (let i = 0; i < samples.length; i++) {
+                peak = Math.max(peak, Math.abs(samples[i]));
+            }
+        });
+        return Math.min(Math.pow(10, (LOUDNESS - loudness) / 20), HIGHEST_PEAK / peak);
+    }
+
     window.JCPlayer = function (audio) {
         const listeners = {};
         let url = null;
         let settings = null;     // null: a take
         let part = null;         // a short part heard over and over: { start, end, from, until }
-        let volume = 1;
+        let volume = 1;          // of the page: 0 while REC waits
         let ctx = null;
         let gain = null;
         let node = null;
@@ -65,6 +139,8 @@
             !!window.AudioWorkletNode && !!window.SignalsmithStretch;
         const onEngine = () => !!settings && hasEngine() && failedUrl !== url;
         const isHeld = () => !!held && held.url === url;
+        // The volume of the page, with the one of the track.
+        const ownVolume = () => volume * (settings && settings.volume ? settings.volume / 100 : 1);
         const speed = () => (settings ? settings.speed / 100 : 1);
 
         function trackLength() {
@@ -113,7 +189,7 @@
 
         function setGain() {
             if (gain) {
-                gain.gain.value = Math.max(volume, MUTED);
+                gain.gain.value = Math.max(ownVolume() * (isHeld() ? held.level : 1), MUTED);
             }
         }
 
@@ -159,6 +235,7 @@
             return {
                 url: from,
                 duration: buffer.duration,
+                level: levelOf(channels, buffer.sampleRate),
                 peaks: peaksOf(channels[0]),
                 peakSeconds: PEAK_SAMPLES / buffer.sampleRate,
                 channels: hasEngine() ? channels : null, // only the outline is of use without
@@ -195,6 +272,7 @@
                     return decode(mine.url).then(track => {
                         if (url === mine.url) { // else another one was chosen meanwhile
                             held = track;
+                            setGain();
                             fire('loadedmetadata');
                         }
                     });
@@ -344,6 +422,7 @@
             audio.preservesPitch = true;
             audio.defaultPlaybackRate = speed(); // a new source starts at this one
             audio.playbackRate = speed();
+            audio.volume = ownVolume();
         }
 
         // <audio> tells its time 4 times a second only: too late for a loop.
@@ -358,7 +437,6 @@
 
         function playAudio(from) {
             useAudio();
-            audio.volume = volume;
             if (from !== undefined) {
                 audio.currentTime = from;
             }
@@ -392,6 +470,7 @@
                 settings = newSettings || null;
                 part = null;
                 pos = 0;
+                setGain();
                 if (onEngine()) {
                     releaseAudio();
                 } else {
@@ -411,10 +490,11 @@
             },
             // Decodes the backing track before it is played.
             prepare: () => hold(),
-            // Loop, speed and pitch, live.
+            // Loop, speed, pitch and volume, live.
             setSettings(newSettings) {
                 const t = position();
                 settings = newSettings;
+                setGain();
                 if (!onEngine()) {
                     applyAudio();
                     return;
@@ -502,7 +582,7 @@
             get volume() { return volume; },
             set volume(v) {
                 volume = v;
-                audio.volume = v;
+                audio.volume = ownVolume();
                 setGain();
             },
             // Is the loop exact, and the pitch free?

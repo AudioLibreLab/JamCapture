@@ -252,3 +252,25 @@ func TestSingleSessionIsNotSplit(t *testing.T) {
 		t.Errorf("next session armed %v, want both", got)
 	}
 }
+
+// The backing tracks are not equally loud: each one has its volume.
+func TestTrackVolume(t *testing.T) {
+	cfg := newTestConfig(t)
+	s := New(cfg, "", nil).(*JamCaptureService)
+	backingDir(t, cfg, "A.mp3", "B.mp3")
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 100, Volume: 45})
+	again := New(cfg, "", nil).(*JamCaptureService)
+	if a, b := settingsOf(t, again, "A.mp3").Volume, settingsOf(t, again, "B.mp3").Volume; a != 45 || b != 0 {
+		t.Errorf("volumes = %d and %d, want 45 and none", a, b)
+	}
+	// A page opened before the update does not know the volume.
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 80})
+	if got := settingsOf(t, s, "A.mp3"); got.Volume != 45 || got.Speed != 80 {
+		t.Errorf("after a request without a volume: %+v, want 45 %% kept", got)
+	}
+	for _, volume := range []int{-5, 1, 4, 101, 200} {
+		if err := s.SetTrackSettings("A.mp3", TrackSettings{Speed: 100, Volume: volume}); err == nil {
+			t.Errorf("volume %d accepted", volume)
+		}
+	}
+}

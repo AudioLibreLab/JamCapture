@@ -34,6 +34,9 @@ type TrackSettings struct {
 	Speed     int       `yaml:"speed" json:"speed"`         // percent
 	Transpose int       `yaml:"transpose" json:"transpose"` // semitones, 0: original key
 	Tune      int       `yaml:"tune" json:"tune"`           // cents, on top of Transpose
+	// Percent, one for the song and all its loops. 0: never set, plays at 100. In a
+	// request, 0 leaves it as it is.
+	Volume int `yaml:"volume,omitempty" json:"volume,omitempty"`
 	// The passages kept under a name. In a request, nil leaves them as they are.
 	Loops []SavedLoop `yaml:"loops,omitempty" json:"loops,omitempty"`
 }
@@ -63,6 +66,9 @@ func (t TrackSettings) validate() error {
 	}
 	if t.Tune < -50 || t.Tune > 50 {
 		return fmt.Errorf("invalid tuning: %d cents, want -50 to 50", t.Tune)
+	}
+	if t.Volume != 0 && (t.Volume < 5 || t.Volume > 100) {
+		return fmt.Errorf("invalid volume: %d %%, want 5 to 100", t.Volume)
 	}
 	if t.Loop.Start != 0 || t.Loop.End != 0 {
 		if err := validatePassage(t.Loop.Start, t.Loop.End); err != nil {
@@ -125,8 +131,12 @@ func (s *JamCaptureService) SetTrackSettings(name string, set TrackSettings) err
 		return fmt.Errorf("no backing track named %q", name)
 	}
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
-		if old, _ := c.settingsOf(name); set.Loops == nil && validateSavedLoops(old.Loops) == nil {
+		old, _ := c.settingsOf(name)
+		if set.Loops == nil && validateSavedLoops(old.Loops) == nil {
 			set.Loops = old.Loops
+		}
+		if set.Volume == 0 && old.validate() == nil {
+			set.Volume = old.Volume
 		}
 		c.Tracks[name] = set
 		delete(c.Removed, name)
