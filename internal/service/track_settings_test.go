@@ -268,7 +268,8 @@ func TestTrackVolume(t *testing.T) {
 	if got := settingsOf(t, s, "A.mp3"); got.Volume != 45 || got.Speed != 80 {
 		t.Errorf("after a request without a volume: %+v, want 45 %% kept", got)
 	}
-	for _, volume := range []int{-5, 1, 4, 101, 200} {
+	mustSet(t, s, "A.mp3", TrackSettings{Speed: 80, Volume: 200})
+	for _, volume := range []int{-5, 1, 4, 201, 400} {
 		if err := s.SetTrackSettings("A.mp3", TrackSettings{Speed: 100, Volume: volume}); err == nil {
 			t.Errorf("volume %d accepted", volume)
 		}

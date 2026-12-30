@@ -37,6 +37,10 @@ await use('the volume, set on the Practice page', async () => {
   await page.type('#song', 'Lower');
   const lower = await record('Lower', page);
   check(Math.abs(recorded.Loud - lower - 12) < 2, 'recorded 12 dB lower', { before: recorded.Loud, lower });
+  await page.choose('#backing-volume', '200');
+  await page.type('#song', 'Higher');
+  const higher = await record('Higher', page);
+  check(Math.abs(higher - recorded.Loud - 6) < 2, 'or 6 dB higher', { before: recorded.Loud, higher });
   await page.close();
 });
 

@@ -67,8 +67,8 @@ func (t TrackSettings) validate() error {
 	if t.Tune < -50 || t.Tune > 50 {
 		return fmt.Errorf("invalid tuning: %d cents, want -50 to 50", t.Tune)
 	}
-	if t.Volume != 0 && (t.Volume < 5 || t.Volume > 100) {
-		return fmt.Errorf("invalid volume: %d %%, want 5 to 100", t.Volume)
+	if t.Volume != 0 && (t.Volume < 5 || t.Volume > 200) {
+		return fmt.Errorf("invalid volume: %d %%, want 5 to 200", t.Volume)
 	}
 	if t.Loop.Start != 0 || t.Loop.End != 0 {
 		if err := validatePassage(t.Loop.Start, t.Loop.End); err != nil {

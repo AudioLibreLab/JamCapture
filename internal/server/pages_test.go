@@ -758,6 +758,7 @@ func TestPlayer(t *testing.T) {
 		"volume", // of the track, whatever REC mutes
 		"volume-on-audio",
 		"same-loudness", // whatever the file
+		"louder",        // up to 200 %, without crackling
 	} {
 		out, err := exec.Command(node, "testdata/player_harness.js", "../../web/static/player.js", scenario).CombinedOutput()
 		if err != nil {

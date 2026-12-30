@@ -29,7 +29,8 @@ async function advance(ms) {
     await flush();
 }
 
-const audio = { src: '', paused: true, currentTime: 0, duration: 60, volume: 1, on: {},
+const audio = { src: '', paused: true, currentTime: 0, duration: 60, _volume: 1, on: {},
+    get volume() { return this._volume; }, set volume(v) { if (!(v >= 0 && v <= 1)) throw new Error('IndexSizeError'); this._volume = v; },
     play() { this.paused = false; this.fire('play'); return Promise.resolve(); },
     pause() { if (!this.paused) { this.paused = true; this.fire('pause'); } },
     removeAttribute() { this.src = ''; },
@@ -44,7 +45,8 @@ const waiting = {};          // held answers, by address
 const lengths = { '/a': 60, '/b': 30, '/short': 20 };
 class FakeContext {
     constructor() { ctx = this; this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
-    createGain() { this.gainNode = { gain: { value: 1 }, connect() {} }; return this.gainNode; }
+    createGain() { const made = { gain: { value: 1 }, connect() {} }; this.gainNode = this.gainNode || made; return made; } // the first one is the volume
+    createWaveShaper() { this.shaper = { curve: null, connect() {} }; return this.shaper; }
     resume() { if (!allowSound) return new Promise(() => {}); this.state = 'running'; return Promise.resolve(); }
     suspend() { this.state = 'suspended'; return Promise.resolve(); }
     decodeAudioData(data) {
@@ -372,6 +374,14 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         if (!near(await heard('/peak'), 1.5)) fail('a peak would distort');
         if (await heard('/silent') !== 1) fail('silence raised');
         if (!near(await heard('/quiet', 50), 1)) fail('the volume is not on top');
+    } else if (scenario === 'louder') {
+        player.load('/a', Object.assign(set(false, 0, 0), { volume: 200 }));
+        await player.play();
+        if (!near(ctx.gainNode.gain.value, 2)) fail('plays at ' + ctx.gainNode.gain.value);
+        // What comes out for a sound of this height, 4 being the end of the curve.
+        const out = x => { const c = ctx.shaper.curve; return c[Math.round((x / 4 + 1) / 2 * (c.length - 1))]; };
+        [0, 0.5, -0.5, 0.875].forEach(x => { if (Math.abs(out(x) - x) > 0.001) fail(`${x} comes out as ${out(x)}`); });
+        [1, 1.8, 4, -1.8].forEach(x => { if (Math.abs(out(x)) > 1 || Math.abs(out(x)) < 0.9) fail(`a peak of ${x} comes out as ${out(x)}`); });
     } else if (scenario === 'volume-on-audio') {
         const quiet = volume => Object.assign(set(false, 0, 0), { volume });
         player.load('/bad', quiet(40));
@@ -382,6 +392,9 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
         if (!near(audio.volume, 0.7)) fail('not live: ' + audio.volume);
         player.volume = 0;
         if (audio.volume !== 0) fail('not muted: ' + audio.volume);
+        player.volume = 1;
+        player.setSettings(quiet(150)); // <audio> refuses more than 1
+        if (audio.volume !== 1) fail('louder: ' + audio.volume);
     } else {
         fail('unknown scenario ' + scenario);
     }

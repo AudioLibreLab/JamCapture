@@ -22,6 +22,7 @@
     // higher, the quiet tracks with strong peaks would stay behind the others.
     const LOUDNESS = -20;
     const HIGHEST_PEAK = 0.9;
+    const LIMITED_TO = 4; // the highest sound the limiter takes
 
     class Refused extends Error {}
 
@@ -109,6 +110,19 @@
         return Math.min(Math.pow(10, (LOUDNESS - loudness) / 20), HIGHEST_PEAK / peak);
     }
 
+    // Nothing changes up to HIGHEST_PEAK; higher, for a track set louder, the
+    // peaks are rounded instead of cut, which would crackle.
+    function limiterCurve() {
+        const curve = new Float32Array(8193);
+        const room = 1 - HIGHEST_PEAK;
+        for (let i = 0; i < curve.length; i++) {
+            const x = (i / (curve.length - 1) * 2 - 1) * LIMITED_TO;
+            const height = Math.abs(x);
+            curve[i] = height <= HIGHEST_PEAK ? x : Math.sign(x) * (HIGHEST_PEAK + room * Math.tanh((height - HIGHEST_PEAK) / room));
+        }
+        return curve;
+    }
+
     window.JCPlayer = function (audio) {
         const listeners = {};
         let url = null;
@@ -181,7 +195,13 @@
             if (!ctx) {
                 ctx = new window.AudioContext();
                 gain = ctx.createGain();
-                gain.connect(ctx.destination);
+                const scale = ctx.createGain(); // the curve goes from -1 to 1
+                scale.gain.value = 1 / LIMITED_TO;
+                const limiter = ctx.createWaveShaper();
+                limiter.curve = limiterCurve();
+                gain.connect(scale);
+                scale.connect(limiter);
+                limiter.connect(ctx.destination);
                 setGain();
             }
             return ctx;
@@ -422,7 +442,7 @@
             audio.preservesPitch = true;
             audio.defaultPlaybackRate = speed(); // a new source starts at this one
             audio.playbackRate = speed();
-            audio.volume = ownVolume();
+            audio.volume = Math.min(1, ownVolume());
         }
 
         // <audio> tells its time 4 times a second only: too late for a loop.
@@ -582,7 +602,7 @@
             get volume() { return volume; },
             set volume(v) {
                 volume = v;
-                audio.volume = ownVolume();
+                audio.volume = Math.min(1, ownVolume());
                 setGain();
             },
             // Is the loop exact, and the pitch free?

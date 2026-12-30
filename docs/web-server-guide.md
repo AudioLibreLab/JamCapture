@@ -52,7 +52,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    Practice page. A loop comes with its speed; the list beside it, the same on both pages, changes the speed
    for now, without changing the loop, whose own speed is marked "saved" (**Update**, on the Practice page, gives it the new one). The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
    The backing tracks play at about the same loudness, wherever they come from: JamCapture measures each one when
-   it loads it. **Volume** sets a track lower, for the whole song and all its loops, and is remembered. Both count
+   it loads it. **Volume** sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
    in the recording too; the file is not modified.
    The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
    same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
