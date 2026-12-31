@@ -42,6 +42,8 @@ type TrackSettings struct {
 	Volume int `yaml:"volume,omitempty" json:"volume,omitempty"`
 	// The passages kept under a name. In a request, nil leaves them as they are.
 	Loops []SavedLoop `yaml:"loops,omitempty" json:"loops,omitempty"`
+	// Where the track was downloaded from. Ignored in a request.
+	Link string `yaml:"link,omitempty" json:"link,omitempty"`
 }
 
 // SavedLoop is a passage of a backing track the musician comes back to, with
@@ -140,6 +142,7 @@ func (s *JamCaptureService) SetTrackSettings(name string, set TrackSettings) err
 	}
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
 		old, _ := c.settingsOf(name)
+		set.Link = old.Link // only a download sets it
 		if set.Loops == nil && validateSavedLoops(old.Loops) == nil {
 			set.Loops = old.Loops
 		}
@@ -176,6 +179,21 @@ func (s *JamCaptureService) forgetTrackSettingsLocked(name string) error {
 		return nil
 	}
 	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) { delete(c.Tracks, name) })
+}
+
+// setTrackLinkLocked remembers where a backing track was just downloaded from.
+// Its other settings are those of a former file of that name only when it was
+// deleted in JamCapture (settingsOf), not when it was removed by hand.
+func (s *JamCaptureService) setTrackLinkLocked(name, link string) error {
+	return s.updateBackingtrackConfig(func(c *BackingtrackConfig) {
+		set, known := c.Removed[name]
+		if !known || set.validate() != nil {
+			set = defaultTrackSettings
+		}
+		set.Link = link
+		c.Tracks[name] = set
+		delete(c.Removed, name)
+	})
 }
 
 // setAsideTrackSettingsLocked keeps the settings of a backing track that is

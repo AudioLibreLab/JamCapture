@@ -184,7 +184,7 @@
                 `<button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" data-url="${escapeHtml(bt.stream_url)}" aria-label="${tr('Play')}">▶</button></div>`;
         }
         return `<div class="row"><span><button type="button" class="play" data-play="bt:${escapeHtml(bt.name)}" ` +
-            `data-url="${escapeHtml(bt.stream_url)}" aria-label="${tr('Play')}">▶</button> <span>${escapeHtml(songName(r.name))}</span>` +
+            `data-url="${escapeHtml(bt.stream_url)}" aria-label="${tr('Play')}">▶</button> ${window.JCNames.linked(songName(r.name), bt.settings && bt.settings.link)}` +
             `${bt.is_selected ? CURRENT : ''} <span class="date">${escapeHtml(formatDate(r.mod_time))}</span></span>` +
             `<span class="acts">${window.JCIcons.addedActions(bt)}</span></div>`;
     }

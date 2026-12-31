@@ -965,9 +965,14 @@ func (s *JamCaptureService) listBackingtracksLocked() ([]BackingtrackInfo, error
 			continue
 		}
 		settings, known := config.settingsOf(file.Name())
+		link := settings.Link
 		if !known || settings.validate() != nil { // edited by hand
 			settings = defaultTrackSettings
 		}
+		if links.Check(link) != nil {
+			link = "" // none, or one that must not reach a page
+		}
+		settings.Link = link
 
 		filePath := filepath.Join(backingDir, file.Name())
 		info, err := file.Info()

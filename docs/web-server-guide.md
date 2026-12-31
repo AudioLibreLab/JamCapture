@@ -144,7 +144,7 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
 - **Add from a link**: at the top of that same list, paste the address of an MP3, FLAC or WAV
   file. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed on the computer (not part of
   JamCapture), the page of a track works too, on the sites it knows. The track becomes the current
-  one. Links to your own network are refused. Only add what you have the right to copy: the
+  one, and its name (with ↗) opens the page it comes from. Links to your own network are refused. Only add what you have the right to copy: the
   licence of the track and the terms of the site apply.
 - Files you added, from a link or by hand in the backing tracks folder, are in the list too:
   they are always backing tracks, until you delete them. Their record icon is grey: it is not a

@@ -596,7 +596,7 @@
             progress.show(null);
             track = null;
             $('practice').classList.add('hidden');
-            $('track-name').textContent = tr('No track selected: choose one on the Record page');
+            window.JCNames.showLinked($('track-name'), tr('No track selected: choose one on the Record page'));
             return;
         }
         track = chosen;
@@ -622,7 +622,7 @@
         transpose = set.transpose || 0;
         $('tune').value = set.tune || 0;
         $('volume').value = String(set.volume || 100);
-        $('track-name').textContent = window.JCNames.song(chosen.name.replace(/\.[^.]+$/, ''));
+        window.JCNames.showLinked($('track-name'), window.JCNames.song(chosen.name.replace(/\.[^.]+$/, '')), set.link);
         $('practice').classList.remove('hidden');
         const other = player.url !== chosen.stream_url;
         if (other) {
@@ -771,7 +771,7 @@
         try {
             await loadTrack();
         } catch (e) {
-            $('track-name').textContent = tr('Could not load the backing track: {why}', { why: e.message });
+            window.JCNames.showLinked($('track-name'), tr('Could not load the backing track: {why}', { why: e.message }));
         }
     }
 

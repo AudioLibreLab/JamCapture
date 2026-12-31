@@ -106,6 +106,7 @@
         'save': 'garder',
         'cancel': 'annuler',
         'Rename the song and its takes': 'Renommer le morceau et ses prises',
+        'Open the page this track comes from': 'Ouvrir la page d’où vient ce morceau',
         'No recording yet': 'Aucun enregistrement pour l’instant',
         'Could not delete {name}': 'Impossible de supprimer {name}',
         'Moved {name} to the trash': '{name} est à la corbeille',

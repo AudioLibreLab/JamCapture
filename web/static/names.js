@@ -49,5 +49,29 @@ window.JCNames = (function () {
             : tr('Its {n} loops are kept: they come back if you switch it on again.', { n });
     }
 
-    return { song, stamp, distinct, profile, keptLoops, inputs: names => distinct(names, input) };
+    const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    // The name of a backing track, as HTML: it opens the page the track was
+    // downloaded from, if any.
+    function linked(name, link) {
+        return /^https?:\/\//i.test(link || '')
+            ? `<a href="${escapeHtml(link)}" class="source" target="_blank" rel="noopener noreferrer" title="${tr('Open the page this track comes from')}">${escapeHtml(name)}</a>`
+            : `<span>${escapeHtml(name)}</span>`;
+    }
+
+    // The same in an element. Only when it changes: a click may be under way.
+    function showLinked(el, name, link) {
+        if (!link) {
+            delete el.dataset.linked;
+            el.textContent = name;
+            return;
+        }
+        const html = linked(name, link);
+        if (el.dataset.linked !== html) {
+            el.dataset.linked = html;
+            el.innerHTML = html;
+        }
+    }
+
+    return { linked, showLinked, song, stamp, distinct, profile, keptLoops, inputs: names => distinct(names, input) };
 })();

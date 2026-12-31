@@ -677,7 +677,8 @@
             openBackingList(false);
         }
         const play = $('backing-play');
-        $('backing-name').textContent = selectedTrack ? names.song(withoutExt(selectedTrack.name)) : tr('Choose a track, or play music in another app');
+        names.showLinked($('backing-name'), selectedTrack ? names.song(withoutExt(selectedTrack.name)) : tr('Choose a track, or play music in another app'),
+            selectedTrack && selectedTrack.settings.link);
         renderBackingNow();
         renderBrowser();
         play.classList.toggle('hidden', !selectedTrack);
