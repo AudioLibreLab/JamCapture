@@ -48,7 +48,7 @@ await use('two songs in one session, Settings refuse to change', async () => {
   await settings.click('[data-source=chrome]');
   await settings.says('#note', 'recording session is active');
   check(await settings.js(() => document.querySelector('[data-source=chrome]').checked), 'the refused tick comes back');
-  await settings.says('.nav a[href="/"]', 'Recording');
+  await settings.says('.menu a[href="/"]', 'Recording');
   await over;
   await record.front();
   await record.stop();

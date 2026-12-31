@@ -8,8 +8,9 @@ function fail(msg) { console.log(msg); process.exit(0); }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 const classes = new Set();
-const link = { textContent: 'Record', title: '', classList: { toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) } };
-const document = { hidden: false, on: {}, querySelector: sel => (sel === '.nav a[href="/"]' ? link : null),
+const link = { textContent: 'Record' }; // the word: the icon beside it stays
+const entry = { title: '', querySelector: sel => (sel === 'span' ? link : null), set textContent(t) { fail('the icon is lost'); }, classList: { toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) } };
+const document = { hidden: false, on: {}, querySelector: sel => (sel === '.menu a[href="/"]' ? entry : null),
     addEventListener: (n, f) => { document.on[n] = f; } };
 let status = 'STANDBY';
 let down = false;

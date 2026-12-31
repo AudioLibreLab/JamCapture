@@ -224,7 +224,7 @@ function clickId(id) {
 }
 const sent = path => posts.filter(p => p.startsWith(path));
 
-// What the list "Plays" shows.
+// What the list beside Loop shows.
 const plays = () => {
     const m = [...el('backing-plays').innerHTML.matchAll(/<option value="([^"]*)">([^<]*)</g)].find(o => o[1] === el('backing-plays').value);
     return m ? m[2] : 'nothing';
@@ -453,11 +453,11 @@ async function pressRec() {
         const on = () => el('backing-loop').classList.contains('on');
         const text = plays; // what REC plays
         const saved = () => JSON.stringify(backing[0].settings);
-        const offered = () => !el('backing-plays-row').classList.contains('hidden');
+        const offered = () => !el('backing-plays').classList.contains('hidden');
         if (on() || text() !== 'Whole song' || el('backing-loop-row').classList.contains('hidden')) fail('at first: ' + text());
-        if (offered() || el('backing-options').classList.contains('hidden')) fail('Plays without Loop, or no speed');
+        if (offered() || el('backing-options').classList.contains('hidden')) fail('a list without Loop, or no speed');
         await press();
-        if (!offered()) fail('no Plays with Loop');
+        if (!offered()) fail('no list with Loop');
         if (!on() || saved() !== '{"loop":{"enabled":true,"start":0,"end":0},"speed":100}') fail('whole track: ' + saved());
         // A passage set meanwhile on another device is not lost.
         const set = enabled => ({ loop: { enabled, start: 33.505, end: 77.039 }, speed: 70, transpose: 2, tune: -8 });

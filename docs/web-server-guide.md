@@ -27,7 +27,8 @@ INFO Starting JamCapture Web Server, open to the network port=8080
 
 ## Record
 
-The **Record** page (`/`) holds everything for a jam on one screen.
+The **Record** page (`/`) holds everything for a jam on one screen. The menu at the top of every page leads to
+**Record**, **Practice**, **Recordings** and **Settings**; the name JamCapture leads to Record too.
 
 1. **Pick a profile** (your audio interface, e.g. `2i2`, at the bottom of the page) and
    **name your song** (`Jam` by default). The file gets the date and time after the name
@@ -48,20 +49,20 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    shows it ("Backing: Chrome playing").
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
-   It plays the whole song once. With the **Loop** switch on, it repeats until STOP, and **Plays** chooses what:
+   It plays the whole song once. With the **Loop** switch on, it repeats until STOP, and the list beside it chooses what:
    one of the loops you saved, the passage set on the Practice page, or the whole song. Loop off, then on, comes back to
    the last loop. A loop comes with its **Speed**, and the whole song has its own; the list, the same on both pages, changes
    it for now. The saved speed is marked "saved"; **Save**, beside the list, keeps the new one for the loop or for the
    whole song (on the Practice page, **Update** does it for a loop).
    The backing tracks play at about the same loudness, wherever they come from: JamCapture measures each one when
-   it loads it. **Volume** sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
+   it loads it. The slider beside the **speaker** (volume) sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
    in the recording too; the file is not modified.
-   The **sliders** icon under it opens the Practice page, to loop a passage of the track and play it slower in the
-   same key (100 % to 50 %) or in another key at the same speed. Play, then press **A here** and
-   **B here** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the
+   The **sliders** icon under it, like **Practice** in the menu, opens the Practice page, to loop a passage of the track and play it slower in the
+   same key (100 % to 50 %) or in another key at the same speed. Play, then press the targets **A** and
+   **B** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the
    picture of the track, click to play from there, sweep to zoom, and drag the A or B label to move it.
    **Undo** (or Ctrl+Z) brings A and B back, change by change. **Save this loop** keeps the
-   loop and its speed under a name (Intro, Solo): choose it in the **Plays** list, here or on the Record page, to come back to it. To change a saved loop, move A
+   loop and its speed under a name (Intro, Solo): choose it in the **Passage** list, or beside **Loop** on the Record page, to come back to it. To change a saved loop, move A
    or B, then press **Update**, or **Save as new loop** to keep both. To place them by ear, **Hear A** repeats the 2 seconds after A,
    and **Hear B → A** the end of the passage, then its beginning: move B until the beat carries on. The list
    beside them sets how much to hear, 1 to 10 seconds; press the button again to go back to the whole
@@ -70,7 +71,7 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    442 Hz); click a value to go back. All of it is saved for each track; the file is not
    modified. REC then starts at A and repeats the passage until STOP, in a single recording.
    From another device over `http://`, the loop comes back a few hundredths of a second late and
-   the track keeps its original key and its own loudness (**Volume** works): browsers only allow better on `localhost` or over HTTPS.
+   the track keeps its original key and its own loudness (the volume works): browsers only allow better on `localhost` or over HTTPS.
 3. Play, then press **STOP**. With `auto_mix` on in the profile (the default), the tracks
    are mixed into a FLAC file right away.
 

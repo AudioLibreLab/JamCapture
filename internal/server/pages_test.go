@@ -26,7 +26,7 @@ func TestRecordingsPageServed(t *testing.T) {
 		t.Fatalf("GET /recordings = %d", w.Code)
 	}
 	for _, want := range []string{`id="list"`, `id="search-row"`, `id="note"`, "jc.css", "recordings.js",
-		`<a href="/recordings" class="on">Recordings</a>`} {
+		`<title>JamCapture · Recordings</title>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Recordings page lacks %s", want)
 		}
@@ -621,13 +621,13 @@ func TestSignalLightsSameInEveryStyle(t *testing.T) {
 	}
 }
 
-// On a phone the app name takes its own row, or the switches leave the screen.
+// On a phone the menu takes its own row, or the switches leave the screen.
 func TestNavWrapsOnPhone(t *testing.T) {
 	data, err := os.ReadFile("../../web/static/jc.css")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?s)@media \(max-width: 460px\) \{.*?\.nav \{ flex-wrap: wrap;.*?\.nav \.brand \{ flex-basis: 100%; \}`).Match(data) {
+	if !regexp.MustCompile(`(?s)@media \(max-width: 460px\) \{.*?\.nav \{ flex-wrap: wrap;.*?\.nav \.menu \{ order: 1; flex-basis: 100%;`).Match(data) {
 		t.Error("the nav does not wrap below 460px")
 	}
 }
@@ -909,7 +909,7 @@ func TestLinkFieldAboveBackingTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := -1
-	for _, id := range []string{"backing-chooser", "backing-options", "backing-loop-row", "backing-plays-row", "backing-link", "link-running", "backing-search", "backing-list"} {
+	for _, id := range []string{"backing-chooser", "backing-options", "backing-loop-row", "backing-plays", "backing-link", "link-running", "backing-search", "backing-list"} {
 		at := strings.Index(string(page), `id="`+id+`"`)
 		if at <= last {
 			t.Errorf("%s is missing or not after the one before it", id)

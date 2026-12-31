@@ -24,7 +24,7 @@ files.filter(f => f.endsWith('.js') && !f.startsWith('lang-') && f !== 'i18n.js'
     for (const m of player.matchAll(/'(\{n\} [a-z]+)'/g)) used.add(m[1]);
 }
 // The same in every language: names, units, signs.
-const SAME = /^(JamCapture( \{\{version\}\})?|\{\{version\}\}|GitHub ›|GNU GPL v3 ›|A–B|Instrument|~\/\S+|\d+ s|REC \/ STOP|[^A-Za-z]*)$/;
+const SAME = /^(JamCapture( \{\{version\}\})?|\{\{version\}\}|GitHub ›|GNU GPL v3 ›|A–B|A|B|Instrument|~\/\S+|\d+ s|REC \/ STOP|[^A-Za-z]*)$/;
 files.filter(f => f.endsWith('.html')).forEach(f => {
     let page = read(f).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '');
     const texts = [];

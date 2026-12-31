@@ -112,9 +112,12 @@ a { color: var(--blue); }
 /* Navigation */
 .nav { display: flex; align-items: center; font-size: 14px; color: var(--muted); }
 .nav .brand { color: var(--text); font-weight: 600; font-size: 16px; margin-right: auto; }
-.nav a { color: var(--muted); text-decoration: none; margin-left: 18px; }
+.nav a { color: var(--muted); text-decoration: none; }
+/* The icon above its word: four entries fit beside the name. */
+.menu { display: flex; gap: 14px; font-size: 12px; }
+.menu a { display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+.menu .ico { width: 22px; height: 22px; }
 .nav a.live { color: var(--red); font-weight: 600; }
-.nav a.live::before { content: "● "; }
 .nav a.on { color: var(--text); font-weight: 600; }
 .nav button { background: none; border: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); margin-left: 14px; padding: 0; }
 .nav button svg { display: block; }
@@ -129,11 +132,10 @@ a { color: var(--blue); }
 .nav .style-menu button:hover, .nav .style-menu button:focus-visible { background: var(--bg); }
 .nav .style-menu [aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--blue); }
 @media (max-width: 460px) {
-    /* Phone: the name on its own row, or the switches leave the screen. */
-    .nav { flex-wrap: wrap; row-gap: 8px; }
-    .nav .brand { flex-basis: 100%; }
-    .nav a { margin: 0 16px 0 0; }
-    .nav .style-toggle { margin-left: auto; }
+    /* Phone: the menu on its own row, or the switches leave the screen. */
+    .nav { flex-wrap: wrap; row-gap: 10px; }
+    .nav .menu { order: 1; flex-basis: 100%; justify-content: space-between; gap: 8px; }
+    .menu a { min-width: 56px; min-height: 40px; }
 }
 
 /* Song title */
@@ -271,6 +273,11 @@ button.icon { cursor: pointer; }
     .row .acts:has(.icon) { margin: 0 -8px -8px auto; }
 }
 
+/* Small icons beside a word or in its place: same line as the icon buttons. */
+.ico { width: 18px; height: 18px; flex: none; vertical-align: -4px; fill: none; stroke: currentColor; stroke-width: var(--icon-line);
+       stroke-linecap: var(--icon-cap); stroke-linejoin: round; }
+.ico .dot { fill: currentColor; stroke: none; }
+
 /* Speed (Practice page): the slider, then its value (a click goes back to 100 %) */
 .row .speed { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; max-width: 320px; margin-right: 16px; }
 .row .speed input { max-width: none; min-width: 0; margin: 0; }
@@ -357,9 +364,9 @@ a.source:hover { text-decoration: underline; }
 .row.transport { white-space: nowrap; flex-wrap: wrap; }
 .row.transport .acts { flex-shrink: 0; margin-left: auto; } /* Loop goes under Play on a phone */
 .row.transport .acts:first-child { margin-left: 0; gap: 2px; }
-@media (max-width: 400px) { .nav-header { font-size: 13px; } .nav-header a { margin-right: 10px; } .search select { max-width: 50%; } .row.clear .step { padding: 0 8px; }
+@media (max-width: 400px) { .menu { font-size: 11px; } .search select { max-width: 50%; } .row.clear .step { padding: 0 8px; }
     .row.transport .acts { gap: 8px; } .row.transport .pos { font-size: 16px; } }
-.plays label { flex: none; }
+.plays label, .plays .named { flex: none; }
 .row .plays select { max-width: none; min-width: 0; flex: 0 1 auto; min-height: 40px; padding: 0 8px; text-align: left; text-overflow: ellipsis;
                      color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .plays small { flex: none; }

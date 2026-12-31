@@ -124,7 +124,7 @@ await use('two tabs save a loop each', async () => {
   check(names.includes('One') && names.includes('Two'), 'both are kept', names);
 });
 
-await use('on a phone: A here, B here', async () => {
+await use('on a phone: the targets A and B', async () => {
   await chooseBacking('Other.flac');
   const phone = await open('/practice', { phone: true });
   await phone.click('#play');
