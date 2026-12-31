@@ -276,10 +276,11 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         await flush();
         expect('the same for the song and its loops', saved.map(s => s.volume).join().replace(/^(60,)*60$/, 'all 60'), 'all 60');
         if (saved.some(s => (s.loops || []).some(l => 'volume' in l))) fail('a loop has its own volume');
-        track = Object.assign({}, track, { settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100, volume: 35 } });
+        track = Object.assign({}, track, { settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100, volume: 35, link: 'https://example.com/a' } });
         document.on.visibilitychange();
         await flush();
         expect('changed elsewhere', $('volume').value + ' ' + player.set.volume, '35 35');
+        if (!/<a href="https:\/\/example.com\/a"/.test($('track-name').innerHTML)) fail('no link: ' + $('track-name').innerHTML);
     } else if (scenario === 'pitch') {
         for (let i = 0; i < 14; i++) $('transpose-plus').fire('click');
         expect('at most an octave', player.set.transpose, 12);

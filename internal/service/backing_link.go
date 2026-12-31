@@ -116,11 +116,12 @@ func (s *JamCaptureService) downloadBackingtrack(ctx context.Context, link strin
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return s.placeBackingtrack(file, dir, name)
+	return s.placeBackingtrack(file, dir, name, link)
 }
 
-// placeBackingtrack moves a file into the backing tracks, never over another.
-func (s *JamCaptureService) placeBackingtrack(file, dir, name string) (string, error) {
+// placeBackingtrack moves a file downloaded from link into the backing tracks,
+// never over another.
+func (s *JamCaptureService) placeBackingtrack(file, dir, name, link string) (string, error) {
 	if err := validateSafeFilename(name); err != nil {
 		return "", err
 	}
@@ -141,10 +142,8 @@ func (s *JamCaptureService) placeBackingtrack(file, dir, name string) (string, e
 	if err := os.Rename(file, filepath.Join(dir, name)); err != nil {
 		return "", err
 	}
-	// Those of a file of that name removed by hand; deleted in JamCapture, it
-	// gets its own back (settingsOf).
-	if err := s.forgetTrackSettingsLocked(name); err != nil {
-		slog.Warn("Cannot forget the settings of a former backing track", "file", name, "error", err)
+	if err := s.setTrackLinkLocked(name, link); err != nil {
+		slog.Warn("Cannot keep the link of a backing track", "file", name, "error", err)
 	}
 	return name, nil
 }

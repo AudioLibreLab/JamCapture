@@ -94,6 +94,7 @@ func TestRecordingsPageBehaviour(t *testing.T) {
 		"select-delete",      // asks once; one refused does not stop the others
 		"select-download",    // one zip
 		"select-and-search",  // what is ticked but not shown is told
+		"link-of-a-track",    // the name of a downloaded track opens its page
 	} {
 		out, err := exec.Command(node, "testdata/recordings_harness.js", "../../web/static/recordings.js", scenario).CombinedOutput()
 		if err != nil {

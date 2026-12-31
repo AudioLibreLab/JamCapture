@@ -1072,6 +1072,11 @@ async function pressRec() {
         document.on_visibilitychange();
         await flush();
         if (el('backing-name').textContent !== 'Jam') fail('on return: ' + el('backing-name').textContent);
+        // Downloaded from a link: its name opens the page.
+        backing = backing.map(b => (b.name === 'Jam.flac' ? Object.assign({}, b, { settings: Object.assign({}, b.settings, { link: 'https://example.com/jam' }) }) : b));
+        document.on_visibilitychange();
+        await flush();
+        if (!/<a href="https:\/\/example.com\/jam"[^>]*>Jam<\/a>/.test(el('backing-name').innerHTML)) fail('no link: ' + el('backing-name').innerHTML);
         select('Blues.mp3');
         await advance(2500);
         if (el('backing-name').textContent !== 'Blues') fail('in view: ' + el('backing-name').textContent);

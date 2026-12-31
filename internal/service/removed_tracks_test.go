@@ -72,6 +72,7 @@ func TestLoopsComeBackWithAnAddedFile(t *testing.T) {
 				if got := addLink(t, s); got.File != "Blues.mp3" {
 					t.Fatalf("link: %+v", got)
 				}
+				set.Link = "https://example.com/a"
 			} else {
 				writeFile(t, dir, "Blues.mp3")
 			}

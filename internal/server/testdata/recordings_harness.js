@@ -181,6 +181,7 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
     } else {
         recordings = [song('Blues', 20), song('Old', 1)];
     }
+    if (scenario === 'link-of-a-track') backing[1].settings = { link: 'https://example.com/b' };
     if (scenario === 'plain-names') recordings = [song('Blues_20261209_101500', 15)];
     if (scenario === 'select-download') recordings[1] = song('R&B #1', 1, { mixed: '' });
     if (scenario.startsWith('search-')) {
@@ -558,6 +559,9 @@ const rowOf = name => list().split('<div class="row').find(row => row.includes('
         if (!bar().includes('Downloads the mix only; the separate tracks stay in the Recordings folder')) fail('left out tracks not told: ' + bar());
         const href = (bar().match(/href="([^"]*)"/) || [])[1];
         if (href !== '/api/recordings/download?file=New-take02.flac&amp;file=R%26B+%231.mkv&amp;backing=B.mp3') fail(href);
+    } else if (scenario === 'link-of-a-track') {
+        if (!/<a href="https:\/\/example.com\/b"[^>]*>B<\/a>/.test(list())) fail('no link on B: ' + list());
+        if ((list().match(/class="source"/g) || []).length !== 1) fail('a link on another row');
     } else if (scenario === 'select-and-search') {
         clickOn('select', '1');
         tick('r:Old', true);

@@ -24,7 +24,8 @@ touch "$long/$take.mkv" "$long/$take.flac" "$backing/$take.flac" "$backing/An_ad
 cat > "$backing/conf.yaml" <<YAML
 selected_backingtrack: $take.flac
 tracks:
-  $take.flac: {loop: {enabled: true, start: 62.5, end: 125.25}, speed: 70}
+  $take.flac: {loop: {enabled: true, start: 62.5, end: 125.25}, speed: 70, link: 'https://example.com/a'}
+  An_added_backing_track_with_a_long_name_100bpm.mp3: {speed: 100, link: 'https://example.com/b'}
 YAML
 cat > "$WORK/config.yaml" <<YAML
 version: 2
