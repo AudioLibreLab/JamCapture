@@ -116,6 +116,45 @@ window.JCLoops = (function () {
         }
     }
 
+    // ----- the Loop switch of the Record page -----
+
+    const LAST = 'jamcapture-last-loop:'; // the choice Loop comes back to
+
+    // What that page plays: without Loop, the whole song. The Practice page keeps
+    // its A and B when they do not repeat.
+    function played(settings) {
+        return settings.loop.enabled || !isPassage(settings.loop) ? settings
+            : Object.assign({}, settings, settingsOf('', settings, 'whole'));
+    }
+
+    // Loop off: the whole song, once.
+    function off(track, settings) {
+        const passage = isPassage(settings.loop);
+        try {
+            if (passage) {
+                keep(track, settings);
+                localStorage.setItem(LAST + track, list(track, settings).value);
+            } else {
+                localStorage.removeItem(LAST + track);
+            }
+        } catch (e) {
+            // Private window: Loop will repeat the whole song.
+        }
+        return { loop: { enabled: false, start: 0, end: 0 }, speed: passage ? settings.song_speed || 100 : settings.speed };
+    }
+
+    // Loop on: the last loop of this track, else the whole song.
+    function on(track, settings) {
+        let last = null;
+        try {
+            last = localStorage.getItem(LAST + track);
+        } catch (e) {
+            // Private window.
+        }
+        return (!isPassage(settings.loop) && last && settingsOf(track, settings, last)) ||
+            { loop: Object.assign({}, settings.loop, { enabled: true }), speed: settings.speed };
+    }
+
     // Fills a select. Only when it changes: it would close under the hand.
     function fill(select, choices) {
         const html = choices.options.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
@@ -128,5 +167,5 @@ window.JCLoops = (function () {
         }
     }
 
-    return { list, speeds, savedSpeed, playedLoop, settingsOf, keep, fill, forget: track => remember(track, null) };
+    return { list, speeds, savedSpeed, playedLoop, settingsOf, played, off, on, keep, fill, forget: track => remember(track, null) };
 })();

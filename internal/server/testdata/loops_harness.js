@@ -67,7 +67,23 @@ const select = { dataset: {}, value: '', get innerHTML() { return html; }, set i
 const choices = L.list('A', set(0, 0, 80, [{ name: '<b>"', start: 1, end: 2, speed: 100 }]));
 L.fill(select, choices); L.fill(select, choices);
 if (drawn !== 1 || select.value !== 'whole' || !html.includes('value="loop:&lt;b&gt;&quot;"')) fail(`drawn ${drawn} times, ${select.value}: ${html}`);
+// The Loop switch of the Record page: off, the whole song; on, back to the last loop.
+const Loop = JSON.stringify;
+expect('off', Loop(L.off('C', own(60, 85, 5, 9))), '{"loop":{"enabled":false,"start":0,"end":0},"speed":85}');
+expect('the passage is back', Loop(L.on('C', own(85, 85))), '{"loop":{"enabled":true,"start":5,"end":9},"speed":60}');
+L.off('C', set(58.6, 93, 60, [solo], true));
+expect('the saved loop is back, at its speed', Loop(L.on('C', set(0, 0, 100, [solo], false))), '{"loop":{"enabled":true,"start":58.6,"end":93},"speed":70}');
+expect('it is gone: the whole song', Loop(L.on('C', set(0, 0, 90, [], false))), '{"loop":{"enabled":true,"start":0,"end":0},"speed":90}');
+expect('the whole song keeps its speed for now', Loop(L.off('C', own(90, 85))), '{"loop":{"enabled":false,"start":0,"end":0},"speed":90}');
+expect('and it is what repeats', L.on('C', set(0, 0, 100, [solo], false)).loop.end, 0);
+expect('never looped', L.on('D', set(0, 0, 100, [solo], false)).loop.end, 0);
+// Loop off on the Practice page keeps A and B: this page plays the whole song.
+expect('A and B, not repeated', Loop(L.played(set(5, 9, 60, [], false))), Loop(Object.assign(set(0, 0, 100, [], false))));
+expect('repeated', L.played(set(5, 9, 60, [], true)).loop.end, 9);
+expect('A and B, repeated again', Loop(L.on('D', set(5, 9, 60, [], false))), '{"loop":{"enabled":true,"start":5,"end":9},"speed":60}');
 broken = true;
+L.off('C', set(5, 9, 80, [], true));
+expect('private window: the whole song', L.on('C', set(0, 0, 80)).loop.end, 0);
 L.keep('A', set(5, 9, 80));
 expect('private window', L.list('A', set(0, 0, 80)).options.length, 1);
 console.log('ok');
