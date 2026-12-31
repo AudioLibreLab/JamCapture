@@ -909,7 +909,7 @@ func TestLinkFieldAboveBackingTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := -1
-	for _, id := range []string{"backing-chooser", "backing-loop-row", "backing-options", "backing-link", "link-running", "backing-search", "backing-list"} {
+	for _, id := range []string{"backing-chooser", "backing-options", "backing-loop-row", "backing-plays-row", "backing-link", "link-running", "backing-search", "backing-list"} {
 		at := strings.Index(string(page), `id="`+id+`"`)
 		if at <= last {
 			t.Errorf("%s is missing or not after the one before it", id)

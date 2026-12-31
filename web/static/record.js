@@ -647,7 +647,8 @@
 
     function applyBackingTracks(tracks) {
         backingTracks = tracks;
-        selectedTrack = backingTracks.find(bt => bt.is_selected) || null;
+        const chosen = backingTracks.find(bt => bt.is_selected);
+        selectedTrack = chosen ? Object.assign({}, chosen, { settings: loopList.played(chosen.settings) }) : null;
         renderBacking();
         if (!renaming) { // drawing the list again would close the field
             renderLatest();
@@ -683,6 +684,7 @@
         renderBrowser();
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
+        $('backing-plays-row').classList.toggle('hidden', !on || !selectedTrack || !selectedTrack.settings.loop.enabled);
         if (selectedTrack) {
             setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
@@ -752,14 +754,19 @@
         });
     }
 
-    // Loop says whether it repeats, not what is played.
+    // Loop repeats a loop or the whole song; off, the whole song plays once.
     const toggleLoop = () => {
-        const enabled = !isOn($('backing-loop'));
-        return changePlayed(settings => ({ loop: Object.assign({}, settings.loop, { enabled }) }));
+        const name = selectedTrack.name;
+        const turn = isOn($('backing-loop')) ? loopList.off : loopList.on;
+        return changePlayed(settings => turn(name, settings), name);
     };
 
+    // Until it is saved.
+    const changeSpeed = speed => changePlayed(settings => ({ loop: loopList.played(settings).loop, speed }));
+
     // Gives the speed of now to the loop that is played, or to the whole song.
-    const saveSpeed = () => changePlayed(settings => {
+    const saveSpeed = () => changePlayed(saved => {
+        const settings = loopList.played(saved);
         const loop = loopList.playedLoop(settings);
         return loop ? { loops: settings.loops.map(l => (l.name === loop.name ? Object.assign({}, l, { speed: settings.speed }) : l)) }
             : { song_speed: settings.speed };
@@ -973,7 +980,7 @@
     // Moves the copy to the trash; the take stays.
     async function backingOff(file) {
         const track = backingTracks.find(bt => bt.name === file);
-        const wasCurrent = !!track && track === selectedTrack;
+        const wasCurrent = !!track && !!selectedTrack && track.name === selectedTrack.name;
         const loops = names.keptLoops(track, false);
         stopIfPlaying([track && track.stream_url]);
         await postJSON('/api/backingtracks/trash', { name: file });
@@ -1468,7 +1475,7 @@
         $('backing-speed').addEventListener('change', () => {
             const speed = Number($('backing-speed').value);
             $('backing-speed').blur();
-            change(() => changePlayed(() => ({ speed }))); // until it is saved
+            change(() => changeSpeed(speed));
         });
         $('backing-speed-save').addEventListener('click', () => {
             $('backing-speed-save').blur();

@@ -96,6 +96,12 @@ await use('the speed, saved from the Record page', async () => {
   await sleep(0.5);
   await record.choose('#backing-plays', 'loop:Solo');
   same(await record.value('#backing-speed'), '80', 'back to the loop');
+  await record.click('#backing-loop');
+  await sleep(0.5);
+  same([await record.sees('#backing-plays'), await record.value('#backing-speed')], [false, '90'], 'Loop off: the song');
+  await record.click('#backing-loop');
+  await sleep(0.5);
+  same([await record.value('#backing-plays'), await record.value('#backing-speed')], ['loop:Solo', '80'], 'Loop on: the same loop');
   await record.choose('#backing-plays', 'whole');
   same([await record.value('#backing-speed'), await record.sees('#backing-speed-save')], ['90', false], 'back to the song');
   await record.close();

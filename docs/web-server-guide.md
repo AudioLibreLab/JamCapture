@@ -48,10 +48,11 @@ The **Record** page (`/`) holds everything for a jam on one screen.
    shows it ("Backing: Chrome playing").
    With the **Backing track** switch on, REC also starts the selected track: it plays muted
    until the recording runs, then restarts from the top after 2 seconds.
-   **Plays** chooses what: the whole song, one of the loops you saved, or the passage set on the
-   Practice page. A loop comes with its speed; the list beside it, the same on both pages, changes the speed
-   for now. The saved speed is marked "saved"; **Save**, beside the list, keeps the new one for the loop or for the whole song,
-   which has its own speed too (on the Practice page, **Update** does it for a loop). The **Loop** switch repeats it until STOP; off, it plays from there to the end of the track, once.
+   It plays the whole song once. With the **Loop** switch on, it repeats until STOP, and **Plays** chooses what:
+   one of the loops you saved, the passage set on the Practice page, or the whole song. Loop off, then on, comes back to
+   the last loop. A loop comes with its **Speed**, and the whole song has its own; the list, the same on both pages, changes
+   it for now. The saved speed is marked "saved"; **Save**, beside the list, keeps the new one for the loop or for the
+   whole song (on the Practice page, **Update** does it for a loop).
    The backing tracks play at about the same loudness, wherever they come from: JamCapture measures each one when
    it loads it. **Volume** sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
    in the recording too; the file is not modified.

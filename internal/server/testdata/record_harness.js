@@ -419,7 +419,7 @@ async function pressRec() {
         const loops = [{ name: 'Intro', start: 0, end: 12, speed: 100 }, { name: 'Solo', start: 58.6, end: 93, speed: 70 }];
         const choose = async value => { el('backing-plays').value = value; el('backing-plays').dispatch('change'); for (let i = 0; i < 5; i++) await advance(20); };
         const now = () => JSON.stringify([backing[0].settings.loop, backing[0].settings.speed]);
-        backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: false, start: 5, end: 9 }, speed: 80, transpose: 2, tune: 0, loops } })];
+        backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: true, start: 5, end: 9 }, speed: 80, transpose: 2, tune: 0, loops } })];
         document.on_visibilitychange();
         await advance(100);
         if (plays() !== 'A–B, not saved · 0:05 – 0:09') fail('shown: ' + plays());
@@ -453,22 +453,26 @@ async function pressRec() {
         const on = () => el('backing-loop').classList.contains('on');
         const text = plays; // what REC plays
         const saved = () => JSON.stringify(backing[0].settings);
+        const offered = () => !el('backing-plays-row').classList.contains('hidden');
         if (on() || text() !== 'Whole song' || el('backing-loop-row').classList.contains('hidden')) fail('at first: ' + text());
+        if (offered() || el('backing-options').classList.contains('hidden')) fail('Plays without Loop, or no speed');
         await press();
+        if (!offered()) fail('no Plays with Loop');
         if (!on() || saved() !== '{"loop":{"enabled":true,"start":0,"end":0},"speed":100}') fail('whole track: ' + saved());
         // A passage set meanwhile on another device is not lost.
         const set = enabled => ({ loop: { enabled, start: 33.505, end: 77.039 }, speed: 70, transpose: 2, tune: -8 });
         backing = [Object.assign({}, backing[0], { settings: set(true) })];
         await press();
-        if (on() || saved() !== JSON.stringify(set(false))) fail('switched off: ' + saved());
-        if (text() !== 'A–B, not saved · 0:33 – 1:17') fail('Loop changes what is played: ' + text());
+        const whole = JSON.stringify(Object.assign(set(false), { loop: { enabled: false, start: 0, end: 0 }, speed: 100 }));
+        if (on() || saved() !== whole) fail('switched off: ' + saved());
+        if (offered() || text() !== 'Whole song') fail('off, plays ' + text());
         document.on_click({ target: { closest: sel => (sel === '[data-url]' ? { dataset: { url: '/bt/Blues.mp3' } } : null) }, preventDefault() {} });
         player.currentTime = 80;
         await advance(20);
         if (player.currentTime !== 80) fail('repeats with the loop off');
         await press(); // heard at once
         await advance(20);
-        if (player.currentTime !== 33.505) fail('not looped live: ' + player.currentTime);
+        if (player.currentTime !== 33.505 || player.playbackRate !== 0.7) fail('not looped live: ' + player.currentTime);
         if (text() !== 'A–B, not saved · 0:33 – 1:17') fail('passage lost: ' + text());
         settingsFail = true;
         await press();
@@ -477,7 +481,19 @@ async function pressRec() {
         backing = [Object.assign({}, backing[0], { settings: { loop: { enabled: true, start: 5.1, end: 5.6 }, speed: 100 } })];
         pageOn.pageshow({ persisted: true }); await flush();
         if (text() !== 'A–B, not saved · 0:05.100 – 0:05.600') fail('short passage: ' + text());
+        // Loop off on the Practice page: A and B stay there, this page plays the
+        // whole song at its speed. The volume leaves them alone.
+        backing = [Object.assign({}, backing[0], { settings: set(false) })];
+        pageOn.pageshow({ persisted: true }); await flush();
+        if (on() || offered() || el('backing-speed').value !== '100' || player.playbackRate !== 1) fail('whole song at ' + el('backing-speed').value);
+        el('backing-volume').value = '60'; el('backing-volume').dispatch('input'); el('backing-volume').dispatch('change');
+        for (let i = 0; i < 5; i++) await advance(20);
+        if (backing[0].settings.loop.start !== 33.505 || backing[0].settings.speed !== 70) fail('A and B lost by the volume: ' + saved());
+        el('backing-speed').value = '90'; el('backing-speed').dispatch('change');
+        for (let i = 0; i < 5; i++) await advance(20);
+        if (el('backing-speed').value !== '90' || backing[0].settings.loop.end !== 0) fail('speed of the whole song: ' + saved());
         await pressRec();
+        if (player.currentTime !== 0) fail('REC starts at ' + player.currentTime);
         const before = posts.length;
         await press();
         if (posts.length !== before) fail('changed while recording');
@@ -763,7 +779,7 @@ async function pressRec() {
         await advance(1200);
         if (document.getElementById('song').value !== 'My Song') fail('name after STOP: ' + document.getElementById('song').value);
     } else if (scenario === 'rec-track-with-accents') {
-        backing.find(t => t.is_selected).name = "L'été (live).mp3";
+        backing = backing.map(t => (t.is_selected ? Object.assign({}, t, { name: "L'été (live).mp3" }) : t));
         document.on_visibilitychange && document.on_visibilitychange();
         await advance(1200);
         await pressRec();
