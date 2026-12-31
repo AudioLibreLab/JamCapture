@@ -75,5 +75,6 @@ style test run under `-race`. Open races are listed in `REVIEW.TODO.md`.
 - Do what has been asked; nothing more, nothing less
 - Prefer editing an existing file to creating a new one; do not create documentation files
   unless asked
+- Before merging a PR, and after a release, use the `update-docs` skill (`.claude/skills/update-docs/`)
 
 Auto-approved operations are declared in `.claude/settings.json`, not in prose here.
