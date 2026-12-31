@@ -52,7 +52,7 @@ func TestHelpButtonsAndSpeedLabel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(content), `<label for="`+speed+`">Speed</label>`) {
+		if !strings.Contains(string(content), `</svg> Speed</label>`) || !strings.Contains(string(content), `<label for="`+speed+`"><svg class="ico"`) {
 			t.Errorf("%s: nothing says that the list is the speed", page)
 		}
 		helps := regexp.MustCompile(`data-help="([^"]+)"[^>]*>([^<]*)</button>`).FindAllStringSubmatch(string(content), -1)

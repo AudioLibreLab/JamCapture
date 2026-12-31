@@ -684,7 +684,7 @@
         renderBrowser();
         play.classList.toggle('hidden', !selectedTrack);
         ['backing-loop-row', 'backing-options'].forEach(id => $(id).classList.toggle('hidden', !on || !selectedTrack));
-        $('backing-plays-row').classList.toggle('hidden', !on || !selectedTrack || !selectedTrack.settings.loop.enabled);
+        $('backing-plays').classList.toggle('hidden', !on || !selectedTrack || !selectedTrack.settings.loop.enabled);
         if (selectedTrack) {
             setSwitch($('backing-loop'), selectedTrack.settings.loop.enabled);
             loopList.fill($('backing-plays'), loopList.list(selectedTrack.name, selectedTrack.settings));
