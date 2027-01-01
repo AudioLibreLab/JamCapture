@@ -91,12 +91,9 @@ func IdentifyDevices(hwInputs [][]string) (devices []DetectedDevice, unmatched [
 // GenerateConfig builds a RootConfig (format version 2) from identified
 // hardware devices and unmatched (generic) hardware ports: one profile per
 // known interface, named after it. No software source is written: the
-// backing track is automatic. Returns nil if no sources are provided.
+// backing track is automatic. Without any input, the profile "default" is
+// empty and the computer-only one is active.
 func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootConfig {
-	if len(devices) == 0 && len(genericPorts) == 0 {
-		return nil
-	}
-
 	var defs []ChannelDefinition
 	profiles := make(map[string]*ConfigProfile)
 	activeConfig := ""
@@ -200,12 +197,13 @@ func GenerateConfig(devices []DetectedDevice, genericPorts []NamedPort) *RootCon
 		for _, id := range genericIDs {
 			refs = append(refs, ChannelReference{Ref: id})
 		}
-		if len(refs) > 0 {
-			profiles["default"] = &ConfigProfile{
-				AutoMix:  true,
-				Channels: refs,
-				Output:   OutputConfig{Format: "flac"},
-			}
+		profiles["default"] = &ConfigProfile{
+			AutoMix:  true,
+			Channels: refs,
+			Output:   OutputConfig{Format: "flac"},
+		}
+		if len(refs) == 0 {
+			activeConfig = ComputerOnlyProfile
 		}
 	}
 

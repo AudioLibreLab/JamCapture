@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,17 +108,14 @@ func configPath() string {
 	return os.ExpandEnv("$HOME/.config/jamcapture.yaml")
 }
 
-// errNoInput: nothing to record from at all.
-var errNoInput = errors.New("no audio input found: plug in your audio interface (or turn on a microphone), then start JamCapture again")
-
 // listSources lists the PipeWire ports (tests replace it).
 var listSources = func() ([]string, error) { return (&audio.PipeWireBackend{}).ListSources() }
 
-// runInit detects the audio interfaces and writes a fresh config to dest.
-func runInit(dest string) error {
+// detectConfig detects the audio interfaces and returns a fresh config for them.
+func detectConfig() (*config.RootConfig, error) {
 	ports, err := listSources()
 	if err != nil {
-		return fmt.Errorf("PipeWire is not running (%v). JamCapture records through PipeWire, the sound server of recent Linux distributions: see https://github.com/AudioLibreLab/JamCapture#install", err)
+		return nil, fmt.Errorf("PipeWire is not running (%v). JamCapture records through PipeWire, the sound server of recent Linux distributions: see https://github.com/AudioLibreLab/JamCapture#install", err)
 	}
 
 	hwInputs, _ := audio.CategorizeAndGroup(ports)
@@ -166,12 +162,30 @@ func runInit(dest string) error {
 		}
 	}
 	if len(devices) == 0 && len(namedPorts) == 0 {
-		return errNoInput
+		fmt.Println("  no audio input found: JamCapture records only what the computer plays.")
+		fmt.Println("  To record an instrument too, plug in your audio interface (or turn on a microphone), then run the same command again.")
 	}
+	return config.GenerateConfig(devices, namedPorts), nil
+}
 
-	root := config.GenerateConfig(devices, namedPorts)
-	if root == nil {
-		return errNoInput
+// addNewInputs looks again for audio inputs, for a config written when there
+// was none.
+func addNewInputs(configPath string) error {
+	detected, err := detectConfig()
+	if err != nil {
+		return fmt.Errorf("cannot configure JamCapture: %w", err)
+	}
+	if len(detected.Definitions.Channels) == 0 {
+		return nil
+	}
+	return config.AddDetectedInputs(configPath, detected)
+}
+
+// runInit detects the audio interfaces and writes a fresh config to dest.
+func runInit(dest string) error {
+	root, err := detectConfig()
+	if err != nil {
+		return err
 	}
 
 	names := make([]string, 0, len(root.Configs))
