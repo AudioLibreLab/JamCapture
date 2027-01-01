@@ -10,7 +10,6 @@
     const STATUS_POLL_MS = 500;
     const BACKING_APPS_POLL_MS = 2000;
     const BACKING_COUNTDOWN_MS = 2000;
-    const BACKING_SEARCH_FROM = 6; // search only past 5 tracks
     const NOTE_MS = 6000;
 
     const $ = id => document.getElementById(id);
@@ -807,28 +806,20 @@
         backingListOpen = open;
         renderBackingList();
         // With a finger, the keyboard would hide the list.
-        if (open && backingTracks.length >= BACKING_SEARCH_FROM && window.matchMedia('(pointer: fine)').matches) {
+        if (open && backingTracks.length >= names.TRACK_SEARCH_FROM && window.matchMedia('(pointer: fine)').matches) {
             $('backing-search').focus();
         }
     }
 
     // The tracks that match the search: the current one, then the most recent.
-    function foundTracks() {
-        const query = backingTracks.length >= BACKING_SEARCH_FROM ? ($('backing-search').value || '').trim().toLowerCase() : '';
-        return backingTracks.filter(bt => withoutExt(bt.name).toLowerCase().includes(query));
-    }
+    const trackRows = () => names.trackRows(backingTracks, $('backing-search').value,
+        tr('No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link'));
 
     function renderBackingList() {
         $('backing-list').classList.toggle('hidden', !backingListOpen);
-        $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < BACKING_SEARCH_FROM);
+        $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < names.TRACK_SEARCH_FROM);
         renderLink();
-        const found = foundTracks();
-        const labels = names.distinct(found.map(bt => bt.name), file => names.song(withoutExt(file)));
-        $('backing-list').innerHTML = !backingTracks.length
-            ? `<div class="row sub">${tr('No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link')}</div>`
-            : !found.length ? `<div class="row sub">${tr('No match')}</div>`
-                : found.map((bt, i) => `<div class="row sub" data-select="${escapeHtml(bt.name)}" title="${escapeHtml(bt.name)}"><a>${escapeHtml(labels[i])}</a>` +
-                    `<span class="v">${bt.is_selected ? '✓' : ''}</span></div>`).join('');
+        $('backing-list').innerHTML = trackRows().html;
     }
 
     async function selectBackingTrack(name) {
@@ -1401,7 +1392,7 @@
         }
         if (event.target && event.target.id === 'backing-search' && event.key === 'Enter') {
             event.preventDefault();
-            const first = foundTracks()[0];
+            const first = trackRows().found[0];
             if (first) {
                 selectBackingTrack(first.name);
             }

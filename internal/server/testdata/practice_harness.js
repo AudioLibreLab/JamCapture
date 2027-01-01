@@ -16,7 +16,7 @@ const document = { hidden: false, activeElement: null, on: {},
 function makeEl(id) {
     const classes = new Set();
     const on = {};
-    return { id, tagName: /-time$|^tune$|^volume$|^loop-name$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: /^tune$|^volume$/.test(id) ? 'range' : 'text',
+    return { id, tagName: /-time$|^tune$|^volume$|^loop-name$|^track-search$/.test(id) ? 'INPUT' : /^speed$|^loop-choice$/.test(id) ? 'SELECT' : 'DIV', type: /^tune$|^volume$/.test(id) ? 'range' : 'text',
         value: '', textContent: '', disabled: false,
         classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) },
@@ -42,6 +42,8 @@ let storeBroken = false;
 
 let track = { name: 'Blues.mp3', stream_url: '/bt/Blues.mp3', is_selected: true,
     settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 100 } };
+let others = [];          // the tracks that are not selected
+const selects = [];
 let status = 'STANDBY';
 let refuse = false;
 let oldServer = false;    // does not know the saved loops
@@ -58,7 +60,16 @@ const context = { document, localStorage, Math, Number, Object, String, JSON, Pr
     fetch: async (url, options) => {
         const answer = data => ({ json: () => Promise.resolve(data) });
         if (url === '/status') return answer({ status });
-        if (url === '/api/backingtracks') return answer({ backingtracks: track ? [track] : [] });
+        if (url === '/api/backingtracks') return answer({ backingtracks: (track ? [track] : []).concat(others) });
+        if (url === '/api/backingtracks/select') {
+            if (refuse) return answer({ success: false, error: 'disk full' });
+            const { name } = JSON.parse(options.body);
+            selects.push(`${name} after ${saved.length}`);
+            const chosen = others.find(t => t.name === name);
+            others = others.filter(t => t !== chosen).concat(track ? [Object.assign({}, track, { is_selected: false })] : []);
+            track = Object.assign({}, chosen, { is_selected: true });
+            return answer({ success: true });
+        }
         if (url === '/api/backingtracks/settings') {
             if (hold) await hold;
             if (refuse) return answer({ success: false, error: 'disk full' });
@@ -68,6 +79,10 @@ const context = { document, localStorage, Math, Number, Object, String, JSON, Pr
         fail('unexpected request ' + url);
     } };
 context.window = context;
+context.matchMedia = () => ({ matches: true });
+const other = name => ({ name, stream_url: '/bt/' + name, is_selected: false, settings: { loop: { enabled: false, start: 0, end: 0 }, speed: 80 } });
+if (/^choose-track|^no-track/.test(scenario)) others = [other('Slow <b>.flac'), other('Funk.mp3')];
+if (scenario === 'choose-track-search') others = ['A', 'B', 'C', 'D', 'Slow'].map(n => other(n + '.mp3'));
 if (scenario === 'saved-passage') track.settings = { loop: { enabled: true, start: 12.5, end: 20.25 }, speed: 70, transpose: -3, tune: 8 };
 if (scenario === 'hear-while-loading') { track.settings.loop = { enabled: true, start: 10, end: 90 }; player.duration = NaN; }
 if (scenario === 'pitch-not-here') { player.exact = false; track.settings.transpose = 2; }
@@ -98,6 +113,8 @@ const keep = name => { $('loop-save').fire('click'); if (name) $('loop-name').va
 const part = () => { const p = player.part; return p ? `${p.from}-${p.end} ${p.start}-${p.until}` : 'none'; };
 const shown = id => !$(id).classList.contains('hidden');
 const lit = id => $(id).classList.contains('on');
+const rows = () => [...$('track-list').innerHTML.matchAll(/data-select="([^"]*)"/g)].map(m => unescape(m[1])).join();
+const pick = name => $('track-list').fire('click', { target: { closest: () => ({ dataset: { select: name } }) } });
 const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, want ${want}`); };
 
 (async () => {
@@ -326,6 +343,7 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         if (!player.paused) fail('plays into the recording');
         key(' ');
         if (!player.paused || !$('play').disabled) fail('can play while recording');
+        if (shown('track-change')) fail('can change the track while recording');
         if ($('blocked').classList.contains('hidden')) fail('does not say why');
         status = 'STANDBY';
         poll(); await flush();
@@ -345,9 +363,44 @@ const expect = (what, got, want) => { if (got !== want) fail(`${what}: ${got}, w
         expect('starts at A', player.currentTime, 12.5);
         expect('requests', saved.length, 0);
     } else if (scenario === 'no-track') {
-        if (!/No track selected/.test($('track-name').textContent)) fail($('track-name').textContent);
+        expect('title', $('track-name').textContent, 'Choose a backing track');
+        if (!shown('track-chooser')) fail('the list is not there');
         key(' '); key('a');
         if (!player.paused || saved.length) fail('acts without a track');
+        $('track-search').fire('keydown', { key: 'Escape' });
+        if (!shown('track-chooser')) fail('Escape leaves an empty page');
+        pick('Funk.mp3'); await flush();
+        expect('chosen', player.url, '/bt/Funk.mp3');
+        if (!shown('practice') || shown('track-chooser')) fail('the track does not replace the list');
+    } else if (scenario === 'choose-track') {
+        if (shown('track-chooser')) fail('the list is open at once');
+        $('track-change').fire('click');
+        if (!shown('track-chooser') || shown('track-search')) fail('no list, or a search for three tracks');
+        expect('list', rows(), 'Blues.mp3,Slow <b>.flac,Funk.mp3');
+        key(' ');
+        let release;
+        hold = new Promise(r => { release = r; });
+        player.currentTime = 10; key('a');
+        player.currentTime = 14; key('b'); // still being saved, for Blues
+        pick('Slow <b>.flac'); await flush();
+        expect('waits for the save', selects.length, 0);
+        release(); await flush();
+        expect('chosen', selects.join(), 'Slow <b>.flac after 2');
+        expect('saved for', saved.map(s => s.name).join(), 'Blues.mp3,Blues.mp3');
+        expect('played', `${player.url} ${player.set.speed} ${player.paused}`, '/bt/Slow <b>.flac 80 true');
+        if (shown('track-chooser')) fail('the list stays open');
+        refuse = true;
+        $('track-change').fire('click'); pick('Funk.mp3'); await flush();
+        expect('refused', `${player.url} ${/disk full/.test($('note').textContent)}`, '/bt/Slow <b>.flac true');
+    } else if (scenario === 'choose-track-search') {
+        $('track-change').fire('click');
+        if (!shown('track-search')) fail('no search for six tracks');
+        $('track-search').value = 'sLo'; $('track-search').fire('input');
+        expect('found', rows(), 'Slow.mp3');
+        $('track-search').value = 'x'; $('track-search').fire('input');
+        if (!/No match/.test($('track-list').innerHTML)) fail($('track-list').innerHTML);
+        $('track-search').fire('keydown', { key: 'Escape' });
+        if (shown('track-chooser')) fail('Escape does not close');
     } else if (scenario === 'other-device') {
         track = Object.assign({}, track, { settings: { loop: { enabled: true, start: 1, end: 2 }, speed: 80 } });
         player.paused = false;

@@ -840,9 +840,11 @@ func TestPracticePageBehaviour(t *testing.T) {
 		"recording", // its sound would be recorded
 		"typing",    // the keys do not act in a field
 		"saved-passage",
-		"no-track",
-		"other-device", // followed at rest only
-		"saved-loops",  // save, load, undo, refused names
+		"no-track",            // asks for one
+		"choose-track",        // after the changes of the other one are saved
+		"choose-track-search", // past 5 tracks, as on the Record page
+		"other-device",        // followed at rest only
+		"saved-loops",         // save, load, undo, refused names
 		"saved-loops-there",
 		"same-place",             // two loops there: the buttons are about the one shown
 		"saved-loops-old-server", // tells that they are not kept

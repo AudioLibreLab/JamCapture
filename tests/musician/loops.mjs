@@ -1,6 +1,6 @@
 // Practising a passage, then REC over it. The song: 300 Hz, 600 Hz from 10 s
 // to 14 s (the passage), then 1200 Hz.
-import { BACKING, backingTracks, check, chooseBacking, end, fileOf, level, LOUD, makeSound, open, read, same, sleep, use } from './lib.mjs';
+import { BACKING, backingTracks, check, chooseBacking, end, fileOf, level, LOUD, makeSound, open, read, same, sleep, until, use } from './lib.mjs';
 
 makeSound(`${BACKING}/Song.flac`, '0.4*sin(2*PI*t*if(lt(t,10),300,if(lt(t,14),600,1200)))', 24);
 makeSound(`${BACKING}/Other.flac`, '0.4*sin(2*PI*700*t)', 12);
@@ -124,9 +124,11 @@ await use('two tabs save a loop each', async () => {
   check(names.includes('One') && names.includes('Two'), 'both are kept', names);
 });
 
-await use('on a phone: the targets A and B', async () => {
-  await chooseBacking('Other.flac');
+await use('on a phone: another track chosen on the page, the targets A and B', async () => {
   const phone = await open('/practice', { phone: true });
+  await phone.click('#track-change');
+  await phone.click('#track-list [data-select="Other.flac"]');
+  await until('the other track', 8, async () => (await phone.text('#track-name')) === 'Other' && !(await phone.sees('#track-list')));
   await phone.click('#play');
   await sleep(2);
   await phone.click('#a-here');
