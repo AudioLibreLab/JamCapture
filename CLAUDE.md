@@ -7,8 +7,8 @@
   plays them back. The web UI (`jamcapture serve`) is the primary interface, used mostly from a desktop browser,
   sometimes from a phone.
 - No audio sample flows through Go: FFmpeg/JACK do all real-time work, Go only orchestrates.
-- User documentation is in `README.md` (short), `docs/web-server-guide.md` and
-  `docs/configuration.md`; the architecture audit
+- User documentation is in `README.md` (short), `docs/web-server-guide.md`,
+  `docs/configuration.md` and `docs/guide/` (illustrated, published on the website from the latest release); the architecture audit
   backlog is in `REVIEW.TODO.md`.
 
 ## Architecture map
@@ -44,6 +44,7 @@ Layering rule: recording, mixing and playback from `cmd/` and `internal/server/`
 | `JAMCAPTURE_WEB_DIR=web go run . serve` | Same, reading the pages from the folder at each request, to edit them; without it, a program shows its own pages |
 | `./tests/e2e.sh` | Silent end-to-end tests on PipeWire null sinks (record, mix, auto takes, CLI); run in CI |
 | `./tests/musician.sh [scenario...]` | A simulated musician in a real Chrome, in private PipeWire sessions; CI runs `takes`, `loops`, `trouble` and `volume` |
+| `./tests/guide_screenshots.sh` | Takes the pictures of `docs/guide/` again, in about a minute |
 | `./tests/phone.sh` | Every web page fits a phone screen (headless Chrome, Node 22+); run in CI |
 
 CI (`.github/workflows/ci.yml`) runs vet, `go test -race` (with FFmpeg) and the `nosystray`

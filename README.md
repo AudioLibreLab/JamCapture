@@ -82,6 +82,7 @@ From the command line: `jamcapture record --auto-takes my-session`.
 
 ## Learn more
 
+- [Illustrated guide](https://audiolibrelab.github.io/guide/): five short pages, one for each thing you want to do
 - [Web interface and REST API](docs/web-server-guide.md), including auto takes in detail
 - [Configuration, profiles and PipeWire troubleshooting](docs/configuration.md)
 - [Contributing: build and tests](CONTRIBUTING.md)
