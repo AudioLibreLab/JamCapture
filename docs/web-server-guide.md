@@ -58,7 +58,8 @@ The **Record** page (`/`) holds everything for a jam on one screen. The menu at 
    it loads it. The slider beside the **speaker** (volume) sets a track lower or louder (up to 200 %), for the whole song and all its loops, and is remembered. Both count
    in the recording too; the file is not modified.
    The **sliders** icon under it, like **Practice** in the menu, opens the Practice page, to loop a passage of the track and play it slower in the
-   same key (100 % to 50 %) or in another key at the same speed. Play, then press the targets **A** and
+   same key (100 % to 50 %) or in another key at the same speed. The list icon beside the name of the track chooses another one,
+   for REC too. Play, then press the targets **A** and
    **B** around the passage; ‹ › move a marker by 10 ms (100 with Shift, 1 with Alt). On the
    picture of the track, click to play from there, sweep to zoom, and drag the A or B label to move it.
    **Undo** (or Ctrl+Z) brings A and B back, change by change. **Save this loop** keeps the

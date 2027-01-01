@@ -51,7 +51,9 @@
     let hearing = null;     // what repeats while a marker is set: 'a', 'join' or null
     let heard = '';         // the same with its times, as the player has it
     let blocked = false;    // a recording is under way
-    let saving = false;
+    let saving = null;      // the save under way
+    let tracks = [];        // all the backing tracks
+    let choosing = false;   // their list is open
     let unsaved = false;
     let noteTimer = null;
 
@@ -455,12 +457,12 @@
     }
 
     // One request at a time; only the last state matters.
-    async function save() {
+    function save() {
         unsaved = true;
-        if (saving) {
-            return;
-        }
-        saving = true;
+        saving = saving || sendChanges();
+    }
+
+    async function sendChanges() {
         while (unsaved) {
             unsaved = false;
             // The saved loops only when they change: another device may have added one.
@@ -476,7 +478,42 @@
                 say(tr('Not saved: {why}', { why: e.message }));
             }
         }
-        saving = false;
+        saving = null;
+    }
+
+    // ===== the choice of the track =====
+
+    function openChooser(open) {
+        if (open && !choosing) {
+            $('track-search').value = '';
+        }
+        choosing = open;
+        renderChooser();
+        // With a finger, the keyboard would hide the list.
+        if (open && track && tracks.length >= window.JCNames.TRACK_SEARCH_FROM && window.matchMedia('(pointer: fine)').matches) {
+            $('track-search').focus();
+        }
+    }
+
+    function renderChooser() {
+        $('track-chooser').classList.toggle('hidden', !choosing);
+        $('track-change').setAttribute('aria-expanded', choosing ? 'true' : 'false');
+        $('track-search').classList.toggle('hidden', tracks.length < window.JCNames.TRACK_SEARCH_FROM);
+        $('track-list').innerHTML = window.JCNames.trackRows(tracks, $('track-search').value,
+            tr('No backing track yet: add one on the Record page')).html;
+    }
+
+    async function chooseTrack(name) {
+        player.pause();
+        stopHearing();
+        try {
+            await saving; // the last changes are for the track being left
+            await ask('/api/backingtracks/select', { name });
+            openChooser(false);
+            await loadTrack();
+        } catch (e) {
+            say(e.message);
+        }
     }
 
     // ===== playing =====
@@ -551,6 +588,10 @@
         $('play').title = playing ? tr('Pause') : tr('Play');
         $('play').setAttribute('aria-label', $('play').title);
         $('play').disabled = blocked;
+        $('track-change').classList.toggle('hidden', blocked || !track); // REC plays this one
+        if (blocked && track && choosing) {
+            openChooser(false);
+        }
         $('blocked').classList.toggle('hidden', !blocked);
         $('approx').classList.toggle('hidden', player.exact);
         $('loop').classList.toggle('on', loop);
@@ -589,16 +630,22 @@
     }
 
     async function loadTrack() {
-        const list = (await ask('/api/backingtracks')).backingtracks || [];
-        const chosen = list.find(t => t.is_selected);
+        tracks = (await ask('/api/backingtracks')).backingtracks || [];
+        const chosen = tracks.find(t => t.is_selected);
         if (!chosen) {
             player.unload();
             progress.show(null);
             track = null;
             $('practice').classList.add('hidden');
-            window.JCNames.showLinked($('track-name'), tr('No track selected: choose one on the Record page'));
+            window.JCNames.showLinked($('track-name'), tr('Choose a backing track'));
+            openChooser(true);
+            render();
             return;
         }
+        if (!track) {
+            choosing = false; // chosen from another device
+        }
+        renderChooser();
         track = chosen;
         const set = chosen.settings;
         const passage = set.loop.end > set.loop.start;
@@ -644,7 +691,7 @@
     // Changed from another device: this page follows, at rest only.
     async function refresh() {
         if (document.hidden || !player.paused || saving || wave.dragging ||
-            [$('a-time'), $('b-time'), $('loop-name'), $('loop-choice'), $('speed')].includes(document.activeElement)) {
+            [$('track-search'), $('a-time'), $('b-time'), $('loop-name'), $('loop-choice'), $('speed')].includes(document.activeElement)) {
             return;
         }
         try {
@@ -656,6 +703,23 @@
 
     function bind() {
         $('play').addEventListener('click', togglePlay);
+        $('track-change').addEventListener('click', () => {
+            $('track-change').blur(); // the keys act again
+            openChooser(!choosing);
+        });
+        $('track-search').addEventListener('input', renderChooser);
+        $('track-search').addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                $('track-search').blur();
+                openChooser(!track); // nothing else to show without a track
+            }
+        });
+        $('track-list').addEventListener('click', e => {
+            const row = e.target.closest('[data-select]');
+            if (row) {
+                chooseTrack(row.dataset.select);
+            }
+        });
         $('loop').addEventListener('click', toggleLoop);
         $('clear').addEventListener('click', clear);
         $('undo').addEventListener('click', undo);

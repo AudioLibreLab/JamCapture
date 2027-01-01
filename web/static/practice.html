@@ -24,7 +24,14 @@
     </nav>
 
     <div class="label">Practice</div>
-    <h1 class="track" id="track-name">Loading…</h1>
+    <div class="track-title">
+        <h1 class="track" id="track-name">Loading…</h1>
+        <button type="button" class="icon" id="track-change" title="Choose another track" aria-label="Choose another track" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 11h9M4 16h6M17.5 17.5V10l3 1.5"/><circle cx="15.5" cy="17.5" r="2"/></svg></button>
+    </div>
+    <div class="group hidden" id="track-chooser">
+        <input type="search" id="track-search" class="field hidden" placeholder="Search" aria-label="Search backing tracks" autocomplete="off">
+        <div id="track-list"></div>
+    </div>
 
     <div id="practice" class="hidden">
         <div class="note hidden" id="blocked" role="status">Recording: the track plays from the Record page.</div>

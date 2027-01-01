@@ -73,5 +73,21 @@ window.JCNames = (function () {
         }
     }
 
-    return { linked, showLinked, song, stamp, distinct, profile, keptLoops, inputs: names => distinct(names, input) };
+    const TRACK_SEARCH_FROM = 6; // search only past 5 tracks
+
+    // The list of backing tracks to choose from, as HTML: those that match the
+    // search, or a message without any track.
+    function trackRows(tracks, query, none) {
+        const wanted = tracks.length >= TRACK_SEARCH_FROM ? (query || '').trim().toLowerCase() : '';
+        const withoutExt = file => file.replace(/\.[^.]+$/, '');
+        const found = tracks.filter(t => withoutExt(t.name).toLowerCase().includes(wanted));
+        const labels = distinct(found.map(t => t.name), file => song(withoutExt(file)));
+        const html = !tracks.length ? `<div class="row sub">${none}</div>`
+            : !found.length ? `<div class="row sub">${tr('No match')}</div>`
+                : found.map((t, i) => `<div class="row sub" data-select="${escapeHtml(t.name)}" title="${escapeHtml(t.name)}"><a>${escapeHtml(labels[i])}</a>` +
+                    `<span class="v">${t.is_selected ? '✓' : ''}</span></div>`).join('');
+        return { found, html };
+    }
+
+    return { TRACK_SEARCH_FROM, trackRows, linked, showLinked, song, stamp, distinct, profile, keptLoops, inputs: names => distinct(names, input) };
 })();

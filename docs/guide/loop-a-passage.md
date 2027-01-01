@@ -6,7 +6,7 @@ picture: img/guide-loop.webp
 picture_height: 720
 picture_alt: "The Practice page: the picture of a song with a passage between A and B, looped at 70 %"
 ---
-1. Choose a backing track, then open **Practice** in the menu.
+1. Open **Practice** in the menu. The icon beside the name of the song chooses another one.
 2. Press ▶. Press the target **A** where the passage starts, and the target **B** where it ends: it
    repeats.
 3. Lower the **speed**: the key stays the same.
