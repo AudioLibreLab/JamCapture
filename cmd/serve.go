@@ -171,19 +171,20 @@ func startServer(configPath string, port int, enableTray, lan, lanGiven bool) er
 	}
 }
 
-// ensureValidConfig generates a config if absent. If the file exists but is
+// ensureValidConfig generates a config if absent or empty, and completes one
+// written when there was no audio input. If the file exists but is
 // invalid it returns a clear error — the user should fix it or run
 // 'jamcapture config init' to regenerate.
 func ensureValidConfig(configPath string) error {
-	_, statErr := os.Stat(configPath)
-	if statErr == nil {
-		if _, valErr := config.ValidateConfigurationFormat(configPath); valErr != nil {
+	if config.Exists(configPath) {
+		root, valErr := config.ValidateConfigurationFormat(configPath)
+		if valErr != nil {
 			return fmt.Errorf("invalid config file %s: %w\nFix it manually or run 'jamcapture config init' to regenerate", configPath, valErr)
 		}
+		if len(root.Definitions.Channels) == 0 {
+			return addNewInputs(configPath)
+		}
 		return nil
-	}
-	if !os.IsNotExist(statErr) {
-		return fmt.Errorf("cannot access config file: %w", statErr)
 	}
 
 	slog.Info("No config file found — auto-detecting audio sources", "path", configPath)

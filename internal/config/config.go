@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
 	"math"
@@ -752,7 +753,7 @@ func ValidateConfigurationFormat(configFile string) (*RootConfig, error) {
 	}
 
 	// Validate definitions section
-	if err := validateDefinitions(rootConfig.Definitions); err != nil {
+	if err := validateDefinitions(rootConfig.Definitions, rootConfig.usesChannels()); err != nil {
 		return nil, fmt.Errorf("invalid definitions: %w", err)
 	}
 
@@ -769,13 +770,35 @@ func ValidateConfigurationFormat(configFile string) (*RootConfig, error) {
 	return &rootConfig, nil
 }
 
-// validateDefinitions validates the definitions section
-func validateDefinitions(definitions *DefinitionsConfig) error {
+// usesChannels: a profile records at least one channel. None does when JamCapture
+// was set up without any audio input.
+func (r *RootConfig) usesChannels() bool {
+	for _, p := range r.Configs {
+		if p != nil && len(p.Channels) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Exists tells whether there is a configuration in file: an empty file is none.
+// A file that cannot be read counts as one, so that it is never overwritten.
+func Exists(file string) bool {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return !os.IsNotExist(err)
+	}
+	return len(bytes.TrimSpace(data)) > 0
+}
+
+// validateDefinitions validates the definitions section; it may be empty only
+// when no channel is needed.
+func validateDefinitions(definitions *DefinitionsConfig, needed bool) error {
 	if definitions == nil {
 		return fmt.Errorf("definitions section is required")
 	}
 
-	if len(definitions.Channels) == 0 {
+	if len(definitions.Channels) == 0 && needed {
 		return fmt.Errorf("definitions.channels cannot be empty")
 	}
 

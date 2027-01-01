@@ -157,6 +157,27 @@ func AddInstrumentChannel(file string, def ChannelDefinition, profile string) er
 	})
 }
 
+// AddDetectedInputs completes a configuration written when there was no audio
+// input with the channels and profiles of detected, and makes its profile the
+// active one. The other settings are kept.
+func AddDetectedInputs(file string, detected *RootConfig) error {
+	return updateRoot(file, func(root *RootConfig) error {
+		root.Definitions = detected.Definitions
+		if root.Configs == nil {
+			root.Configs = map[string]*ConfigProfile{}
+		}
+		for name, p := range detected.Configs {
+			if old := root.Configs[name]; old != nil {
+				old.Channels = p.Channels // keeps its backing track settings
+			} else {
+				root.Configs[name] = p
+			}
+		}
+		root.ActiveConfig = detected.ActiveConfig
+		return nil
+	})
+}
+
 // SetSongName saves the song name suggested on the Record page ("" for none).
 func SetSongName(file, name string) error {
 	return setRootValue(file, "song_name", name, func(root *RootConfig) { root.SongName = name })

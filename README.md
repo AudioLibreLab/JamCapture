@@ -60,7 +60,7 @@ or `go build` from source.
 ## Quick start
 
 1. Run `jamcapture serve`. On first run it detects your audio interface and writes
-   `~/.config/jamcapture.yaml`.
+   `~/.config/jamcapture.yaml`. To use the command line only, run `jamcapture config init` instead.
 2. Open `http://localhost:8080`. To control it from your phone, start it with
    `jamcapture serve --lan` and open the `local_url` address it prints: by default only this
    computer can reach it.

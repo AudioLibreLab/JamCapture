@@ -8,7 +8,8 @@ this page explains how it is built, how to customize it, and how to check PipeWi
 - A **profile** describes your hardware: which interface inputs to record (guitar, mic…),
   with their volume and delay. `jamcapture serve` (or `jamcapture config init`) writes one
   profile per known audio interface on first run, named after it (`2i2`, `xr18`…), or a
-  `default` profile with the inputs it found.
+  `default` profile with the inputs it found. Without any input, it starts on `computer-only`
+  (only what the computer plays) and looks for inputs again at the next `jamcapture serve`.
 - The **backing track** needs no setup: every known app that plays (Chrome, Firefox,
   Brave, Edge, Opera, Chromium, VLC, Spotify, Rhythmbox, SlowPlay, FluidSynth/JJazzLab) is recorded
   on one stereo track named `backingtrack`. If several play, they are summed. If one stops and

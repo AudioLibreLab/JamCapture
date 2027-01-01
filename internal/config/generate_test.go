@@ -217,8 +217,10 @@ func TestGenerateNoKnownInterface(t *testing.T) {
 }
 
 func TestGenerateConfigEmpty(t *testing.T) {
-	if root := GenerateConfig(nil, nil); root != nil {
-		t.Error("expected nil for empty inputs")
+	root := GenerateConfig(nil, nil)
+	if got := profileNames(root); got != "default" || root.ActiveConfig != ComputerOnlyProfile || len(root.Definitions.Channels) != 0 {
+		t.Errorf("profiles = %s, active = %s, channels = %v, want an empty default and %s active",
+			got, root.ActiveConfig, root.Definitions.Channels, ComputerOnlyProfile)
 	}
 }
 

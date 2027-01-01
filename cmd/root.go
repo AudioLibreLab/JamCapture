@@ -49,6 +49,11 @@ When a song name is provided, it acts as 'jamcapture run [song-name]'.`,
 			return nil
 		}
 
+		// "jamcapture" alone only prints its help
+		if !cmd.HasParent() && len(args) == 0 {
+			return nil
+		}
+
 		// For sources command, only load config if explicitly provided
 		if cmd.Name() == "sources" && cfgFile == "" {
 			return nil
@@ -57,6 +62,12 @@ When a song name is provided, it acts as 'jamcapture run [song-name]'.`,
 		// Use default config path if not specified
 		if cfgFile == "" {
 			cfgFile = os.ExpandEnv("$HOME/.config/jamcapture.yaml")
+		}
+
+		if !config.Exists(cfgFile) {
+			return fmt.Errorf("JamCapture is not set up yet (no configuration in %s). Both find your audio inputs and write it:\n"+
+				"  jamcapture serve        to use the web interface\n"+
+				"  jamcapture config init  to use the command line only", cfgFile)
 		}
 
 		var err error
