@@ -83,3 +83,14 @@ jobs:
           sha256sum jamcapture  # Compare with checksums.txt
           jamcapture --version
           ```
+
+    - name: Ask the website to publish the guide of this release
+      if: steps.prerelease.outputs.IS_PRERELEASE == 'false'
+      env:
+        GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+      run: |
+        if [ -z "$GH_TOKEN" ]; then
+          echo "::warning::SITE_DISPATCH_TOKEN is not set: run the workflow of AudioLibreLab.github.io by hand."
+          exit 0
+        fi
+        gh api repos/AudioLibreLab/AudioLibreLab.github.io/dispatches -f event_type=jamcapture-released

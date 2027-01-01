@@ -70,3 +70,6 @@ sound card, the apps and the recordings of the computer are not touched, and not
 A scenario that fails says where its folder is: pictures of the pages, logs, recordings.
 Needs what `e2e.sh` needs, with `pipewire-pulse`, `dbus-run-session`, Chrome and Node 22+.
 Not covered: a real sound card, a real phone, a recording of an hour.
+
+`./tests/guide_screenshots.sh` borrows this musician to take the pictures of the illustrated guide
+(`docs/guide/img`) again, with invented songs.

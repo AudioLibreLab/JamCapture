@@ -212,6 +212,7 @@ export async function open(path, { phone } = {}) {
     await until(`${to} to load`, 10, () => page.js(to => document.readyState === 'complete' && location.pathname + location.search === to, to));
     await sleep(1); // its lists are fetched after the load
   };
+  page.tell = tell; // the browser itself, for the pictures of the guide
   page.front = () => tell('Page.bringToFront');
   page.pickFile = async (selector, file) => {
     const { root } = await tell('DOM.getDocument');
