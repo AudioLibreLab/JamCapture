@@ -379,6 +379,9 @@ func TestRecordPageBehaviour(t *testing.T) {
 		"link-refused",
 		"link-cancel",
 		"link-resumed",
+		"file-added", // a backing track from a local file
+		"file-refused",
+		"file-first-track",     // seen without opening the list
 		"takes-or-backing",     // auto takes only without a backing track
 		"no-overlapping-polls", // a slow /status does not pile up requests
 		"hung-status-recovers", // a /status that never answers does not stop polling
@@ -904,14 +907,14 @@ func TestAboutPage(t *testing.T) {
 	}
 }
 
-// The field to add a track from a link comes before the tracks, however many.
+// The ways to add a track come before the tracks, however many.
 func TestLinkFieldAboveBackingTracks(t *testing.T) {
 	page, err := os.ReadFile("../../web/static/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	last := -1
-	for _, id := range []string{"backing-chooser", "backing-options", "backing-loop-row", "backing-plays", "backing-link", "link-running", "backing-search", "backing-list"} {
+	for _, id := range []string{"backing-chooser", "backing-options", "backing-loop-row", "backing-plays", "backing-file", "backing-link", "link-running", "backing-search", "backing-list"} {
 		at := strings.Index(string(page), `id="`+id+`"`)
 		if at <= last {
 			t.Errorf("%s is missing or not after the one before it", id)

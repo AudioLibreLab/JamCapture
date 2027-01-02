@@ -106,6 +106,7 @@ func FuzzEveryAddress(f *testing.F) {
 		f.Add(http.MethodPost, path, jsonType,
 			`{"name":"../secret.flac","recording_name":"../secret.flac","filename":"../secret.flac","new_name":"new","speed":80}`)
 	}
+	f.Add(http.MethodPost, "/api/backingtracks/file?name=..%2Fsecret.flac", "audio/flac", "x")
 	f.Add(http.MethodPut, "/api/config/update/studio", jsonType, `{}`)
 
 	f.Setenv("PATH", "") // no FFmpeg, PipeWire nor yt-dlp

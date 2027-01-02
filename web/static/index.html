@@ -73,6 +73,11 @@
             <span class="plays"><span class="pair"><span class="named"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3.5 3.5L17 10M3.5 12v-1.5a4 4 0 0 1 4-4h13M7 21l-3.5-3.5L7 14M20.5 12v1.5a4 4 0 0 1-4 4h-13"/></svg> Loop</span> <select id="backing-plays" class="hidden" title="Passage" aria-label="Passage"><option value="whole">Whole song</option></select></span></span>
             <button type="button" class="switch" id="backing-loop" role="switch" aria-label="Loop"></button>
         </div>
+        <div class="row sub hidden" id="backing-file">
+            <span>From this device</span>
+            <button type="button" class="primary" id="file-choose">Choose a file</button>
+            <input type="file" id="file-input" class="hidden" accept=".mp3,.flac,.wav" aria-label="Choose a file">
+        </div>
         <div class="row sub hidden" id="backing-link">
             <input type="url" id="link-url" class="field" placeholder="Add from a link" aria-label="Link of a track to add" autocomplete="off" maxlength="2048">
             <button type="button" class="primary" id="link-add">Add</button>

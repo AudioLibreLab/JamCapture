@@ -108,6 +108,9 @@ type Service interface {
 	BackingLinkStatus() BackingLinkStatus
 	// CancelBackingLink stops the download and waits until it has stopped.
 	CancelBackingLink()
+	// AddBackingtrackFile copies a file of the user into the backing tracks
+	// and returns the name it got there.
+	AddBackingtrackFile(ctx context.Context, file io.Reader, name string) (string, error)
 
 	// MKV mixing operations
 	ListMKVFiles() ([]MKVFileInfo, error)

@@ -813,11 +813,12 @@
 
     // The tracks that match the search: the current one, then the most recent.
     const trackRows = () => names.trackRows(backingTracks, $('backing-search').value,
-        tr('No backing track yet: press the record icon of a take, here or in Recordings, or add one from a link'));
+        tr('No backing track yet: press the record icon of a take, here or in Recordings, or add a file or a link'));
 
     function renderBackingList() {
         $('backing-list').classList.toggle('hidden', !backingListOpen);
         $('backing-search').classList.toggle('hidden', !backingListOpen || backingTracks.length < names.TRACK_SEARCH_FROM);
+        renderFile();
         renderLink();
         $('backing-list').innerHTML = trackRows().html;
     }
@@ -829,6 +830,42 @@
             await loadBackingTracks();
         } catch (e) {
             showError(e.message);
+        }
+    }
+
+    // ----- a track from a file of this device -----
+
+    let fileBusy = false;
+
+    // Also with the list closed when there is no track: the first thing to do.
+    function renderFile() {
+        $('backing-file').classList.toggle('hidden', !isOn($('backing-switch')) || (!backingListOpen && backingTracks.length > 0));
+        $('file-choose').disabled = fileBusy;
+        $('file-choose').textContent = fileBusy ? tr('Adding…') : tr('Choose a file');
+    }
+
+    async function addFile() {
+        const input = $('file-input');
+        const file = input.files[0];
+        if (!file || fileBusy) {
+            return;
+        }
+        fileBusy = true;
+        showLinkError('');
+        renderFile();
+        try {
+            const response = await send('/api/backingtracks/file?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(tr('Could not add the track: {why}', { why: tr.message(data.error) || tr('Request failed') }));
+            }
+            await trackAdded(data.file, true);
+        } catch (e) {
+            showLinkError(e.message);
+        } finally {
+            input.value = ''; // the same file can be chosen again
+            fileBusy = false;
+            renderFile();
         }
     }
 
@@ -895,22 +932,23 @@
                 throw new Error(tr('Could not add the track: {why}', { why: tr.message(link.error) }));
             }
             if (link.file) {
-                await linkAdded(link.file);
+                $('link-url').value = '';
+                await trackAdded(link.file, linkMine);
             }
         } catch (e) {
             showLinkError(e.message);
         }
     }
 
-    async function linkAdded(file) {
-        $('link-url').value = '';
+    // mine: asked by this page, which then plays it.
+    async function trackAdded(file, mine) {
         const atRest = status !== 'READY' && status !== 'RECORDING' && !busy;
-        if (linkMine && atRest) {
+        if (mine && atRest) {
             await postJSON('/api/backingtracks/select', { name: file });
             openBackingList(false);
         }
         await loadBackingTracks();
-        showNote(linkMine && atRest ? currentText() : tr('{name} added to the backing tracks', { name: withoutExt(file) }));
+        showNote(mine && atRest ? currentText() : tr('{name} added to the backing tracks', { name: withoutExt(file) }));
     }
 
     async function cancelLink() {
@@ -1335,6 +1373,8 @@
             }
         } else if (target.closest('#backing-change')) {
             openBackingList(!backingListOpen);
+        } else if (target.closest('#file-choose')) {
+            $('file-input').click();
         } else if (target.closest('#link-add')) {
             addLink();
         } else if (target.closest('#link-cancel')) {
@@ -1457,6 +1497,7 @@
             }
         });
         $('backing-search').addEventListener('input', renderBackingList);
+        $('file-input').addEventListener('change', addFile);
         $('link-url').addEventListener('input', () => showLinkError(''));
         $('backing-plays').addEventListener('change', () => {
             const value = $('backing-plays').value;

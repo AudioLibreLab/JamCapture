@@ -40,6 +40,8 @@ var (
 	errTooBig  = fmt.Errorf("file too big (over %d MB)", maxBytes>>20)
 	errNotFile = errors.New("this link is a page, not an audio file: install yt-dlp to add from a page")
 	errFormat  = errors.New("only MP3, FLAC and WAV files can be added from a direct link")
+	errType    = errors.New("only MP3, FLAC and WAV files can be added")
+	errSound   = errors.New("this file is not a readable audio file")
 )
 
 // audioTypes gives the extension of the formats a backing track can have.
@@ -222,6 +224,35 @@ func (d *Downloader) save(resp *http.Response, dest string, progress func(int)) 
 		return "", errTooBig
 	}
 	return dest, f.Close()
+}
+
+// Save writes a file the user has chosen into dir, an empty folder, with the
+// same checks as a downloaded one. It returns the file and the name to give it.
+func Save(ctx context.Context, r io.Reader, name, dir string) (file, clean string, err error) {
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext != ".mp3" && ext != ".flac" && ext != ".wav" {
+		return "", "", errType
+	}
+	file = filepath.Join(dir, "track"+ext)
+	f, err := os.Create(file)
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	n, err := io.Copy(f, io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return "", "", fmt.Errorf("the copy of the file stopped: %w", err)
+	}
+	if n > maxBytes {
+		return "", "", errTooBig
+	}
+	if err := f.Close(); err != nil {
+		return "", "", err
+	}
+	if err := checkAudio(ctx, file); err != nil {
+		return "", "", errSound
+	}
+	return file, CleanName(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))) + ext, nil
 }
 
 type counter struct {
