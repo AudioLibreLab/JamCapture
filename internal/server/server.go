@@ -312,6 +312,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/backingtracks/settings", s.handleBackingtrackSettings)
 	mux.HandleFunc("/api/backingtracks/convert", s.handleConvertToBackingtrack)
 	mux.HandleFunc("/api/backingtracks/link", s.handleBackingLink)
+	mux.HandleFunc("/api/backingtracks/file", s.handleBackingFile)
 	mux.HandleFunc("/api/backingtracks/stream/", s.handleBackingtrackStream)
 	mux.HandleFunc("/api/backingtracks/download/", s.handleBackingtrackDownload)
 	mux.HandleFunc("/api/backingtracks/delete/", s.handleDeleteBackingtrack)

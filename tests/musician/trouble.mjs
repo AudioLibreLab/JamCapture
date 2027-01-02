@@ -1,7 +1,7 @@
 // When things go wrong: a computer that freezes, a folder that cannot be
 // written, wrong names and links.
 import { chmodSync, writeFileSync } from 'node:fs';
-import { BACKING, check, chooseBacking, end, fileOf, files, GUITAR, killJamCapture, level, LOUD, open, pickUp, read, RECORDINGS, same, sleep, startJamCapture, use } from './lib.mjs';
+import { BACKING, backingTracks, check, chooseBacking, end, fileOf, files, GUITAR, killJamCapture, level, LOUD, makeSound, open, pickUp, read, RECORDINGS, same, sleep, startJamCapture, tone, until, use, WORK } from './lib.mjs';
 
 const server = Number(process.env.SERVER_PID);
 const page = await open('/');
@@ -59,6 +59,24 @@ await use('wrong links', async () => {
   }
 });
 
+await use('a backing track from a file', async () => {
+  writeFileSync(`${WORK}/Notes.mp3`, 'chords: A D E');
+  makeSound(`${WORK}/L'été #1.flac`, tone(700), 3);
+  await page.go('/');
+  await page.pickFile('#file-input', `${WORK}/Notes.mp3`); // nothing to open first: there is no track yet
+  await page.says('#link-error', 'not a readable audio file');
+  same(await backingTracks(), [], 'nothing added');
+  await page.pickFile('#file-input', `${WORK}/L'été #1.flac`);
+  await page.says('#backing-name', "L'été #1");
+  check(!await page.sees('#file-choose') && !await page.sees('#link-error'), 'the button and the error are gone');
+  await page.click('#backing-change');
+  await page.pickFile('#file-input', `${WORK}/L'été #1.flac`);
+  await until('a second one', 5, async () => (await backingTracks()).length === 2);
+  same(files(BACKING).filter(f => f.endsWith('.flac')), ["L'été #1.flac", "L'été #1_2.flac"], 'never over another');
+  check(read(`${BACKING}/L'été #1.flac`).seconds > 2.9, 'the whole file');
+  await page.click('#backing-switch'); // the next scenes play none
+});
+
 await use('JamCapture crashes during a take', async () => {
   await page.go('/');
   await page.type('#song', 'Crash');
@@ -91,6 +109,7 @@ await use('a damaged backing track', async () => {
   writeFileSync(`${BACKING}/Damaged.mp3`, 'not music');
   await chooseBacking('Damaged.mp3');
   await page.go('/');
+  await page.click('#backing-switch');
   await page.says('#backing-name', 'Damaged');
   await page.type('#song', 'Alone');
   await page.rec();

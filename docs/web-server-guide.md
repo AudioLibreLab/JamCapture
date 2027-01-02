@@ -144,12 +144,14 @@ At STOP, the recording is split into one file per song, `<song>-take01.mkv`,
   keeps its backing track up to date; a deleted one leaves it.
 - **Current backing track**: the list icon on the Record page picks another one, with a search
   past 5 tracks. It is kept until you choose or turn on another one.
-- **Add from a link**: at the top of that same list, paste the address of an MP3, FLAC or WAV
+- **From this device**: at the top of that same list, or under the switch when there is no track yet, **Choose a file**
+  copies an MP3, FLAC or WAV file of your computer or phone into the backing tracks. It becomes the current one.
+- **Add from a link**: just below, paste the address of an MP3, FLAC or WAV
   file. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed on the computer (not part of
   JamCapture), the page of a track works too, on the sites it knows. The track becomes the current
   one, and its name (with ↗) opens the page it comes from. Links to your own network are refused. Only add what you have the right to copy: the
   licence of the track and the terms of the site apply.
-- Files you added, from a link or by hand in the backing tracks folder, are in the list too:
+- Files you added, from your device, from a link or by hand in the backing tracks folder, are in the list too:
   they are always backing tracks, until you delete them. Their record icon is grey: it is not a
   switch. Added again under the same name, a deleted file gets its saved loops back.
 - **Play a file from this device**: at the bottom of the Recordings page.
@@ -345,6 +347,9 @@ curl -X POST http://localhost:8080/api/backingtracks/link \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/song.flac"}'
 curl http://localhost:8080/api/backingtracks/link
+
+# Add a file; the answer has the name it got
+curl -X POST --data-binary @song.flac "http://localhost:8080/api/backingtracks/file?name=song.flac"
 ```
 
 ## Troubleshooting

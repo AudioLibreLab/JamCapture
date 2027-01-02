@@ -99,8 +99,10 @@ let backingFails = false;
 let settingsFail = false;
 let link = { running: false, percent: 0, file: '', error: '', pages: true };
 let linkRefused = '';
+let fileRefused = '';
 let suggested = 'Jam';
 const posts = [];
+const uploads = [];
 const routes = {
     '/status': () => ({ status: state.status, session: state.session, message: state.message, suggested_song: suggested, mixes,
         resolved_config: { channels: [{ name: 'guitar', role: 'instrument' }, { name: 'backingtrack', role: 'backing' }] } }),
@@ -137,6 +139,11 @@ const routes = {
         }
         return { success: true };
     },
+    '/api/backingtracks/file': body => {
+        if (fileRefused) return { success: false, error: fileRefused };
+        backing = backing.concat(track(body.name));
+        return { success: true, file: body.name };
+    },
     '/api/recordings/delete': body => {
         const name = JSON.parse(body).name;
         recordings = recordings.filter(r => r.name !== name);
@@ -167,6 +174,7 @@ const routes = {
 function fetch(url, options) {
     if (down) return Promise.reject(new TypeError('Failed to fetch'));
     const path = url.split('?')[0];
+    if (path === '/api/backingtracks/file') uploads.push(url);
     const route = routes[path];
     if (options && options.method === 'POST') posts.push(path + '?' + options.body);
     const body = route ? route(options && options.body, (options && options.method) || 'GET') : {};
@@ -240,7 +248,7 @@ async function pressRec() {
             .map(name => ({ name }));
     }
     if (scenario === 'rename-during-stop') latestFile = 'Old.flac';
-    if (scenario === 'nothing-to-play') backing = [];
+    if (scenario === 'nothing-to-play' || scenario === 'file-first-track') backing = [];
     if (scenario.startsWith('browser-')) {
         apps = ['chrome', 'firefox', 'edge'].map(id => ({ id, name: id, playing: false, enabled: false }));
         const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
@@ -591,6 +599,43 @@ async function pressRec() {
             await advance(1100);
             if (sent('/api/backingtracks/select').length) fail('track changed during the recording');
         }
+    } else if (scenario.startsWith('file-')) {
+        const shown = () => !el('backing-file').classList.contains('hidden');
+        const choose = async name => {
+            el('file-input').files = [{ name }];
+            el('file-input').value = name;
+            el('file-input').dispatch('change');
+            el('file-input').dispatch('change'); // twice
+            await flush();
+            await flush(); // sent, chosen, then the list read again
+        };
+        if (scenario === 'file-first-track') {
+            if (!shown()) fail('no button while there is no track');
+            clickId('backing-switch');
+            if (shown()) fail('still there with the switch off');
+            clickId('backing-switch');
+        } else {
+            if (shown()) fail('shown before the list is open');
+            clickId('backing-change');
+            if (!shown()) fail('no button in the list');
+        }
+        let opened = 0;
+        el('file-input').click = () => { opened++; };
+        clickId('file-choose');
+        if (opened !== 1) fail('the files are not opened');
+        if (scenario === 'file-refused') {
+            fileRefused = 'not audio';
+            await choose('Notes.mp3');
+            if (!el('link-error').textContent.includes('not audio') || el('link-error').classList.contains('hidden')) fail('refusal not shown: ' + el('link-error').textContent);
+            if (!shown() || el('file-choose').disabled) fail('cannot choose another one');
+            if (sent('/api/backingtracks/select').length) fail('track changed');
+            return console.log('ok');
+        }
+        await choose('L’été #1.mp3');
+        if (uploads.join() !== '/api/backingtracks/file?name=' + encodeURIComponent('L’été #1.mp3')) fail('sent ' + uploads);
+        if (el('backing-name').textContent !== 'L’été #1') fail('not the current track: ' + el('backing-name').textContent);
+        if (shown() || el('file-input').value) fail('list still open, or file still there');
+        if (!el('note').textContent.includes('REC will play L’été #1')) fail('note: ' + el('note').textContent);
     } else if (scenario === 'backing-locked') {
         // Mid-take, the backing chooser must not be usable.
         await pressRec();

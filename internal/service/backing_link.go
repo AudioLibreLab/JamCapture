@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 var ErrLinkBusy = errors.New("a download is running: wait for its end or cancel it")
 
 // ErrLinkSession is the same during a session: it would disturb the recording.
-var ErrLinkSession = errors.New("a recording session is active: stop it before adding a link")
+var ErrLinkSession = errors.New("a recording session is active: stop it before adding a track")
 
 // linkDownloader is links.Downloader, replaced in tests.
 type linkDownloader interface {
@@ -95,6 +96,34 @@ func (s *JamCaptureService) CancelBackingLink() {
 }
 
 func (s *JamCaptureService) downloadBackingtrack(ctx context.Context, link string) (string, error) {
+	return s.addBackingtrack(ctx, link, func(temp string) (string, string, error) {
+		return s.links.Get(ctx, link, temp, func(percent int) {
+			s.linkMu.Lock()
+			s.link.Percent = percent
+			s.linkMu.Unlock()
+		})
+	})
+}
+
+// AddBackingtrackFile implements Service.
+func (s *JamCaptureService) AddBackingtrackFile(ctx context.Context, file io.Reader, name string) (string, error) {
+	if status, _ := s.recorder.GetStatus(); status == audio.StatusReady || status == audio.StatusRecording {
+		return "", ErrLinkSession
+	}
+	added, err := s.addBackingtrack(ctx, "", func(temp string) (string, string, error) {
+		return links.Save(ctx, file, name, temp)
+	})
+	if err != nil {
+		slog.Warn("Cannot add a file to the backing tracks", "error", err)
+		return "", err
+	}
+	slog.Info("File added to the backing tracks", "file", added)
+	return added, nil
+}
+
+// addBackingtrack adds the file that get writes into a temporary folder; get
+// returns it with the name to give it. link is where it comes from, if any.
+func (s *JamCaptureService) addBackingtrack(ctx context.Context, link string, get func(temp string) (file, name string, err error)) (string, error) {
 	dir := s.getBackingtracksDirectory()
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", fmt.Errorf("failed to create backingtracks directory: %w", err)
@@ -105,11 +134,7 @@ func (s *JamCaptureService) downloadBackingtrack(ctx context.Context, link strin
 		return "", err
 	}
 	defer os.RemoveAll(temp)
-	file, name, err := s.links.Get(ctx, link, temp, func(percent int) {
-		s.linkMu.Lock()
-		s.link.Percent = percent
-		s.linkMu.Unlock()
-	})
+	file, name, err := get(temp)
 	if err != nil {
 		return "", err
 	}
@@ -119,8 +144,8 @@ func (s *JamCaptureService) downloadBackingtrack(ctx context.Context, link strin
 	return s.placeBackingtrack(file, dir, name, link)
 }
 
-// placeBackingtrack moves a file downloaded from link into the backing tracks,
-// never over another.
+// placeBackingtrack moves a file into the backing tracks, never over another,
+// and keeps the link it comes from.
 func (s *JamCaptureService) placeBackingtrack(file, dir, name, link string) (string, error) {
 	if err := validateSafeFilename(name); err != nil {
 		return "", err
